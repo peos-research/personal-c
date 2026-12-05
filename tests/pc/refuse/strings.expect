@@ -1,0 +1,62 @@
+error: parameter 'a' needs 4 elements, this has 3
+  --> refuse/strings.pc:20
+   |
+20 |     sum4(three);
+   |          ^^^^^ 3 elements
+   |
+   = help: give it an array of 4 or more
+
+error: parameter 'a' needs an array of 4 elements, not a string
+  --> refuse/strings.pc:21
+   |
+21 |     sum4("abc");
+   |          ^^^^^ a string's length is its own
+   |
+   = help: copy it into a char[4] first (snprintf(buf, "%s", ...), copy())
+
+error: parameter 'a' needs a borrow mut
+  --> refuse/strings.pc:22
+   |
+22 |     zero4(four);
+   |           ^^^^ const uint8_t[4] may only be read
+
+error: parameter 'a' needs a borrow mut
+  --> refuse/strings.pc:23
+   |
+23 |     zero4(s);
+   |           ^ borrow Slice<const uint8_t> may only be read
+
+error: parameter 's' is a C string, and this is borrow int *
+  --> refuse/strings.pc:24
+   |
+24 |     puts(one);
+   |          ^^^ C reads it up to a NUL, which nothing here promises
+   |
+   = help: give it a string, or a Slice<char> or char array with a NUL in it (snprintf ends what it writes with one)
+
+error: NULL where parameter 's' is a C string
+  --> refuse/strings.pc:25
+   |
+25 |     puts(NULL);
+   |          ^^^^ NULL here
+
+error: compare() takes slices, arrays or strings of bytes (char, uint8_t)
+  --> refuse/strings.pc:27
+   |
+27 |     compare(n, n);
+   |             ^ this is int[2]
+
+error: compare() takes two of the same elements
+  --> refuse/strings.pc:28
+   |
+28 |     compare("ab", s);
+   |                   ^ this is borrow Slice<const uint8_t>, the first const char[]
+
+error: find() takes a slice, an array or a string of integers
+  --> refuse/strings.pc:29
+   |
+29 |     find(ps, 1);
+   |          ^^ this is borrow Slice<struct pair>
+
+pecc: 9 errors, nothing written
+exit 1

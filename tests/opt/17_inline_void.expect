@@ -1,0 +1,54 @@
+put16
+  01 02 00 00 00 00 00 00
+put16
+  01 02 00 04 08 00 00 00
+put16
+  01 02 00 04 08 00 07 0e
+fill
+  01 02 12 34 ab cd 07 0e
+fill
+  oob dns.pc 43:6: 7 of 7
+  left
+  01 02 12 34 12 34 ab 0e
+twice 8
+logv
+  sink 8 (0)
+  sink 9 (1)
+order
+  sink 30 (3)
+  w 7
+ret 18 5
+chk
+  ok 0
+chk
+  ok 1
+chk
+  ok 2
+chk
+  die 3
+  left
+last
+  sink 4 (4)
+  die 4
+  left
+pst 21
+cst 27
+outer
+  sink 40 (5)
+  sink 41 (6)
+  40
+rec 10
+shadow 3
+vol 2
+incs 5
+decl 2 3
+lbl 7 1
+iff 0 9
+comma 20
+cond
+  sink 1 (7)
+  sink 2 (8)
+  sink 4 (9)
+  sink 5 (10)
+loops 157 123 95 278
+  40

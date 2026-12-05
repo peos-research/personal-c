@@ -1,0 +1,538 @@
+signed char signed char signed char fed9d53a9c1d3e94
+signed char signed char unsigned char 4dd506debdff9d5d
+signed char signed char short 5fa8e88213abad55
+signed char signed char int 5fa8e88213abad55
+signed char signed char unsigned 5028292f386cb63c
+signed char signed char long 5fa8e88213abad55
+signed char signed char unsigned long 106643ca386cb63c
+signed char signed char unsigned long long 106643ca386cb63c
+signed char unsigned char signed char 74067006bb8ff700
+signed char unsigned char unsigned char 345cd5485502fd0d
+signed char unsigned char short 5513397e9afea155
+signed char unsigned char int 5513397e9afea155
+signed char unsigned char unsigned d9b002310172ba84
+signed char unsigned char long 5513397e9afea155
+signed char unsigned char unsigned long 2cfd673c0172ba84
+signed char unsigned char unsigned long long 2cfd673c0172ba84
+signed char unsigned short signed char 29ca5339ea1e256c
+signed char unsigned short unsigned char 3fbb2dc662d245e0
+signed char unsigned short short 778d4b436af98f88
+signed char unsigned short int dc6ab6f034b59d55
+signed char unsigned short unsigned 3ec52c2c7540e5f4
+signed char unsigned short long dc6ab6f034b59d55
+signed char unsigned short unsigned long dff05e597540e5f4
+signed char unsigned short unsigned long long dff05e597540e5f4
+signed char int signed char 48eefc47afa916f9
+signed char int unsigned char 3597f36365cc752d
+signed char int short 7c5b4ea857cd5e5d
+signed char int int b54e8b71f31ce439
+signed char int unsigned 6e9267e4355b4880
+signed char int long fea093db23fd9d55
+signed char int unsigned long f8198e5d8bf50a61
+signed char int unsigned long long f8198e5d8bf50a61
+signed char unsigned signed char 77aeadee36321df0
+signed char unsigned unsigned char 144d8f6eebafb7d1
+signed char unsigned short 5fba58f5399447dc
+signed char unsigned int 8ba7ccd458cf807c
+signed char unsigned unsigned 8d73f2d492e47a71
+signed char unsigned long 8654189523fd9d55
+signed char unsigned unsigned long 1b1593d802023649
+signed char unsigned unsigned long long 1b1593d802023649
+signed char long signed char 5204c0ab6716f928
+signed char long unsigned char f17cf226e6aeed89
+signed char long short ba450d66753d6dec
+signed char long int 0ad10d6fd29465ac
+signed char long unsigned 094a8ed711cb7369
+signed char long long 8dd9d015fed70239
+signed char long unsigned long 5e615b35183fb950
+signed char long unsigned long long 5e615b35183fb950
+signed char unsigned long signed char 54af912ff74f2cd4
+signed char unsigned long unsigned char 6cf26fc30d96ba18
+signed char unsigned long short be70c0988834e7e4
+signed char unsigned long int f433841a2276adf9
+signed char unsigned long unsigned c5341c4f4819b4f0
+signed char unsigned long long 7ee8506c3caaf330
+signed char unsigned long unsigned long 90e1956565079de8
+signed char unsigned long unsigned long long 90e1956565079de8
+signed char _Bool signed char d09e7349a078bfad
+signed char _Bool unsigned char 936d151346e264d9
+signed char _Bool short 0742b2cbbe601a6d
+signed char _Bool int 0742b2cbbe601a6d
+signed char _Bool unsigned 2aad2ac6d1ab1cd9
+signed char _Bool long 0742b2cbbe601a6d
+signed char _Bool unsigned long 77163a1ed1ab1cd9
+signed char _Bool unsigned long long 77163a1ed1ab1cd9
+unsigned char signed char signed char 6e3b4d8e9c076c34
+unsigned char signed char unsigned char 820c2752dcdf4be4
+unsigned char signed char short 7652757ad28b6155
+unsigned char signed char int 7652757ad28b6155
+unsigned char signed char unsigned fd1c5c73464425e4
+unsigned char signed char long 7652757ad28b6155
+unsigned char signed char unsigned long 30850220464425e4
+unsigned char signed char unsigned long long 30850220464425e4
+unsigned char unsigned char signed char 3cb6fab21d761ac0
+unsigned char unsigned char unsigned char ff4894fd9dd40338
+unsigned char unsigned char short d98beff0fe564d0c
+unsigned char unsigned char int b925c21f26a80155
+unsigned char unsigned char unsigned c0bd9f0eff6f47dc
+unsigned char unsigned char long b925c21f26a80155
+unsigned char unsigned char unsigned long 760cad05ff6f47dc
+unsigned char unsigned char unsigned long long 760cad05ff6f47dc
+unsigned char unsigned short signed char b7353268eded237d
+unsigned char unsigned short unsigned char 67344ec1efb88fd5
+unsigned char unsigned short short 94b1eda07d969aa5
+unsigned char unsigned short int a222d1b0d8e62155
+unsigned char unsigned short unsigned fefe1b6ad09b913c
+unsigned char unsigned short long a222d1b0d8e62155
+unsigned char unsigned short unsigned long 15e3596fd09b913c
+unsigned char unsigned short unsigned long long 15e3596fd09b913c
+unsigned char int signed char c9f76e89b46e3a59
+unsigned char int unsigned char fee15dd266c0c875
+unsigned char int short f28968967b7bd020
+unsigned char int int 016e57827f8dd880
+unsigned char int unsigned 25aa232c08ae0a14
+unsigned char int long d342d6ea01c62155
+unsigned char int unsigned long d9356bd6663e4cfd
+unsigned char int unsigned long long d9356bd6663e4cfd
+unsigned char unsigned signed char 0f8a8b2f4cad84a9
+unsigned char unsigned unsigned char 4de7cce02809d43c
+unsigned char unsigned short b66963ee0cc45791
+unsigned char unsigned int 85f76dd54fe6d3e9
+unsigned char unsigned unsigned d45eb1e0af252d98
+unsigned char unsigned long 2f122a6601c62155
+unsigned char unsigned unsigned long 4b05ab76376b91c0
+unsigned char unsigned unsigned long long 4b05ab76376b91c0
+unsigned char long signed char ed2d94d9b2a8b3d9
+unsigned char long unsigned char a0b2b518cdb7fd39
+unsigned char long short f3698d7c50dc1579
+unsigned char long int b8a9d147c8b39c7d
+unsigned char long unsigned 8ef215003f7753a8
+unsigned char long long 6e309f45cb8c90c1
+unsigned char long unsigned long 2a570c999b67ee0c
+unsigned char long unsigned long long 2a570c999b67ee0c
+unsigned char unsigned long signed char e878c6a6d8fadad5
+unsigned char unsigned long unsigned char 33144b8e9d8d404d
+unsigned char unsigned long short 247fee8e29e0e8e9
+unsigned char unsigned long int 6d2d7f0206341e75
+unsigned char unsigned long unsigned 6c3f7c89d66204bc
+unsigned char unsigned long long ab43d2dc9a7c7e14
+unsigned char unsigned long unsigned long aeaf8b7408aaebec
+unsigned char unsigned long unsigned long long aeaf8b7408aaebec
+unsigned char _Bool signed char ff60bebc553b3241
+unsigned char _Bool unsigned char 759bc2becbe40505
+unsigned char _Bool short 8330246674d47a6d
+unsigned char _Bool int 8330246674d47a6d
+unsigned char _Bool unsigned 19cbacf7fa7f4c5d
+unsigned char _Bool long 8330246674d47a6d
+unsigned char _Bool unsigned long a6fba1f5fa7f4c5d
+unsigned char _Bool unsigned long long a6fba1f5fa7f4c5d
+unsigned short signed char signed char 1b98235548981065
+unsigned short signed char unsigned char 111bfa2761bfd20d
+unsigned short signed char short aae04e514b6000ec
+unsigned short signed char int cf18d423559dc555
+unsigned short signed char unsigned ae39d485a1adcb45
+unsigned short signed char long cf18d423559dc555
+unsigned short signed char unsigned long b2529a6da1adcb45
+unsigned short signed char unsigned long long b2529a6da1adcb45
+unsigned short unsigned char signed char 84f31902a1e4163c
+unsigned short unsigned char unsigned char 4c42221e05b8ecd5
+unsigned short unsigned char short ae86c504e105edb5
+unsigned short unsigned char int c6164ff715268955
+unsigned short unsigned char unsigned 758d391379db12b4
+unsigned short unsigned char long c6164ff715268955
+unsigned short unsigned char unsigned long 375168b479db12b4
+unsigned short unsigned char unsigned long long 375168b479db12b4
+unsigned short unsigned short signed char 147c662ce114fef1
+unsigned short unsigned short unsigned char 540e883b1ae661d5
+unsigned short unsigned short short 3d09e3a35ab28ec4
+unsigned short unsigned short int 0edd66c7c62f7250
+unsigned short unsigned short unsigned da43344937a2cbf9
+unsigned short unsigned short long 544cea4e2fded555
+unsigned short unsigned short unsigned long da626ff737a2cbf9
+unsigned short unsigned short unsigned long long da626ff737a2cbf9
+unsigned short int signed char 0c29761719a0f788
+unsigned short int unsigned char f73d784276eaa88c
+unsigned short int short dff4ef03b98c1ef9
+unsigned short int int 57be79caa807c2fd
+unsigned short int unsigned 3d78c6a94a6a6631
+unsigned short int long 3af71630bec8d555
+unsigned short int unsigned long c4b6d43a846ad0f0
+unsigned short int unsigned long long c4b6d43a846ad0f0
+unsigned short unsigned signed char b2d3d1d7a9f415cd
+unsigned short unsigned unsigned char 8256333e253cac0d
+unsigned short unsigned short 8c0c44dfd30537e4
+unsigned short unsigned int 063b37b5e291b5a0
+unsigned short unsigned unsigned 09b499afbfe405e0
+unsigned short unsigned long 4be284c4bec8d555
+unsigned short unsigned unsigned long 1045ba29eebbae3d
+unsigned short unsigned unsigned long long 1045ba29eebbae3d
+unsigned short long signed char 22da81b6700f5771
+unsigned short long unsigned char 9887cbe85e00c5e0
+unsigned short long short 9502fb2e2a5c6529
+unsigned short long int d3a9350a806361d5
+unsigned short long unsigned c810e1680b137c4d
+unsigned short long long d247c8e12b975221
+unsigned short long unsigned long ef233305bffd8d48
+unsigned short long unsigned long long ef233305bffd8d48
+unsigned short unsigned long signed char b8f68a38aba3e275
+unsigned short unsigned long unsigned char 6e1a5ac4f7fce2a5
+unsigned short unsigned long short fc79b8945e6bc1d1
+unsigned short unsigned long int e2dd2139b2f33388
+unsigned short unsigned long unsigned 09c3e2e60e2468ac
+unsigned short unsigned long long 44da6bcffff6de0c
+unsigned short unsigned long unsigned long ed6f8cdecbbcbfdd
+unsigned short unsigned long unsigned long long ed6f8cdecbbcbfdd
+unsigned short _Bool signed char 36c646cd857ce521
+unsigned short _Bool unsigned char 41bec602d396bbdd
+unsigned short _Bool short 83640a93d772e0f5
+unsigned short _Bool int ff8f569e90f48c6d
+unsigned short _Bool unsigned 5f9d3841c038dc35
+unsigned short _Bool long ff8f569e90f48c6d
+unsigned short _Bool unsigned long 7034f5afc038dc35
+unsigned short _Bool unsigned long long 7034f5afc038dc35
+int signed char signed char dfc4d0aa8790b8dd
+int signed char unsigned char 9dc84fa83d3a4c35
+int signed char short e0b0d4b874461ec9
+int signed char int 84e07370614197f9
+int signed char unsigned 7649c81cbf7d45c0
+int signed char long 1d3e6a3db523c555
+int signed char unsigned long 046bce207be1cb7d
+int signed char unsigned long long 046bce207be1cb7d
+int unsigned char signed char 5ffb7cf5eb3c9624
+int unsigned char unsigned char d8f0d99c1c071668
+int unsigned char short a20feb86e4fb34a4
+int unsigned char int 0243e89136fdf21c
+int unsigned char unsigned 67fa5b74ab908494
+int unsigned char long 6e6b300438e08955
+int unsigned char unsigned long 9d5b42ea0f6745c1
+int unsigned char unsigned long long 9d5b42ea0f6745c1
+int unsigned short signed char b6bb2cdb30754f91
+int unsigned short unsigned char 66eef5e5cc2129dd
+int unsigned short short b6c4125acc4cfb48
+int unsigned short int 270361db9ab02a58
+int unsigned short unsigned b8a24952ea610a34
+int unsigned short long 7a0993e50a30d555
+int unsigned short unsigned long 979d5499241f2949
+int unsigned short unsigned long long 979d5499241f2949
+int int signed char 3d88a6f1cb5f6679
+int int unsigned char e219093777e44781
+int int short 228f4145e3e330fd
+int int int 751ce1f31ef0dd51
+int int unsigned 0b24e434a710f1bc
+int int long 09ba4d181204d555
+int int unsigned long 9cf523b6c18236c5
+int int unsigned long long 9cf523b6c18236c5
+int unsigned signed char 32b0de91cc2571ed
+int unsigned unsigned char 62bf31b1965baba4
+int unsigned short df284ace92faf174
+int unsigned int 68fca1eae05461bc
+int unsigned unsigned cad29a27497ec751
+int unsigned long 8130bad81204d555
+int unsigned unsigned long 5f1215fd6dd46398
+int unsigned unsigned long long 5f1215fd6dd46398
+int long signed char 49b88d9fecc678c8
+int long unsigned char 3a1fbc61829a04e0
+int long short 61c990faabbe8b9c
+int long int cd494174bbf1ec5d
+int long unsigned a3d93b3aa813c854
+int long long 89af79e248f8a049
+int long unsigned long ec9289c7227cc670
+int long unsigned long long ec9289c7227cc670
+int unsigned long signed char d5f9da5c443eed7d
+int unsigned long unsigned char 2080d5b8fa45bac5
+int unsigned long short 83d82c288239030d
+int unsigned long int 743abc93fbf92e75
+int unsigned long unsigned bd527590f8bedafc
+int unsigned long long 2e960ea7d024abc4
+int unsigned long unsigned long 82adac9aa083c2d8
+int unsigned long unsigned long long 82adac9aa083c2d8
+int _Bool signed char c891a7888b86e595
+int _Bool unsigned char 5883f9e24f49adb9
+int _Bool short 0745212b9e4c28a9
+int _Bool int 6a6849b545b25ead
+int _Bool unsigned e7dc90617153a1f9
+int _Bool long f3c73689f2f08c6d
+int _Bool unsigned long f83979397153a1f9
+int _Bool unsigned long long f83979397153a1f9
+unsigned signed char signed char 4cb311d19dc81759
+unsigned signed char unsigned char 07069a07987b2b14
+unsigned signed char short baed4f18b69da909
+unsigned signed char int ac12b86a17d3ae30
+unsigned signed char unsigned 5b422fd76de8cb94
+unsigned signed char long a0f67141b523c555
+unsigned signed char unsigned long 61016918e4510e08
+unsigned signed char unsigned long long 61016918e4510e08
+unsigned unsigned char signed char 36f79ec294cfe54c
+unsigned unsigned char unsigned char 3872a4d2826469a8
+unsigned unsigned char short 1cb64f0bb43d0441
+unsigned unsigned char int fedab077ec2010d9
+unsigned unsigned char unsigned 34ff6c18da5535c4
+unsigned unsigned char long 9c09d62638e08955
+unsigned unsigned char unsigned long 0e84e01188a1f360
+unsigned unsigned char unsigned long long 0e84e01188a1f360
+unsigned unsigned short signed char 43d3d456e050cc79
+unsigned unsigned short unsigned char ee3dabc888894a28
+unsigned unsigned short short f947976d53b5f64c
+unsigned unsigned short int f90e0646095adfa1
+unsigned unsigned short unsigned d974bb7d9b546209
+unsigned unsigned short long 0eac99cf0a30d555
+unsigned unsigned short unsigned long 6557d3d8e10390c4
+unsigned unsigned short unsigned long long 6557d3d8e10390c4
+unsigned int signed char a58581ad432ef368
+unsigned int unsigned char 3ad72fdc9f73445c
+unsigned int short 390a208052dc2fd1
+unsigned int int 341069aa3944e1a8
+unsigned int unsigned 77b59a9b98933479
+unsigned int long d81759fe1204d555
+unsigned int unsigned long 59a9274bd28e5a09
+unsigned int unsigned long long 59a9274bd28e5a09
+unsigned unsigned signed char 7930ae0356f03d70
+unsigned unsigned unsigned char 8aab7c66b8b20f99
+unsigned unsigned short 682e44581b337618
+unsigned unsigned int d592bd1e12f3668c
+unsigned unsigned unsigned e63f1b50830d90dd
+unsigned unsigned long aa17b61c69945481
+unsigned unsigned unsigned long ff13f070c62ccd18
+unsigned unsigned unsigned long long ff13f070c62ccd18
+unsigned long signed char da135ae40fa9d4dd
+unsigned long unsigned char f3d187d0fa64a38d
+unsigned long short d21dd0c19771a935
+unsigned long int 9fa6828ac6aff394
+unsigned long unsigned c960b4630f6c9fa4
+unsigned long long 4ecb3d051a176509
+unsigned long unsigned long 611892184408abd9
+unsigned long unsigned long long 611892184408abd9
+unsigned unsigned long signed char fabd472c318457f0
+unsigned unsigned long unsigned char 4502cc71170aedb1
+unsigned unsigned long short 678a8e64e31caea9
+unsigned unsigned long int 38b8f9c5bf2e3db8
+unsigned unsigned long unsigned f72ef830c9300fad
+unsigned unsigned long long 1ecdd396965b942d
+unsigned unsigned long unsigned long 7b4ce8ab094f7fa9
+unsigned unsigned long unsigned long long 7b4ce8ab094f7fa9
+unsigned _Bool signed char 59e6ba44308f162d
+unsigned _Bool unsigned char f7f67c1d03c59f81
+unsigned _Bool short 2845b405eac498b1
+unsigned _Bool int 32ddd61bc6f8cf01
+unsigned _Bool unsigned 6172347c4270f745
+unsigned _Bool long 083d0243f2f08c6d
+unsigned _Bool unsigned long cb170a5e232e460d
+unsigned _Bool unsigned long long cb170a5e232e460d
+long signed char signed char b7cffe3d242c4dd0
+long signed char unsigned char ebaf4b7d4a3715f8
+long signed char short 2ddb731cd2156524
+long signed char int 91581d720b169984
+long signed char unsigned f78197b6ea777b2c
+long signed char long cab1bb76f505dbe0
+long signed char unsigned long 5aad02659ea88db8
+long signed char unsigned long long 5aad02659ea88db8
+long unsigned char signed char 90d557400ad29c40
+long unsigned char unsigned char 2a2cf7e807589f78
+long unsigned char short 2abaf7662729df61
+long unsigned char int eb5ba8850c1e56d1
+long unsigned char unsigned fe20af42bc1883bd
+long unsigned char long a600f731072502a9
+long unsigned char unsigned long 127f113f5db7cd14
+long unsigned char unsigned long long 127f113f5db7cd14
+long unsigned short signed char 34f54f729cc93ba8
+long unsigned short unsigned char c58241543a65e16d
+long unsigned short short 348ae553e763e675
+long unsigned short int 2d68c7c56dd91aa0
+long unsigned short unsigned 9fad78b85628d918
+long unsigned short long 618ec7915c7a7ae1
+long unsigned short unsigned long 9a4281ba0cf4b821
+long unsigned short unsigned long long 9a4281ba0cf4b821
+long int signed char e1880b9a8c99a154
+long int unsigned char 3b7988f1723450bc
+long int short 1dee33c1c0cbff15
+long int int c315320e6d384a1c
+long int unsigned dfe7105a78450d2c
+long int long ab95d0590f76ae8c
+long int unsigned long b2e07d7edd5cc728
+long int unsigned long long b2e07d7edd5cc728
+long unsigned signed char 394e5aaf35e1a95c
+long unsigned unsigned char 2634df40758df80c
+long unsigned short c4ea26b09b28d040
+long unsigned int d95e778cbdd374a4
+long unsigned unsigned ed61bfaa0041d791
+long unsigned long 0f725e85175d56c5
+long unsigned unsigned long 181310b00cee7dd8
+long unsigned unsigned long long 181310b00cee7dd8
+long long signed char 16ce7501852a6cf1
+long long unsigned char 97960ce948089804
+long long short c0f636e213c6a3f8
+long long int 3a1ee21af448db11
+long long unsigned 63dba0cc48a9c9d0
+long long long 9e6a45fba59ca3b4
+long long unsigned long 850b6fd46921b634
+long long unsigned long long 850b6fd46921b634
+long unsigned long signed char 50695b7327c23e00
+long unsigned long unsigned char cb41cacb6fcd9d38
+long unsigned long short 65796dd245e4e3bd
+long unsigned long int 63bd98d990d45754
+long unsigned long unsigned 14a8b66d416270f8
+long unsigned long long 73071a38ac87a920
+long unsigned long unsigned long 91e5a34cb4452824
+long unsigned long unsigned long long 91e5a34cb4452824
+long _Bool signed char ec86b54458569c1d
+long _Bool unsigned char 24c0687a54804fed
+long _Bool short bf3c5963029de771
+long _Bool int e03f19da45912b61
+long _Bool unsigned 348b28a91cb4cea1
+long _Bool long 25e8c5a6bc4fd10d
+long _Bool unsigned long 228854a6e37cd285
+long _Bool unsigned long long 228854a6e37cd285
+unsigned long signed char signed char 1879aea34d87eb89
+unsigned long signed char unsigned char b41b47079dfa168d
+unsigned long signed char short 228e0cade1739721
+unsigned long signed char int 3699c9a967f1c300
+unsigned long signed char unsigned 74726f9ad64766f5
+unsigned long signed char long 03876eb5abd5641d
+unsigned long signed char unsigned long c4582cfb20a2a4dc
+unsigned long signed char unsigned long long c4582cfb20a2a4dc
+unsigned long unsigned char signed char 7c835aaebb25d1e8
+unsigned long unsigned char unsigned char 63719da13419dedd
+unsigned long unsigned char short b8857a26c8e2f6b9
+unsigned long unsigned char int fcc0964495246cad
+unsigned long unsigned char unsigned 128b4a739bfae298
+unsigned long unsigned char long 98cb67eaefd17308
+unsigned long unsigned char unsigned long fe4ed1a4756f0304
+unsigned long unsigned char unsigned long long fe4ed1a4756f0304
+unsigned long unsigned short signed char b508619d1c7a7795
+unsigned long unsigned short unsigned char 416a0579408ee391
+unsigned long unsigned short short 5cc5b0006eaaabf0
+unsigned long unsigned short int 4af2698e63b42670
+unsigned long unsigned short unsigned d767e88687c9cea4
+unsigned long unsigned short long c5178aa8dfed2c68
+unsigned long unsigned short unsigned long 7a2c005473c22bfc
+unsigned long unsigned short unsigned long long 7a2c005473c22bfc
+unsigned long int signed char 6ed0f3aea104747c
+unsigned long int unsigned char 38ac84ca3e4f37d4
+unsigned long int short c17f186610ce83b9
+unsigned long int int 6aa5d6a76873463d
+unsigned long int unsigned 664131cb2a437051
+unsigned long int long 0666357ca2dd7ef5
+unsigned long int unsigned long 0b65ab49abfdb80c
+unsigned long int unsigned long long 0b65ab49abfdb80c
+unsigned long unsigned signed char f45e01dc39fef8dc
+unsigned long unsigned unsigned char a43b5fd03c6c7179
+unsigned long unsigned short 2d14c799a4a5ffa1
+unsigned long unsigned int 9a0720e2d0175408
+unsigned long unsigned unsigned 7a978f8923633724
+unsigned long unsigned long 590c1c24888fd799
+unsigned long unsigned unsigned long fff8cafb2100b4e8
+unsigned long unsigned unsigned long long fff8cafb2100b4e8
+unsigned long long signed char e0a931b606d66dd5
+unsigned long long unsigned char ee1af41765bf4a61
+unsigned long long short 8c982fe4b1158409
+unsigned long long int 9ca7ac8d4a87c8cc
+unsigned long long unsigned d56f4d5f2ef31ee9
+unsigned long long long 6e00bdf15e7ddfc8
+unsigned long long unsigned long e7e0071f1c99d704
+unsigned long long unsigned long long e7e0071f1c99d704
+unsigned long unsigned long signed char 31f7dde7abe43608
+unsigned long unsigned long unsigned char bbc8ddaa50224fe8
+unsigned long unsigned long short 8794a56bd43778c4
+unsigned long unsigned long int a8500f61a22bda1c
+unsigned long unsigned long unsigned 509934a25d0797e5
+unsigned long unsigned long long 4c6313db221ed329
+unsigned long unsigned long unsigned long 10cdcdbdd027caf1
+unsigned long unsigned long unsigned long long 10cdcdbdd027caf1
+unsigned long _Bool signed char 457cad60a6985099
+unsigned long _Bool unsigned char b6e5d39cc9159a85
+unsigned long _Bool short 4411cd461df6d61d
+unsigned long _Bool int ade745d6e018a7ed
+unsigned long _Bool unsigned 4f51acc77855c239
+unsigned long _Bool long bdf91be177b90585
+unsigned long _Bool unsigned long e25f8c6e9d86622d
+unsigned long _Bool unsigned long long e25f8c6e9d86622d
+_Bool signed char signed char 1926466afd6f5e2d
+_Bool signed char unsigned char 71b7f5f5f56cc1c0
+_Bool signed char short 020e1b58842daae1
+_Bool signed char int 020e1b58842daae1
+_Bool signed char unsigned d3b2a414da3e8ac0
+_Bool signed char long 020e1b58842daae1
+_Bool signed char unsigned long 0f41563fda3e8ac0
+_Bool signed char unsigned long long 0f41563fda3e8ac0
+_Bool unsigned char signed char 34db71f5d2fa7ae1
+_Bool unsigned char unsigned char 50c1288b5b3c9c1c
+_Bool unsigned char short cab2b7271b303ae1
+_Bool unsigned char int cab2b7271b303ae1
+_Bool unsigned char unsigned b37400fa3bfb15d4
+_Bool unsigned char long cab2b7271b303ae1
+_Bool unsigned char unsigned long 65d921293bfb15d4
+_Bool unsigned char unsigned long long 65d921293bfb15d4
+_Bool unsigned short signed char 577a3fbe3a1f9ab4
+_Bool unsigned short unsigned char dc852cc88cd1ba10
+_Bool unsigned short short 4d70a8ce86d4c97d
+_Bool unsigned short int 08c50c1dff9bcce1
+_Bool unsigned short unsigned b954d08f83e32971
+_Bool unsigned short long 08c50c1dff9bcce1
+_Bool unsigned short unsigned long 745dedcb83e32971
+_Bool unsigned short unsigned long long 745dedcb83e32971
+_Bool int signed char d1e8167d60a050bd
+_Bool int unsigned char ef0d1ecce3fc2599
+_Bool int short 3d4036100cbdcbe9
+_Bool int int abe08e523ac96205
+_Bool int unsigned 74cdfc1e4561abc8
+_Bool int long 30823d1e3a6dcce1
+_Bool int unsigned long f5afcc434561abc8
+_Bool int unsigned long long f5afcc434561abc8
+_Bool unsigned signed char 5cd8f60763be5238
+_Bool unsigned unsigned char 2cdca1cd28fb5725
+_Bool unsigned short 2e7098a50909c6e0
+_Bool unsigned int 893291c94d49d2b1
+_Bool unsigned unsigned 008785314e2a372c
+_Bool unsigned long 41ecca983a6dcce1
+_Bool unsigned unsigned long b378a118cb03aef4
+_Bool unsigned unsigned long long b378a118cb03aef4
+_Bool long signed char f2b0a5f663d8c6b5
+_Bool long unsigned char 17f1b874ffcf1d35
+_Bool long short c44f5f06e3275b31
+_Bool long int bbdfa5a60b778211
+_Bool long unsigned cd220300e0d1bee1
+_Bool long long 355034cd17f04b64
+_Bool long unsigned long 3551fc1c55d3f505
+_Bool long unsigned long long 3551fc1c55d3f505
+_Bool unsigned long signed char 6b7b2088ba4ea374
+_Bool unsigned long unsigned char efb94f5e19530fa8
+_Bool unsigned long short 06ebdce0679b63bc
+_Bool unsigned long int 50912a75e426f15c
+_Bool unsigned long unsigned 388823740c24e6dc
+_Bool unsigned long long 9c67a8d0c94c673c
+_Bool unsigned long unsigned long 0ed883e45c40fffd
+_Bool unsigned long unsigned long long 0ed883e45c40fffd
+_Bool _Bool signed char 2c04671da9387d9d
+_Bool _Bool unsigned char c1b11da0b2e21495
+_Bool _Bool short 2c04671da9387d9d
+_Bool _Bool int 2c04671da9387d9d
+_Bool _Bool unsigned e0fe26235ba9b695
+_Bool _Bool long 2c04671da9387d9d
+_Bool _Bool unsigned long 57c4eb975ba9b695
+_Bool _Bool unsigned long long 57c4eb975ba9b695
+mismatches 0
+sadd 1 -2147483648
+saddl 1 9223372036854775807
+saddll 0 11
+uadd 1 1
+uaddl 0 18446744073709551615
+uaddll 1 0
+ssub 1 2147483647
+ssubl 1 -9223372036854775808
+ssubll 0 -11
+usub 1 4294967295
+usubl 0 0
+usubll 1 18446744073709551615
+smul 1 -2147479015
+smull 1 -9223372036854775808
+smulll 0 -9223372030926249001
+umul 1 0
+umull 0 18446744073709551615
+umulll 1 0
+sadd conv 0 -1
+once 0 3 206 3
+incs 0 5 6 32
+char 0 127
+char 1 -128
+powers of 3 in an int: 19 (-808182895)
+sat 2147483647 -2147483648 5

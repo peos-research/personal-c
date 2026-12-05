@@ -1,0 +1,8 @@
+ids 6
+total 400000 hits 400000 largest 3
+rounds 1 1 1 1
+flags f 3f 3c c3 c0 7
+ready 0 1 1
+state 1 1 1 2
+small -1 1 -4 size 1
+exit 0

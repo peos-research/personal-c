@@ -1,0 +1,22 @@
+error: goto out jumps past the declaration of 'y', which is used after it
+ --> refuse/jumps.pc:8
+  |
+8 |         goto out;
+  |         ^^^^ jumps from here
+9 |     int y = 3;
+  |         - 'y' is declared here: the jump skips the value it starts with
+  |
+  = help: move the declaration before the jump, or put it and its uses in a block of their own
+
+error: this case label jumps past the declaration of 'z', which is used after it
+  --> refuse/jumps.pc:18
+   |
+17 |         int z = 4;
+   |             - 'z' is declared here: the jump skips the value it starts with
+18 |     case 1:
+   |     ^^^^ jumps from here
+   |
+   = help: move the declaration before the jump, or put it and its uses in a block of their own
+
+pecc: 2 errors, nothing written
+exit 1

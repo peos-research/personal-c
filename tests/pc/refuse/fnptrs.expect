@@ -1,0 +1,42 @@
+error: taking memset as a value outside unsafe { }
+  --> refuse/fnptrs.pc:21
+   |
+21 |     void *(*set)(void *, int, size_t) = memset;    /* plain C */
+   |                                         ^^^^^^ memset is plain C, not declared safe
+   |
+   = help: do it inside unsafe { }, or declare the function in a .ph with `safe` and a Personal C signature
+
+error: 'f' needs int (*)(long), found int (int)
+  --> refuse/fnptrs.pc:22
+   |
+22 |     int (*f)(long) = twice;                         /* another type */
+   |                      ^^^^^ its parameter 1 is int, the pointer's long
+   |
+   = help: give it a function of exactly that type
+
+error: 'lend' needs void (*)(borrow mut int *), found void (owned int *)
+  --> refuse/fnptrs.pc:23
+   |
+23 |     void (*lend)(borrow mut int *) = keep;          /* releases what it is lent */
+   |                                      ^^^^ its parameter 1 is owned int *, the pointer's borrow mut int *
+   |
+   = help: give it a function of exactly that type
+
+error: a cast to long (*)(long) outside unsafe { }
+  --> refuse/fnptrs.pc:24
+   |
+24 |     long (*g)(long) = (long (*)(long))twice;        /* a cast to another type */
+   |                       ^^^^^^^^^^^^^^^^^^^^^ a call through it would pass the wrong arguments
+   |
+   = help: do it inside unsafe { }, once you have checked it by hand
+
+error: calling through ops->run outside unsafe { }
+  --> refuse/fnptrs.pc:25
+   |
+25 |     ops->run(x);                                    /* a C header's function pointer */
+   |     ^^^^^^^^ a function pointer of a C type: what it points at is not checked
+   |
+   = help: call through it inside unsafe { }, or give it a type written in Personal C
+
+pecc: 5 errors, nothing written
+exit 1

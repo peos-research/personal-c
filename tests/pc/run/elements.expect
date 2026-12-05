@@ -1,0 +1,6 @@
+owned: sum 4, b 1, live 3
+refilled: sum 46, live 6
+shared: sum 6, live 7
+array: sum 42, c 21, live 10
+live 0
+exit 0

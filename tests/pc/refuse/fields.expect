@@ -1,0 +1,59 @@
+error: an owned field must be an Option
+ --> refuse/fields.pc:8
+  |
+8 |     owned struct plain *next;
+  |                         ^^^^ 'next' is owned struct plain *
+  |
+  = help: write owned Option<struct plain *>: a new struct (from alloc() or { 0 }) starts with it NULL, so zeroed memory is always a valid struct
+
+error: 'n->next' is owned: giving it to 'x' needs move(n->next)
+  --> refuse/fields.pc:26
+   |
+26 |     owned Option<struct node *> x = n->next;
+   |                                     ^^^^^^^ copying it would make two owners
+   |
+   = help: write move(n->next) to give it away; to lend it instead, make the receiver a borrow
+
+error: 'm' is owned: giving it to 'n->next' needs move(m)
+  --> refuse/fields.pc:27
+   |
+27 |     n->next = m;
+   |               ^ copying it would make two owners
+   |
+   = help: write move(m) to give it away; to lend it instead, make the receiver a borrow
+
+error: 'n->next' may be NULL here
+  --> refuse/fields.pc:33
+   |
+33 |     return n->next->value;
+   |            ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: 'n->next' may be NULL here
+  --> refuse/fields.pc:41
+   |
+41 |     return n->next->value;
+   |            ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: 'n->next' may be NULL here
+  --> refuse/fields.pc:49
+   |
+49 |     return n->next->value;
+   |            ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: struct pair has owned fields: it is moved, not copied
+  --> refuse/fields.pc:54
+   |
+54 |     struct pair q = *p;
+   |                     ^^ a copy of it would make two owners of its fields
+   |
+   = note: it owns its field 'a' (struct node)
+   = help: move() it: move() takes a local variable, or an Option field or element; or build the new value with { ... }, its owned parts given by move()
+
+pecc: 7 errors, nothing written
+exit 1

@@ -1,0 +1,63 @@
+/* Atomic<T> (PERSONALC.md 5.4): used only through its built-ins. Reading
+ * it by name, an operator, assignment and & are refused with the built-in
+ * that does it; so is a load and a store of one atomic in one expression.
+ * T is an integer, bool or an enum; an atomic is never const, a bit-field,
+ * a parameter or a return value, and is not copied as bytes. */
+#include <stdbool.h>
+
+struct counter { Atomic<unsigned> n; Atomic<bool> busy; };
+
+Atomic<int> hits;                       /* a global atomic: fine (5.5) */
+int plain;                              /* a plain global: still unsafe (4.1) */
+
+int reads(borrow mut struct counter *c)
+{
+    int r = hits;
+    if (c->n > 10)
+        r++;
+    hits = 5;
+    hits += r;
+    hits *= 2;
+    c->n++;
+    --hits;
+    int *p = &hits;
+    unsafe {
+        hits = 1;                       /* unsafe allows none of it either */
+    }
+    return r + plain;
+}
+
+void lost_updates(borrow struct counter *c)
+{
+    store(hits, load(hits) + 1);
+    swap(c->n, load(c->n) * 2);
+    store(hits, load(c->n));            /* fine: two atomics */
+    int seen = compare_swap(hits, load(hits), 7);   /* fine: a compare_swap */
+    (void)seen;
+}
+
+void builtins(borrow struct counter *c)
+{
+    int x = 0;
+    fetch_add(x, 1);
+    load(hits, 1);
+    fetch_or(c->busy, true);
+    swap(c->busy, true);                /* fine */
+}
+
+Atomic<struct counter> whole;
+Atomic<int *> pointer;
+Atomic<const int> qualified;
+const Atomic<int> fixed;
+struct packed { Atomic<int> bits : 3; };
+int by_value(Atomic<int> a);
+Atomic<int> returned(void);
+
+int sum(borrow Slice<int> v);
+
+void copies(borrow mut Slice<int> to)
+{
+    static Atomic<int> counts[4];
+    copy(to, counts);
+    sum(counts);
+}

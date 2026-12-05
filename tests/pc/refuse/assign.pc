@@ -1,0 +1,53 @@
+/* A value that owns something assigned through a place, refused
+ * (PERSONALC.md 4.2, 4.3, 4.6): through a read-only borrow and through a
+ * shared pointer, while something borrowed from it lasts (a borrow, a
+ * LockGuard of a Mutex in it), where no variable reaches it, a copy or a
+ * borrow given to an owned field in { }; and a field released, moved out or
+ * assigned through a borrow mut while a borrow of it lasts. */
+#include <stddef.h>
+
+struct name { int id; owned Option<Slice<char>> text; };
+struct resolver { int port; owned Option<Slice<int>> buf; struct name last; };
+struct pool { Mutex<int> m; struct resolver r; };
+
+void read_only(borrow struct resolver *r, shared struct pool *s)
+{
+    *r = (struct resolver){ 0 };
+    s->r = (struct resolver){ 0 };
+}
+
+int while_borrowed(borrow mut struct resolver *r)
+{
+    if (r->buf == NULL)
+        return 0;
+    borrow Slice<int> q = r->buf;
+    *r = (struct resolver){ 0 };
+    release(r->buf);
+    r->buf = alloc_slice(int, 2);
+    return q[0];
+}
+
+int under_guard(borrow mut struct pool *p)
+{
+    LockGuard<int> g = lock(p->m);
+    p->r = (struct resolver){ 0 };
+    *p = (struct pool){ 0 };
+    return *g;
+}
+
+owned struct name *made(void);
+
+void no_variable(owned struct name *v)
+{
+    *made() = (struct name){ 0 };
+    made()->text = move(v->text);
+}
+
+void copies(borrow mut struct resolver *r, owned struct name *n)
+{
+    int x = 0;
+    *r = (struct resolver){ .last = *n };
+    *r = (struct resolver){ .last = { .text = n->text } };
+    struct name local = { 1, x ? n->text : NULL };
+    r->last = (struct name){ .id = 2, .text = &x };
+}

@@ -1,0 +1,118 @@
+/* Atomic<T> (PERSONALC.md 5.4, 5.5): four threads each add 100,000 times
+ * to a global atomic and to an atomic field of a shared struct (4.6),
+ * reached through a read-only borrow, and the totals are exact. A
+ * compare_swap loop keeps the largest id. Each thread is started with
+ * spawn(), a job moved to it: its id and an owner of the struct. Then the
+ * other built-ins, on each kind of T.
+ * pc-test: tsan */
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+Atomic<long> total;                     /* globals: used in safe code (5.5) */
+static Atomic<unsigned> rounds[4];
+
+struct stats {
+    int id;
+    Atomic<uint64_t> hits;
+    Atomic<int> largest;
+};
+
+enum state { IDLE, RUNNING, DONE };
+
+/* safe code: the global by name, the field through a borrow */
+static void work(borrow struct stats *s, int id)
+{
+    for (int i = 0; i < 100000; i++) {
+        fetch_add(total, 1);
+        fetch_add(s->hits, 1);
+    }
+    fetch_add(rounds[id], 1);
+    int old = load(s->largest);
+    while (old < id) {
+        int seen = compare_swap(s->largest, old, id);
+        if (seen == old)
+            break;
+        old = seen;
+    }
+}
+
+struct job {
+    int id;
+    shared Option<struct stats *> stats;
+};
+
+static int worker(owned struct job *j)
+{
+    if (j->stats != NULL)
+        work(j->stats, j->id);
+    return j->id;
+}
+
+static owned Option<Thread *> start(int id, shared struct stats *st)
+{
+    owned Option<struct job *> j = alloc(struct job);
+    if (j == NULL)
+        return NULL;
+    j->id = id;
+    j->stats = move(st);
+    return spawn(worker, move(j));
+}
+
+static int others(void)
+{
+    Atomic<unsigned char> flags = 0x0f;
+    unsigned a = fetch_or(flags, 0x30);
+    unsigned b = fetch_and(flags, 0x3c);
+    unsigned c = fetch_xor(flags, 0xff);
+    unsigned d = fetch_sub(flags, 3);
+    unsigned e = swap(flags, 7);
+    unsigned f = load(flags);
+
+    Atomic<bool> ready = false;
+    bool r1 = swap(ready, true);
+    bool r2 = swap(ready, true);
+
+    Atomic<enum state> st;
+    store(st, RUNNING);
+    enum state s1 = compare_swap(st, IDLE, DONE);      /* not IDLE: left RUNNING */
+    enum state s2 = load(st);
+    enum state s3 = compare_swap(st, RUNNING, DONE);   /* RUNNING: now DONE */
+    enum state s4 = load(st);
+
+    Atomic<int8_t> small = -1;
+    int g = fetch_add(small, 2);
+    int h = fetch_sub(small, 5);
+    int i = load(small);
+    unsafe {
+        printf("flags %x %x %x %x %x %x\n", a, b, c, d, e, f);
+        printf("ready %d %d %d\n", r1, r2, load(ready));
+        printf("state %d %d %d %d\n", s1, s2, s3, s4);
+        printf("small %d %d %d size %zu\n", g, h, i, sizeof small);
+    }
+    return 0;
+}
+
+int main(void)
+{
+    owned Option<struct stats *> o = alloc(struct stats);
+    if (o == NULL)
+        return 1;
+    shared Option<struct stats *> st = share(move(o));
+    if (st == NULL)
+        return 1;
+    owned Option<Thread *> t0 = start(0, share(st));
+    owned Option<Thread *> t1 = start(1, share(st));
+    owned Option<Thread *> t2 = start(2, share(st));
+    owned Option<Thread *> t3 = start(3, share(st));
+    if (t0 == NULL || t1 == NULL || t2 == NULL || t3 == NULL)
+        return 1;
+    int ids = join(t0) + join(t1) + join(t2) + join(t3);
+    unsafe {
+        printf("ids %d\n", ids);
+        printf("total %ld hits %llu largest %d\n", load(total), (unsigned long long)load(st->hits),
+               load(st->largest));
+        printf("rounds %u %u %u %u\n", load(rounds[0]), load(rounds[1]), load(rounds[2]), load(rounds[3]));
+    }
+    return others();
+}

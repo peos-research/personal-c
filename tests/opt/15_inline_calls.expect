@@ -1,0 +1,53 @@
+order 15 3 4 7 x 4
+bit
+  0
+bit
+  0
+bit
+  0
+bit
+  1
+bit
+  0
+bit
+  0
+bit
+  0
+bit
+  oob f.pc 116: 4 of 4
+  left
+bit2
+  0
+bit2
+  0
+bit2
+  0
+bit2
+  1
+bit2
+  0
+bit2
+  0
+bit2
+  0
+bit2
+  oob f.pc 117: 4 of 4
+  left
+must
+  2
+must
+  1
+must
+  die 0
+  left
+must
+  die 0
+  left
+fact 120 3628800
+even 1 0 1
+viaptr 30 33 calls 2
+sum 55 calls 4
+nested -1 calls 5 nlog 6
+around 51 g 5
+around2 132 g 7
+leafish 23 -91

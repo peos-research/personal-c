@@ -1,0 +1,50 @@
+/* Slices (PERSONALC.md 4.4): parameters as (pointer, length), len,
+ * checked and proven indexes, subslice, arrays lent as slices, an owned
+ * slice from alloc_slice compared with NULL and released at the end. */
+#include <stdio.h>
+
+static int sum(borrow Slice<int> v)
+{
+    int s = 0;
+    for (size_t i = 0; i < len(v); i++)
+        s += v[i];          /* proven by the loop: no check */
+    return s;
+}
+
+static void fill(borrow mut Slice<int> v, int x)
+{
+    for (size_t i = 0; i < len(v); i++)
+        v[i] = x + (int)i;
+}
+
+static int last(borrow Slice<int> v)
+{
+    return v[len(v) - 1];   /* checked */
+}
+
+/* macros put parentheses around everything */
+#define AT(s, i) ((s)[(i)])
+#define SUM(x) sum((x))
+
+static int wrapped(borrow Slice<int> v)
+{
+    return AT(v, 1) + SUM(subslice((v), 0, 2)) + (int)len((v));
+}
+
+int main(void)
+{
+    int a[4] = {1, 2, 3, 4};
+    owned Option<Slice<int>> b = alloc_slice(int, 10);
+    if (b == NULL)
+        return 1;
+    fill(b, 5);                         /* 5 6 7 ... 14 */
+    size_t k = 3;
+    int t = sum(a) + sum(subslice(b, 2, 3)) + b[k] + a[k];
+    owned Slice<int> c = move(b);
+    borrow Slice<int> view = subslice(c, 8, 2);
+    int l = last(view) + last(a) + (int)len(a);
+    unsafe {
+        printf("%d %zu %d %zu %d\n", t, len(c), l, len(view), wrapped(a));
+    }
+    return 0;
+}

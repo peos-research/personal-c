@@ -1,0 +1,14 @@
+/* A safe declaration of a function C declared (PERSONALC.md 4.1): C's
+ * declaration stays, so lowered (a slice a pointer and a length) it takes
+ * what C's takes: the same types, bytes where C has void * and a count, a
+ * length where C has an unsigned integer. The last ones are fine. */
+#include "bindings_c.h"
+
+safe int put_bytes(int fd, borrow Slice<const uint16_t> bytes);   /* C counts bytes */
+safe int put_signed(borrow Slice<const char> s);                  /* an int length */
+safe int put_one(borrow Slice<const char> s);                     /* one parameter in C */
+safe int count(int x);                                            /* C returns long */
+safe int with_rest(int x);                                        /* C's takes ... */
+
+safe int put_words(borrow Slice<const uint16_t> w);
+safe long count(int x);

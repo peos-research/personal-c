@@ -1,0 +1,10 @@
+03_preprocessor.c:56: warning: #warning this warning is expected
+1 2 5
+a end|a - ab end
+|x 1 y
+xc|xbc
+[]|[]|[<1, 2>]
+<3> <3>
+<a b> <a b> <a b>
+<XY>
+elifdef elifndef else __has_c_attribute __has_include

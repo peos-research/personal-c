@@ -1,0 +1,42 @@
+error: taking memset as a value outside unsafe { }
+  --> refuse/callbacks.pc:35
+   |
+35 | static const struct table everywhere = { .fill = memset };      /* a global's too */
+   |                                                  ^^^^^^ memset is plain C, not declared safe
+   |
+   = help: do it inside unsafe { }, or declare the function in a .ph with `safe` and a Personal C signature
+
+error: field 'step' of 'a' needs a function C calls as int (*)(struct app_ctx *, int *, const int *)
+  --> refuse/callbacks.pc:39
+   |
+39 |     struct app_ops a = { .step = read_only };
+   |                                  ^^^^^^^^^ its parameter 1 is borrow struct app_ctx *, C passes struct app_ctx *
+   |
+   = help: take each pointer as borrow (C's const T *) or borrow mut (C's T *), in C's order
+
+error: field 'step' of 'b' needs a function C calls as int (*)(struct app_ctx *, int *, const int *)
+  --> refuse/callbacks.pc:40
+   |
+40 |     struct app_ops b = { .step = keeps };
+   |                                  ^^^^^ its parameter 2 is owned int *, C passes int *
+   |
+   = help: take each pointer as borrow (C's const T *) or borrow mut (C's T *), in C's order
+
+error: taking memset as a value outside unsafe { }
+  --> refuse/callbacks.pc:41
+   |
+41 |     struct table t = { .fill = memset };
+   |                                ^^^^^^ memset is plain C, not declared safe
+   |
+   = help: do it inside unsafe { }, or declare the function in a .ph with `safe` and a Personal C signature
+
+error: calling through ok.step outside unsafe { }
+  --> refuse/callbacks.pc:45
+   |
+45 |     ok.step(&c, &s, &in);
+   |     ^^^^^^^ a function pointer of a C type: what it points at is not checked
+   |
+   = help: call through it inside unsafe { }, or give it a type written in Personal C
+
+pecc: 5 errors, nothing written
+exit 1

@@ -1,0 +1,42 @@
+/* A check made once (PERSONALC.md 6): an index checked in one statement is
+ * not checked again in the next while nothing changes it; two of it in
+ * one statement are checked once, before it; a check under && or ?: is
+ * made where it is evaluated. Once the index changes it is checked again:
+ * here the last statement's index is past the end and stops the program
+ * at its own line. */
+#include <stdio.h>
+
+struct table {
+    int v[4];
+};
+
+static int sum3(borrow struct table *t, int i)
+{
+    int s = t->v[i] + t->v[i];          /* checked once, before the statement */
+    s += t->v[i];                       /* known: not checked */
+    return s;
+}
+
+static int maybe(borrow Slice<int> s, size_t i)
+{
+    int r = i < len(s) && s[i] > 0;     /* checked only when evaluated */
+    return r + (i < len(s) ? s[i] : -1);
+}
+
+static int moved_on(borrow Slice<int> s, size_t i)
+{
+    int a = s[i];
+    i++;
+    return a + s[i];                    /* i changed: checked again */
+}
+
+int main(void)
+{
+    struct table t = { .v = {1, 2, 3, 4} };
+    int a[3] = {5, 6, 7};
+    unsafe {
+        printf("%d %d %d %d\n", sum3(&t, 3), maybe(a, 2), maybe(a, 3), moved_on(a, 1));
+        fflush(stdout);
+    }
+    return moved_on(a, 2);
+}

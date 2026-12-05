@@ -1,0 +1,241 @@
+error: Slice<owned struct box *>: an element that owns is an Option
+  --> refuse/elements.pc:73
+   |
+73 |     owned Option<Slice<owned struct box *>> s = alloc_slice(owned struct box *, 2);
+   |                  ^^^^^ alloc_slice() makes the elements NULL
+   |
+   = help: write Slice<owned Option<struct box *>>, as an owned field is
+
+error: an array of owned struct box *: its elements start NULL
+  --> refuse/elements.pc:74
+   |
+74 |     owned struct box *a[2];
+   |                       ^ an owned element is an Option
+   |
+   = help: write owned Option<struct box *> a[...], and compare an element with NULL before using it
+
+error: an array of owned Option<struct box *> has a constant length
+  --> refuse/elements.pc:81
+   |
+81 |     owned Option<struct box *> c[n];
+   |                                ^ 'c' is owned Option<struct box *>[]
+   |
+   = help: give it a constant length, or allocate an owned slice: alloc_slice(owned Option<struct box *>, n)
+
+error: a Thread is held through owned Thread *
+  --> refuse/elements.pc:87
+   |
+87 |     Thread *raw[2];
+   |             ^^^ 'raw' is Thread *[2]
+   |
+   = help: write owned Option<Thread *> for what spawn() gives, or owned Thread * once it is compared with NULL; several are an owned Slice<owned Option<Thread *>> or an array owned Option<Thread *> t[N]
+
+error: an array of owned Option<struct box *> in a global or static is not supported
+  --> refuse/elements.pc:90
+   |
+90 | owned Option<struct box *> kept[2];
+   |                            ^^^^ 'kept' would never be released
+   |
+   = help: keep it in a local variable, or in an owned Option<Slice<...>> field of a struct, and lend it on
+
+error: an array of owned Option<struct box *> is not a parameter
+  --> refuse/elements.pc:91
+   |
+91 | void given(owned Option<struct box *> a[2]);
+   |                                       ^ C passes a pointer to its first element
+   |
+   = help: take borrow mut Slice<owned Option<struct box *>> to lend it, or owned Slice<owned Option<struct box *>> to give it
+
+error: this owned Option<struct box *> may be NULL
+  --> refuse/elements.pc:21
+   |
+21 |         s[0]->v = 1;
+   |         ^^^^ used without a NULL check
+   |
+   = note: pecc follows comparisons with NULL of variables and of their fields, not of an element
+   = help: lend it to a variable and compare that: borrow Option<struct box *> v = s[0]; if (v != NULL) ...; or move() it into an owned one
+
+error: this owned Option<struct box *> may be NULL
+  --> refuse/elements.pc:22
+   |
+22 |     int n = peek(s[1]);
+   |                  ^^^^ used without a NULL check
+   |
+   = note: pecc follows comparisons with NULL of variables and of their fields, not of an element
+   = help: lend it to a variable and compare that: borrow Option<struct box *> v = s[1]; if (v != NULL) ...; or move() it into an owned one
+
+error: join() takes an owned Thread variable
+  --> refuse/elements.pc:23
+   |
+23 |     n += join(move(ts[0]));
+   |               ^^^^^^^^^^^ this is owned Option<Thread *>
+   |
+   = help: move it into a variable, compared with NULL as a Thread may be: owned Option<Thread *> t = move(ts[0]); if (t != NULL) ... join(t)
+
+error: 's[2]' is owned: giving it to 'c' needs move(s[2])
+  --> refuse/elements.pc:24
+   |
+24 |     owned Option<struct box *> c = s[2];
+   |                                    ^^^^ copying it would make two owners
+   |
+   = help: write move(s[2]) to give it away; to lend it instead, make the receiver a borrow
+
+error: 's[0]' is moved out through borrow Slice<owned Option<struct box *>>, which may only be read
+  --> refuse/elements.pc:30
+   |
+30 |     owned Option<struct box *> b = move(s[0]);
+   |                                    ^^^^^^^^^^ the element is left NULL: a write
+   |
+   = help: move an element out through a borrow mut slice or an owned one
+
+error: 's[1]' is released through borrow Slice<owned Option<struct box *>>, which may only be read
+  --> refuse/elements.pc:31
+   |
+31 |     release(s[1]);
+   |     ^^^^^^^^^^^^^ the element is left NULL: a write
+   |
+   = help: move an element out through a borrow mut slice or an owned one
+
+error: this writes through borrow Slice<owned Option<struct box *>>, which may only be read
+  --> refuse/elements.pc:32
+   |
+32 |     s[2] = NULL;
+   |     ^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: 's' is written while 'b' borrows it
+  --> refuse/elements.pc:38
+   |
+37 |     borrow Option<struct box *> b = s[0];
+   |     ------ 'b' borrows 's' here
+38 |     s[1] = NULL;
+   |     ^ written here
+39 |     release(s[2]);
+40 |     return b != NULL ? b->v : 0;
+   |            - 'b' is used later here, so the borrow lasts until then
+   |
+   = help: change 's' after the last use of 'b'
+
+error: 's' is moved or released while 'b' borrows it
+  --> refuse/elements.pc:39
+   |
+37 |     borrow Option<struct box *> b = s[0];
+   |     ------ 'b' borrows 's' here
+38 |     s[1] = NULL;
+39 |     release(s[2]);
+   |             ^ moved or released here
+40 |     return b != NULL ? b->v : 0;
+   |            - 'b' is used later here, so the borrow lasts until then
+   |
+   = help: change 's' after the last use of 'b'
+
+error: 'ts[1]' is joined while 'g' holds a lock
+  --> refuse/elements.pc:50
+   |
+49 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+50 |     ts[1] = spawn(work);
+   |     ^^ waits here for its thread to end, if it holds one
+   |
+   = help: the thread may be waiting for that lock: unlock(g) first, or move the Thread into a variable and join it after the lock is let go
+
+error: 'ts[0]' is joined while 'g' holds a lock
+  --> refuse/elements.pc:51
+   |
+49 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+50 |     ts[1] = spawn(work);
+51 |     release(ts[0]);
+   |     ^^^^^^^ waits here for its thread to end, if it holds one
+   |
+   = help: the thread may be waiting for that lock: unlock(g) first, or move the Thread into a variable and join it after the lock is let go
+
+error: 't[0]' is joined while 'g' holds a lock
+  --> refuse/elements.pc:53
+   |
+49 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+...
+53 |     t[0] = spawn(work);
+   |     ^ waits here for its thread to end, if it holds one
+   |
+   = help: the thread may be waiting for that lock: unlock(g) first, or move the Thread into a variable and join it after the lock is let go
+
+error: the threads in 'ts' are joined while 'g' holds a lock
+  --> refuse/elements.pc:54
+   |
+49 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+...
+54 |     ts = alloc_slice(owned Option<Thread *>, 2);
+   |     ^^ waits here for the threads to end
+   |
+   = help: a thread may be waiting for that lock: unlock(g) first, or end 'ts's scope before the lock is taken
+
+error: the threads in 't' are joined where its scope ends, while 'g' holds a lock
+  --> refuse/elements.pc:55
+   |
+49 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+...
+55 | }
+   | ^ waits here for the threads to end
+   |
+   = help: a thread may be waiting for that lock: unlock(g) first, or end 't's scope before the lock is taken
+
+error: the threads in 'ts' are joined where its scope ends, while 'g' holds a lock
+  --> refuse/elements.pc:61
+   |
+59 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+60 |     owned Option<Slice<owned Option<Thread *>>> ts = alloc_slice(owned Option<Thread *>, 2);
+61 | }
+   | ^ waits here for the threads to end
+   |
+   = help: a thread may be waiting for that lock: unlock(g) first, or end 'ts's scope before the lock is taken
+
+error: the threads in 'c->ts' are joined while 'g' holds a lock
+  --> refuse/elements.pc:68
+   |
+67 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' holds the lock of '*m' from here
+68 |     release(c->ts);
+   |     ^^^^^^^ waits here for its threads to end, if it holds any
+   |
+   = help: a thread may be waiting for that lock: unlock(g) first, or move the slice into a variable and release it after the lock is let go
+
+error: alloc_slice() of owned struct box *: its elements start NULL
+  --> refuse/elements.pc:73
+   |
+73 |     owned Option<Slice<owned struct box *>> s = alloc_slice(owned struct box *, 2);
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ an owned element is an Option
+   |
+   = help: write alloc_slice(owned Option<struct box *>, n), and compare an element with NULL before using it
+
+error: an array is not moved
+  --> refuse/elements.pc:82
+   |
+82 |     owned Option<struct box *> d = move(a);
+   |                                    ^^^^^^^ this is owned Option<struct box *>[2]
+   |
+   = help: move its elements one by one; the array releases what is left where its scope ends
+
+error: an array is not released whole
+  --> refuse/elements.pc:83
+   |
+83 |     release(b);
+   |     ^^^^^^^^^^ this is owned Option<struct box *>[2]
+   |
+   = help: release its elements one by one; the array releases what is left where its scope ends
+
+error: owned Option<struct box *>[2] is not assigned whole
+  --> refuse/elements.pc:86
+   |
+86 |     e = f;
+   |     ^ an array
+   |
+   = help: assign its elements one by one: each one's old value is released
+
+pecc: 26 errors, nothing written
+exit 1

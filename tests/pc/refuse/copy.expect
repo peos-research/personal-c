@@ -1,0 +1,92 @@
+error: copy()'s target needs a borrow mut slice
+ --> refuse/copy.pc:6
+  |
+6 |     copy(to, from);
+  |          ^^ borrow Slice<int> may only be read
+
+error: copy()'s target needs a borrow mut slice
+  --> refuse/copy.pc:12
+   |
+12 |     copy(a, from);
+   |          ^ the array is const
+
+error: expected borrow Slice<const int>, found borrow Slice<long>
+  --> refuse/copy.pc:17
+   |
+17 |     copy(to, from);
+   |              ^^^^ this is borrow Slice<long>
+
+error: copy() into int
+  --> refuse/copy.pc:22
+   |
+22 |     copy(x, from);
+   |          ^ only a slice or an array is copied into
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/copy.pc:27
+   |
+27 |     copy(s, s);
+   |          - lent here first
+   |             ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/copy.pc:28
+   |
+28 |     copy(subslice(s, 0, 2), subslice(s, 2, 2));
+   |          -------- lent here first
+   |                             ^^^^^^^^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'g' is lent twice to one call, once as borrow mut
+  --> refuse/copy.pc:39
+   |
+39 |         copy(subslice(g, 0, 6), subslice(g, 2, 6));
+   |              -------- lent here first
+   |                                 ^^^^^^^^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'st' is lent twice to one call, once as borrow mut
+  --> refuse/copy.pc:40
+   |
+40 |         copy(subslice(st, 0, 4), subslice(st, 4, 4));
+   |              -------- lent here first
+   |                                  ^^^^^^^^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: copy() of borrow mut Slice<struct holder>: its elements own something
+  --> refuse/copy.pc:51
+   |
+51 |     copy(to, from);
+   |     ^^^^^^^^^^^^^^ copied as bytes they would have two owners
+   |
+   = help: move the elements one by one
+
+error: copy() of int[2][4], an array of arrays
+  --> refuse/copy.pc:57
+   |
+57 |     copy(m4, m3);
+   |     ^^^^^^^^^^^^
+   |
+   = help: copy its rows one by one
+
+error: a string is a borrow Slice<const char>, not borrow mut Slice<char>
+  --> refuse/copy.pc:63
+   |
+63 |     copy("abcd", x);
+   |          ^^^^^^ a string's characters may not be changed
+   |
+   = help: to change them, copy the string into an array first: char s[] = "...";
+
+error: copy()'s target needs a borrow mut slice
+  --> refuse/copy.pc:64
+   |
+64 |     copy(subslice("abcd", 1, 2), x);
+   |          ^^^^^^^^^^^^^^^^^^^^^^ borrow Slice<const char> may only be read
+
+pecc: 12 errors, nothing written
+exit 1

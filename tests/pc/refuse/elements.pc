@@ -1,0 +1,91 @@
+/* Elements that own, refused (PERSONALC.md 4.2, 4.4, 5.2, 5.6): an element
+ * used without a NULL check (none is remembered for an element), copied,
+ * joined in place, moved out through a read-only slice, assigned while a
+ * borrow of the slice lasts; Threads in a slice or an array joined under a
+ * lock; an owned element that is not an Option; an array of owned values
+ * moved, released or assigned whole, of no constant length, global, or a
+ * parameter. */
+#include <stddef.h>
+
+struct box { int v; };
+
+int peek(borrow struct box *b);
+static int work(void)
+{
+    return 0;
+}
+
+int unchecked(borrow mut Slice<owned Option<struct box *>> s, borrow mut Slice<owned Option<Thread *>> ts)
+{
+    if (s[0] != NULL)
+        s[0]->v = 1;
+    int n = peek(s[1]);
+    n += join(move(ts[0]));
+    owned Option<struct box *> c = s[2];
+    return n;
+}
+
+void read_only(borrow Slice<owned Option<struct box *>> s)
+{
+    owned Option<struct box *> b = move(s[0]);
+    release(s[1]);
+    s[2] = NULL;
+}
+
+int lent(borrow mut Slice<owned Option<struct box *>> s)
+{
+    borrow Option<struct box *> b = s[0];
+    s[1] = NULL;
+    release(s[2]);
+    return b != NULL ? b->v : 0;
+}
+
+void under_lock(borrow mut Mutex<int> *m)
+{
+    owned Option<Slice<owned Option<Thread *>>> ts = alloc_slice(owned Option<Thread *>, 2);
+    if (ts == NULL)
+        return;
+    ts[0] = spawn(work);
+    LockGuard<int> g = lock(*m);
+    ts[1] = spawn(work);
+    release(ts[0]);
+    owned Option<Thread *> t[2];
+    t[0] = spawn(work);
+    ts = alloc_slice(owned Option<Thread *>, 2);
+}
+
+void under_lock_end(borrow mut Mutex<int> *m)
+{
+    LockGuard<int> g = lock(*m);
+    owned Option<Slice<owned Option<Thread *>>> ts = alloc_slice(owned Option<Thread *>, 2);
+}
+
+struct crew { owned Option<Slice<owned Option<Thread *>>> ts; };
+
+void crew_under_lock(borrow mut Mutex<int> *m, borrow mut struct crew *c)
+{
+    LockGuard<int> g = lock(*m);
+    release(c->ts);
+}
+
+void not_option(void)
+{
+    owned Option<Slice<owned struct box *>> s = alloc_slice(owned struct box *, 2);
+    owned struct box *a[2];
+}
+
+void arrays(int n)
+{
+    owned Option<struct box *> a[2];
+    owned Option<struct box *> b[2];
+    owned Option<struct box *> c[n];
+    owned Option<struct box *> d = move(a);
+    release(b);
+    owned Option<struct box *> e[2];
+    owned Option<struct box *> f[2];
+    e = f;
+    Thread *raw[2];
+}
+
+owned Option<struct box *> kept[2];
+void given(owned Option<struct box *> a[2]);

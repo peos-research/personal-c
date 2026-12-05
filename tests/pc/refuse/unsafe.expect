@@ -1,0 +1,68 @@
+error: '*' of the raw pointer p outside unsafe { }
+  --> refuse/unsafe.pc:13
+   |
+13 |     *p = 1;                         /* a raw pointer */
+   |     ^^ a raw pointer may dangle or be NULL
+   |
+   = help: make it a borrow or an owned pointer (borrow T *, owned T *)
+
+error: indexing a raw pointer outside unsafe { }
+  --> refuse/unsafe.pc:14
+   |
+14 |     p[1] = 2;                       /* indexed */
+   |     ^^^^ how many values it points at is not known
+   |
+   = help: make it a Slice<T>, which carries its length and is checked; or index it inside unsafe { }
+
+error: pointer arithmetic outside unsafe { }
+  --> refuse/unsafe.pc:15
+   |
+15 |     int *q = p + 1;                 /* arithmetic */
+   |              ^^^^^ the pointer it makes is not checked
+   |
+   = help: use a slice and an index, or subslice()
+
+error: a cast to volatile uint32_t * outside unsafe { }
+  --> refuse/unsafe.pc:16
+   |
+16 |     volatile uint32_t *reg = (volatile uint32_t *)addr;   /* an integer made a pointer */
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ the pointer it makes is not checked
+   |
+   = help: do it inside unsafe { }, once you have checked it by hand
+
+error: reading the union member 'f' outside unsafe { }
+  --> refuse/unsafe.pc:17
+   |
+17 |     float f = w.f;                  /* a union read */
+   |               ^^^ which member holds a value is not checked
+   |
+   = help: read it inside unsafe { }, or use a struct with a tag
+
+error: calling printf outside unsafe { }
+  --> refuse/unsafe.pc:19
+   |
+19 |     printf("%d\n", *q);             /* plain C, not declared safe */
+   |     ^^^^^^ printf is plain C, not declared safe
+   |
+note: printf is declared here, as plain C
+  --> <stdio.h>
+   = help: call it inside unsafe { }, or declare it in a .ph with `safe` and a Personal C signature
+
+error: '*' of the raw pointer q outside unsafe { }
+  --> refuse/unsafe.pc:19
+   |
+19 |     printf("%d\n", *q);             /* plain C, not declared safe */
+   |                    ^^ a raw pointer may dangle or be NULL
+   |
+   = help: make it a borrow or an owned pointer (borrow T *, owned T *)
+
+error: asm outside unsafe { }
+  --> refuse/unsafe.pc:20
+   |
+20 |     __asm__ volatile("nop");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ Personal C cannot check this
+   |
+   = help: do it inside unsafe { }, once you have checked it by hand
+
+pecc: 8 errors, nothing written
+exit 1

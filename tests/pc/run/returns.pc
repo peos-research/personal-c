@@ -1,0 +1,59 @@
+/* Borrows returned (PERSONALC.md 4.3) and from_raw (4.4): a function with
+ * one borrowed parameter returns a borrow of it, also reached through
+ * `->`, through a local borrow taken of it, through another such call, or
+ * NULL for an Option; from_raw makes a slice of a raw pointer and a count
+ * in unsafe { } (a table a struct keeps as a raw pointer). */
+#include <stddef.h>
+#include <stdio.h>
+
+struct table {
+    int *items;             /* the caller's storage: a raw pointer (4.3) */
+    size_t n;
+    int extra[3];
+};
+
+static borrow Slice<int> items(borrow struct table *t)
+{
+    unsafe {
+        return from_raw(t->items, t->n);
+    }
+}
+
+static borrow int *first_extra(borrow struct table *t)
+{
+    return &t->extra[0];                    /* through -> */
+}
+
+static borrow Option<int *> find(borrow struct table *t, int want)
+{
+    borrow Slice<int> all = items(t);       /* a local borrow of t, by a call */
+    for (size_t i = 0; i < len(all); i++)
+        if (all[i] == want)
+            return &all[i];
+    return NULL;
+}
+
+static void bump(borrow mut Slice<int> v)
+{
+    for (size_t i = 0; i < len(v); i++)
+        v[i] += 10;
+}
+
+int main(void)
+{
+    int storage[4] = {1, 2, 3, 4};
+    struct table t = { 0 };
+    t.n = 4;
+    t.extra[0] = 7;
+    unsafe {
+        t.items = storage;
+        bump(from_raw(storage + 1, 2));     /* 12 13 */
+    }
+    borrow Option<int *> hit = find(&t, 13);
+    borrow Option<int *> miss = find(&t, 99);
+    int got = hit != NULL ? *hit : -1;
+    unsafe {
+        printf("%d %d %d %zu\n", got, miss == NULL, *first_extra(&t), len(items(&t)));
+    }
+    return 0;
+}

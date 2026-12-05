@@ -1,0 +1,82 @@
+error: the format of printf is not a string literal
+  --> refuse/formats.pc:11
+   |
+11 |     printf(s);
+   |            ^ its conversions could not be checked against the arguments
+   |
+   = help: write the format in the call: printf("%s", s) prints a slice of char
+
+error: %d in the format of printf takes an int (or narrower)
+  --> refuse/formats.pc:12
+   |
+12 |     printf("%d\n", n);
+   |                    ^ this is long
+   |
+   = help: use %ld (or %lu, %lx, %zu) for it, or cast it
+
+error: %ld in the format of printf takes a 64-bit integer (long, size_t, uint64_t)
+  --> refuse/formats.pc:13
+   |
+13 |     printf("%ld\n", i);
+   |                     ^ this is int
+   |
+   = help: use %d (or %u, %x) for an int, or cast it to long
+
+error: %f in the format of printf takes a double (or float)
+  --> refuse/formats.pc:14
+   |
+14 |     printf("%f %d\n", i, d);
+   |                       ^ this is int
+
+error: the format of printf wants more arguments than the call has
+  --> refuse/formats.pc:15
+   |
+15 |     printf("%s %d\n", s);
+   |            ^^^^^^^^^ this conversion has none
+
+error: an argument the format of printf has no conversion for
+  --> refuse/formats.pc:16
+   |
+16 |     printf("%d\n", i, i);
+   |                       ^ argument 3; the format has 1 conversion
+
+error: %n in the format of printf
+  --> refuse/formats.pc:17
+   |
+17 |     printf("%n\n", p);
+   |            ^^^^^^ it writes through a pointer the format chooses
+   |
+   = help: count the characters from the call's result
+
+error: a precision on %s in the format of printf
+  --> refuse/formats.pc:18
+   |
+18 |     printf("%.3s\n", s);
+   |            ^^^^^^^^ the argument's length is the precision
+   |
+   = help: pass subslice(s, 0, n) to print part of it
+
+error: a length modifier on %s that printf does not take here
+  --> refuse/formats.pc:19
+   |
+19 |     printf("%ls\n", s);
+   |            ^^^^^^^
+   |
+   = help: wide characters are not printed this way
+
+error: a '*' in the format of printf takes an int
+  --> refuse/formats.pc:20
+   |
+20 |     printf("%*d\n", n, i);
+   |                     ^ this is long
+
+error: a '%' without a conversion in the format of printf
+  --> refuse/formats.pc:21
+   |
+21 |     printf("%d %\n", i);
+   |            ^^^^^^^^
+   |
+   = help: write %% for a '%'
+
+pecc: 11 errors, nothing written
+exit 1

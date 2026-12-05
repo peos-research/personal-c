@@ -1,0 +1,104 @@
+error: 'a' is used after it was moved
+  --> refuse/moves.pc:17
+   |
+15 |     owned struct job *b = move(a);
+   |                           ---- 'a' was moved here
+16 |     consume(move(b));
+17 |     return a->id + b->id;
+   |            ^ used here after it was moved
+   |
+   = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: 'b' is used after it was moved
+  --> refuse/moves.pc:17
+   |
+16 |     consume(move(b));
+   |             ---- 'b' was moved here
+17 |     return a->id + b->id;
+   |                    ^ used here after it was moved
+   |
+   = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: 'a' is used after it was released
+  --> refuse/moves.pc:23
+   |
+22 |     release(a);
+   |     ------- 'a' was released here
+23 |     release(a);
+   |             ^ used here after it was released
+   |
+   = help: after release(a) it may not be used until it is assigned again; release it once
+
+error: 'a' is used after it was moved
+  --> refuse/moves.pc:30
+   |
+29 |         consume(move(a));
+   |                 ---- 'a' was moved here
+30 |     return a->id;
+   |            ^ used here after it was moved
+   |
+   = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: 'a' is used after it was moved
+  --> refuse/moves.pc:36
+   |
+36 |         consume(move(a));
+   |                 ---- 'a' was moved here, in the pass before
+   |                      ^ used here, after it was moved in an earlier pass of the loop
+   |
+   = help: assign it again before the loop comes round, move it out after the loop, or lend it (a borrow) instead
+
+error: 'a' is owned: giving it to 'b' needs move(a)
+  --> refuse/moves.pc:41
+   |
+41 |     owned struct job *b = a;
+   |                           ^ copying it would make two owners
+   |
+   = help: write move(a) to give it away; to lend it instead, make the receiver a borrow
+
+error: 'b' is owned: giving it to parameter 'j' needs move(b)
+  --> refuse/moves.pc:42
+   |
+42 |     consume(b);
+   |             ^ copying it would make two owners
+   |
+   = help: write move(b) to give it away; to lend it instead, make the receiver a borrow
+
+error: 'j' is used before it is assigned
+  --> refuse/moves.pc:48
+   |
+48 |     return j->id;
+   |            ^ used here before any value reaches it
+   |
+   = help: give it a value where it is declared, or on every way to this use
+
+error: goto inside jumps into the scope of the owned variable 'j'
+  --> refuse/moves.pc:54
+   |
+54 |         goto inside;
+   |         ^^^^ jumps from here, past the declaration
+55 |     {
+56 |         owned Option<struct job *> j = make();
+   |                                    - 'j' is declared here
+   |
+   = help: move the label before the declaration, or put the declaration in a block of its own
+
+error: the owned value this makes is never released
+  --> refuse/moves.pc:64
+   |
+64 |     make();
+   |     ^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: 'a' is used after it was moved
+  --> refuse/moves.pc:70
+   |
+70 |         consume(move(a));
+   |                 ---- 'a' was moved here, in the pass before
+   |                      ^ used here, after it was moved in an earlier pass of the loop
+   |
+   = help: assign it again before the loop comes round, move it out after the loop, or lend it (a borrow) instead
+
+pecc: 11 errors, nothing written
+exit 1

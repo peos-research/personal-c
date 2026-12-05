@@ -1,0 +1,40 @@
+/* goto and case do not jump past a local's declaration to where it is
+ * used (PERSONALC.md 4.1): the jump skips the value it starts with. A
+ * local not used after the jump's target, and one in a block of its own,
+ * are fine. */
+int wrong(int c)
+{
+    if (c)
+        goto out;
+    int y = 3;
+out:
+    return y;
+}
+
+int wrong_case(int c)
+{
+    switch (c) {
+        int z = 4;
+    case 1:
+        return z;
+    }
+    return 0;
+}
+
+int allowed(int c)
+{
+    int r = 0;
+    if (c)
+        goto out;
+    int y = 3;
+    r = y;
+out:
+    switch (c) {
+    case 1: {
+        int z = 4;
+        r += z;
+        break;
+    }
+    }
+    return r;
+}

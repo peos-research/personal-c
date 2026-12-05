@@ -1,0 +1,78 @@
+/* ?: is typed from both arms (PERSONALC.md 4.3, 4.4): a borrow mut and a
+ * read-only borrow make a read-only one, a const arm makes it const, NULL
+ * optional; an owned or shared arm and a borrow are refused; what either
+ * arm lends is lent (twice to one call, or while a borrow lasts); an array
+ * parameter is as long as the shorter arm. */
+#include <stdint.h>
+#include <stddef.h>
+
+struct s { int v; };
+
+void bump(borrow mut struct s *p) { p->v++; }
+void two(borrow mut struct s *p, borrow mut struct s *q) { p->v += q->v; }
+void fill(borrow mut Slice<uint8_t> v) { if (len(v)) v[0] = 1; }
+long sum4(borrow uint8_t x[4]) { return x[0] + x[1] + x[2] + x[3]; }
+int get(borrow struct s *p) { return p->v; }
+
+void mut_and_read(borrow mut struct s *w, borrow struct s *r, int c)
+{
+    bump(c ? w : r);                    /* 1: a read-only borrow lent as borrow mut */
+    (c ? w : r)->v = 1;                 /* 2: written through a read-only borrow */
+}
+
+void const_arm(int c)
+{
+    struct s a = { 1 };
+    const struct s k = { 2 };
+    bump(c ? &a : &k);                  /* 3: a const object lent as borrow mut */
+}
+
+void kinds(owned struct s *o, borrow struct s *r, shared struct s *sh, int c)
+{
+    int x = get(c ? o : r);             /* 4: owned and borrow */
+    x += get(c ? sh : r);               /* 5: shared and borrow */
+    (void)x;
+}
+
+void alias(int c)
+{
+    struct s a = { 1 }, b = { 2 };
+    two(c ? &a : &b, &a);               /* 6: 'a' lent twice, once borrow mut */
+}
+
+void kept(int c)
+{
+    struct s a = { 1 }, b = { 2 };
+    borrow mut struct s *p = c ? &a : &b;
+    a.v = 5;                            /* 7: 'a' changed while p borrows it */
+    bump(p);
+}
+
+void slices(borrow mut Slice<uint8_t> m, borrow Slice<uint8_t> r, int c)
+{
+    fill(c ? m : r);                    /* 8: a read-only slice lent as borrow mut */
+}
+
+long fixed(borrow uint8_t p4[4], borrow uint8_t p3[3], int c)
+{
+    return sum4(c ? p4 : p3);           /* 9: 3 elements where 4 are read */
+}
+
+int optional(borrow Option<struct s *> o, borrow struct s *r, int c)
+{
+    return get(c ? r : o);              /* 10: may be NULL */
+}
+
+int held(int c)
+{
+    struct s a = { 1 }, b = { 2 };
+    borrow struct s *r = &a;
+    bump(c ? &a : &b);                  /* 11: 'a' lent as borrow mut while r borrows it */
+    return get(r);
+}
+
+borrow int *other(borrow struct s *p, int c)
+{
+    static const int k = 0;
+    return c ? &p->v : &k;              /* 12: one arm is not of the borrowed parameter */
+}

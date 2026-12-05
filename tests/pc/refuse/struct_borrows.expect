@@ -1,0 +1,104 @@
+error: a borrowing struct may not be a global or static
+  --> refuse/struct_borrows.pc:13
+   |
+13 | struct reader everywhere;
+   |               ^^^^^^^^^^ 'everywhere' is struct reader, which holds a borrow
+   |
+   = help: it would outlive what it borrows; keep it in a local variable
+
+error: 'of_nothing' returns a borrow but has 0 borrowed parameters
+  --> refuse/struct_borrows.pc:26
+   |
+26 | static struct reader of_nothing(void)
+   |                      ^^^^^^^^^^ returns struct reader, which holds borrows
+   |
+   = help: only a function with exactly one borrowed parameter may return a borrow, and it is of that parameter; return an owned value instead
+
+error: struct reader is returned only with borrows of the borrowed parameter
+  --> refuse/struct_borrows.pc:23
+   |
+23 |     return (struct reader){ .t = &mine };
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a borrow in it would outlive what it borrows
+   |
+   = help: make it of the borrowed parameter (or of parts of it) only
+
+error: 'r' is made without its borrows
+  --> refuse/struct_borrows.pc:30
+   |
+30 |     struct reader r = { 0 };
+   |                       ^^^^^ { 0 } makes them NULL, and a borrow is never NULL
+   |
+   = help: give each borrow field its value here: { .field = &x, ... }
+
+error: struct reader is returned only with borrows of the borrowed parameter
+  --> refuse/struct_borrows.pc:31
+   |
+31 |     return r;
+   |            ^ a borrow in it would outlive what it borrows
+   |
+   = help: make it of the borrowed parameter (or of parts of it) only
+
+error: this writes through borrow struct writer *, which may only be read
+  --> refuse/struct_borrows.pc:36
+   |
+36 |     w->out[0] = 'x';
+   |     ^^^^^^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: 'none' is declared without its borrows
+  --> refuse/struct_borrows.pc:43
+   |
+43 |     struct reader none;
+   |                   ^^^^ struct reader holds borrows, which are never NULL
+   |
+   = help: give it its value here: struct reader none = { .field = &x, ... };
+
+error: a struct's borrow is given where the struct is made
+  --> refuse/struct_borrows.pc:44
+   |
+44 |     r.t = &other;
+   |     ^^^ 'r.t' is borrow struct table *
+   |
+   = help: make a new struct with it: (struct ...){ .t = ..., ... }
+
+error: struct reader is assigned only where it is declared
+  --> refuse/struct_borrows.pc:45
+   |
+45 |     r = reader_of(&other);
+   |     ^ it holds borrows
+   |
+   = help: declare a new variable with the new value
+
+error: alloc() of struct reader, which holds borrows
+  --> refuse/struct_borrows.pc:47
+   |
+47 |     owned Option<struct reader *> boxed = alloc(struct reader);
+   |                                           ^^^^^^^^^^^^^^^^^^^^ an owned object may outlive what it borrows
+   |
+   = help: keep it in a local variable
+
+error: struct writer holds a borrow mut, and is not copied
+  --> refuse/struct_borrows.pc:50
+   |
+50 |     struct writer w2 = w;
+   |                        ^ a copy of w
+   |
+   = help: lend it instead (borrow mut struct writer *), or make another one
+
+error: 'tab' is written while 'r' borrows it
+  --> refuse/struct_borrows.pc:46
+   |
+42 |     struct reader r = reader_of(&tab);
+   |     ------ 'r' borrows 'tab' here
+...
+46 |     tab.scale = 3;
+   |     ^^^ written here
+...
+54 |     (void)r.at;                     /* r used after tab was written */
+   |           - 'r' is used later here, so the borrow lasts until then
+   |
+   = help: change 'tab' after the last use of 'r'
+
+pecc: 12 errors, nothing written
+exit 1

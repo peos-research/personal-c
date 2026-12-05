@@ -1,0 +1,19 @@
+/* Slices refused (PERSONALC.md 4.4): the parts of a slice outside unsafe,
+ * a slice compared with another, an array made owned, a borrow written to
+ * a mutable parameter, len of what has no length, words not in version 1. */
+void take(owned Slice<int> s);
+void write(borrow mut Slice<int> s);
+
+void parts(borrow Slice<int> s, borrow Slice<int> t, int n)
+{
+    const int *p = s.ptr;
+    if (s == t)
+        return;
+    int a[4] = {0};
+    take(a);
+    write(s);
+    (void)len(n);
+    (void)p;
+}
+
+weak int *counter;

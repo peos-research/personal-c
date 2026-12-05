@@ -1,0 +1,51 @@
+/* The rest of the C library for Personal C (PERSONALC.md 4.4, 4.11):
+ * array parameters of their length (borrow T a[N]), C strings (a string,
+ * or characters with a NUL among them), compare() and find(), eprintf. A
+ * string without a NUL stops the program where it is passed. */
+#include <stdint.h>
+#include <stdio.ph>
+#include <stdlib.ph>
+#include <string.ph>
+
+static int sum4(borrow uint8_t a[4])
+{
+    int s = 0;
+    for (int i = 0; i < 4; i++)
+        s += a[i];
+    return s;
+}
+
+static void fill4(borrow mut uint8_t a[4], uint8_t v)
+{
+    for (int i = 0; i < 4; i++)
+        a[i] = v;
+}
+
+static int at4(borrow uint8_t a[4], int i) { return a[i]; }
+static int of_slice(borrow Slice<uint8_t> s) { return sum4(s); }
+static size_t dash(borrow Slice<const char> s) { return find(s, '-'); }
+
+int main(void)
+{
+    uint8_t x[4] = { 1, 2, 3, 4 };
+    uint8_t big[8] = { 0 };
+    fill4(big, 5);
+    printf("%d %d %d %d\n", sum4(x), sum4(big), of_slice(subslice(big, 2, 4)), at4(x, 3));
+
+    char name[16];
+    snprintf(name, "item-%d", 42);
+    puts(name);
+    puts("literal");
+    printf("%d %d %d\n", strcmp(name, "item-42") == 0, strncmp(name, "itex", 3) == 0, atoi("123") + 1);
+
+    char abc[3] = { 'a', 'b', 'c' };
+    int words[3] = { 10, 20, 30 };
+    printf("%d %d %d %d\n", compare(abc, "abc"), compare("abd", abc), compare(subslice(abc, 0, 2), abc),
+           compare("", ""));
+    printf("%zu %zu %zu %zu\n", find(x, 3), find(words, 30), find(abc, 'z'), dash(name));
+    eprintf("to stderr: %s\n", subslice(abc, 1, 2));
+
+    char no_nul[2] = { 'x', 'y' };
+    puts(no_nul);
+    return 0;
+}

@@ -1,0 +1,23 @@
+/* A check made once for two accesses in one statement (PERSONALC.md 6)
+ * still stops the program, with the first access's place. */
+#include <stdio.h>
+
+struct table {
+    int v[4];
+};
+
+static int twice(borrow struct table *t, int i)
+{
+    int s = t->v[i] * 10 + t->v[i];
+    return s;
+}
+
+int main(void)
+{
+    struct table t = { .v = {1, 2, 3, 4} };
+    unsafe {
+        printf("%d\n", twice(&t, 3));
+        fflush(stdout);
+    }
+    return twice(&t, 4);
+}

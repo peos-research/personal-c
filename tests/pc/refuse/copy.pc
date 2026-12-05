@@ -1,0 +1,65 @@
+/* copy() refused (PERSONALC.md 4.4): into a slice that may only be read
+ * or a const array, from another element type, into a non-slice, and one
+ * value as both target and source (it would overlap: lent twice). */
+void into_read_only(borrow Slice<int> to, borrow Slice<int> from)
+{
+    copy(to, from);
+}
+
+void into_const(borrow Slice<int> from)
+{
+    const int a[4] = {0};
+    copy(a, from);
+}
+
+void other_elements(borrow mut Slice<int> to, borrow Slice<long> from)
+{
+    copy(to, from);
+}
+
+void not_a_slice(int x, borrow Slice<int> from)
+{
+    copy(x, from);
+}
+
+void same(borrow mut Slice<int> s)
+{
+    copy(s, s);
+    copy(subslice(s, 0, 2), subslice(s, 2, 2));
+}
+
+/* globals and statics are one value too (used in unsafe { } only; the
+ * rule holds there as well) */
+int g[8];
+
+void same_global(void)
+{
+    static int st[8];
+    unsafe {
+        copy(subslice(g, 0, 6), subslice(g, 2, 6));
+        copy(subslice(st, 0, 4), subslice(st, 4, 4));
+    }
+}
+
+/* bytes copied: elements that own would have two owners */
+struct holder {
+    owned Option<int *> p;
+};
+
+void owners(borrow mut Slice<struct holder> to, borrow Slice<struct holder> from)
+{
+    copy(to, from);
+}
+
+void rows(void)
+{
+    int m4[2][4] = {0}, m3[2][4] = {0};
+    copy(m4, m3);
+}
+
+/* a string literal is read-only: lent as a borrow, never borrow mut */
+void literal(borrow Slice<char> x)
+{
+    copy("abcd", x);
+    copy(subslice("abcd", 1, 2), x);
+}

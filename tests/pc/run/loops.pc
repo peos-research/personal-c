@@ -1,0 +1,49 @@
+/* Loops over fixed arrays (PERSONALC.md 6): for (i = 0; i < N; i++), N a
+ * constant no larger than the array, i not changed in the body, indexes
+ * a[i] with no check, also when the condition goes on with && ...; a
+ * larger N keeps the check, and its index past the end stops the
+ * program. */
+#include <stdio.h>
+
+#define SLOTS 4
+
+struct table {
+    int used[SLOTS];
+    int value[SLOTS];
+};
+
+static int total(borrow struct table *t)
+{
+    int sum = 0;
+    for (unsigned i = 0; i < SLOTS; i++)
+        if (t->used[i])
+            sum += t->value[i];
+    return sum;
+}
+
+static int first_free(borrow struct table *t)
+{
+    int k = -1;
+    for (int i = 0; i < SLOTS && k < 0; i++)
+        if (!t->used[i])
+            k = i;
+    return k;
+}
+
+static int too_far(borrow struct table *t)
+{
+    int sum = 0;
+    for (int i = 0; i < SLOTS + 1; i++)
+        sum += t->value[i];
+    return sum;
+}
+
+int main(void)
+{
+    struct table t = { .used = {1, 0, 1, 1}, .value = {10, 20, 30, 40} };
+    unsafe {
+        printf("%d %d\n", total(&t), first_free(&t));
+        fflush(stdout);
+    }
+    return too_far(&t);
+}

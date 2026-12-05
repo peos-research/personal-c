@@ -1,0 +1,161 @@
+/* shared T * (PERSONALC.md 4.6): an owned object made shared once and
+ * handed to four threads with spawn(); each reads its fields, adds under
+ * its Mutex and to its atomic through the shared pointer. The main thread
+ * lets its own owner go while they run, so the last owner, which drops the
+ * object with its owned fields, is another thread from round to round.
+ * Then shared pointers lent, kept in a struct's field and in an owned
+ * slice of such structs, assigned and returned; spawn() failing releases
+ * what it was given, owned or shared; every allocation is released in the
+ * end (pc_live() back to 0).
+ * pc-test: tsan */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+safe void pc_spawn_fail_next(int n);
+
+struct counts { long sum; int calls; };
+
+struct table {
+    int id;
+    owned Option<Slice<int>> values;    /* read by every thread */
+    Mutex<struct counts> counts;
+    Atomic<int> readers;
+};
+
+static Atomic<long> grand;              /* every reader's sum */
+
+/* a reader: the values read through the shared pointer, the sum added
+ * under its lock and to the atomic; gives how many readers came before */
+static int reader(shared struct table *t)
+{
+    long sum = 0;
+    if (t->values != NULL)
+        for (pc_size i = 0; i < len(t->values); i++)
+            sum += t->values[i] + t->id;
+    fetch_add(t->readers, 1);
+    fetch_add(grand, sum);
+    LockGuard<struct counts> g = lock(t->counts);
+    g->sum += sum;
+    return g->calls++;
+}
+
+static shared Option<struct table *> make(int id, int n)
+{
+    owned Option<struct table *> t = alloc(struct table);
+    if (t == NULL)
+        return NULL;
+    t->id = id;
+    t->values = alloc_slice(int, n);
+    if (t->values != NULL)
+        for (int i = 0; i < n; i++)
+            t->values[i] = i;
+    return share(move(t));
+}
+
+/* one round: four threads, each with an owner of its own; the main
+ * thread's let go before they are joined */
+static int round_of(int id)
+{
+    shared Option<struct table *> t = make(id, 100);
+    if (t == NULL)
+        return -1;
+    owned Option<Thread *> a = spawn(reader, share(t));
+    owned Option<Thread *> b = spawn(reader, share(t));
+    owned Option<Thread *> c = spawn(reader, share(t));
+    owned Option<Thread *> d = spawn(reader, move(t));
+    if (a == NULL || b == NULL || c == NULL || d == NULL)
+        return -1;
+    return join(a) + join(b) + join(c) + join(d);      /* 0 + 1 + 2 + 3 */
+}
+
+/* lent: a borrow of what the shared pointer points at, read only */
+static long counted(borrow struct table *t)
+{
+    LockGuard<struct counts> g = lock(t->counts);
+    return g->sum + load(t->readers);
+}
+
+/* a struct that owns an owner: released with it */
+struct view {
+    int first;
+    shared Option<struct table *> table;
+};
+
+static int views(void)
+{
+    shared Option<struct table *> t = make(7, 10);
+    if (t == NULL)
+        return -1;
+    owned Option<Slice<struct view>> vs = alloc_slice(struct view, 3);
+    if (vs == NULL)
+        return -1;
+    for (pc_size i = 0; i < len(vs); i++) {
+        borrow mut struct view *v = &vs[i];
+        v->table = share(t);
+        v->first = (int)i;
+    }
+    struct view one = { 1, share(t) };
+    int sum = 0;
+    if (one.table != NULL && one.table->values != NULL)
+        sum += one.table->values[1] + one.table->id;
+    /* assigned: the old owner released after the new one is made */
+    shared Option<struct table *> u = make(8, 1);
+    one.table = move(u);
+    if (one.table != NULL)
+        sum += one.table->id;
+    shared Option<struct table *> w = share(t);
+    w = make(9, 2);                     /* the owner of t's object released */
+    if (w != NULL)
+        sum += w->id + (int)counted(w);
+    return sum;
+}
+
+/* a thread that is never started: what spawn() was given is released */
+struct job { owned Option<Slice<int>> data; };
+
+static int work(owned struct job *j)
+{
+    return j->data != NULL ? (int)len(j->data) : 0;
+}
+
+static int failed(void)
+{
+    owned Option<struct job *> j = alloc(struct job);
+    if (j == NULL)
+        return -1;
+    j->data = alloc_slice(int, 4);
+    pc_spawn_fail_next(1);
+    owned Option<Thread *> t1 = spawn(work, move(j));
+    pc_size owned_left = pc_live();             /* 0: the job and its data released */
+
+    shared Option<struct table *> t = make(3, 5);
+    if (t == NULL)
+        return -1;
+    pc_spawn_fail_next(1);
+    owned Option<Thread *> t2 = spawn(reader, share(t));
+    pc_size kept = pc_live();                   /* 2: t's block and values, one owner left */
+    pc_spawn_fail_next(1);
+    owned Option<Thread *> t3 = spawn(reader, move(t));
+    pc_size last = pc_live();                   /* 0: the last owner dropped it */
+    unsafe {
+        printf("failed %d %d %d live %zu %zu %zu\n", t1 == NULL, t2 == NULL, t3 == NULL, owned_left, kept,
+               last);
+    }
+    return 0;
+}
+
+int main(void)
+{
+    int bad = 0;
+    for (int r = 0; r < 25; r++)
+        if (round_of(r) != 6)
+            bad++;
+    long want = 0;
+    for (int r = 0; r < 25; r++)
+        want += 4 * (4950 + 100 * r);
+    int v = views();
+    unsafe {
+        printf("rounds bad %d grand %d views %d live %zu\n", bad, load(grand) == want, v, pc_live());
+    }
+    return failed();
+}

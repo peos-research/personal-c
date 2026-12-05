@@ -1,0 +1,52 @@
+error: the safe declaration of 'put_bytes' does not take what C's does
+ --> refuse/bindings.pc:7
+  |
+7 | safe int put_bytes(int fd, borrow Slice<const uint16_t> bytes);   /* C counts bytes */
+  |          ^^^^^^^^^ 'bytes' is passed as const uint16_t *, where C's parameter 2 is const void *: C counts bytes, so the slice's elements must be bytes
+  |
+note: C declares 'put_bytes' here
+ --> refuse/bindings_c.h:5:5
+  = help: a slice is passed as a pointer and a length (an unsigned integer), a borrow as a pointer: write the parameters in C's order with the same types
+
+error: the safe declaration of 'put_signed' does not take what C's does
+ --> refuse/bindings.pc:8
+  |
+8 | safe int put_signed(borrow Slice<const char> s);                  /* an int length */
+  |          ^^^^^^^^^^ 's' is passed as the slice's length (pc_size), where C's parameter 2 is int: a length is an unsigned integer
+  |
+note: C declares 'put_signed' here
+ --> refuse/bindings_c.h:7:5
+  = help: a slice is passed as a pointer and a length (an unsigned integer), a borrow as a pointer: write the parameters in C's order with the same types
+
+error: the safe declaration of 'put_one' does not take what C's does
+ --> refuse/bindings.pc:9
+  |
+9 | safe int put_one(borrow Slice<const char> s);                     /* one parameter in C */
+  |          ^^^^^^^ as C sees it, 2 parameters; C's has 1
+  |
+note: C declares 'put_one' here
+ --> refuse/bindings_c.h:8:5
+  = help: a slice is passed as a pointer and a length (an unsigned integer), a borrow as a pointer: write the parameters in C's order with the same types
+
+error: the safe declaration of 'count' does not take what C's does
+  --> refuse/bindings.pc:10
+   |
+10 | safe int count(int x);                                            /* C returns long */
+   |          ^^^^^ it returns int, C's long
+   |
+note: C declares 'count' here
+  --> refuse/bindings_c.h:9:6
+   = help: a slice is passed as a pointer and a length (an unsigned integer), a borrow as a pointer: write the parameters in C's order with the same types
+
+error: the safe declaration of 'with_rest' does not take what C's does
+  --> refuse/bindings.pc:11
+   |
+11 | safe int with_rest(int x);                                        /* C's takes ... */
+   |          ^^^^^^^^^ as C sees it, 1 parameter; C's has 1 and ...
+   |
+note: C declares 'with_rest' here
+  --> refuse/bindings_c.h:10:5
+   = help: a slice is passed as a pointer and a length (an unsigned integer), a borrow as a pointer: write the parameters in C's order with the same types
+
+pecc: 5 errors, nothing written
+exit 1

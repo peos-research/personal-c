@@ -1,0 +1,48 @@
+/* The run time is thread-safe (PERSONALC.md PC10): four threads allocate
+ * and release owned values at once, and every allocation is counted and
+ * released (pc_live() back to 0). pc-test: tsan */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct item {
+    int value;
+    owned Option<Slice<int>> data;
+};
+
+/* safe code: owned values made and released, many times */
+static int churn(int rounds)
+{
+    int sum = 0;
+    for (int i = 0; i < rounds; i++) {
+        owned Option<struct item *> it = alloc(struct item);
+        if (it == NULL)
+            return -1;
+        it->value = i;
+        it->data = alloc_slice(int, 4);
+        if (it->data != NULL)
+            it->data[0] = i;
+        sum += it->value & 1;
+    }
+    return sum;
+}
+
+static int worker(void)
+{
+    return churn(20000);
+}
+
+int main(void)
+{
+    owned Option<Thread *> t0 = spawn(worker);
+    owned Option<Thread *> t1 = spawn(worker);
+    owned Option<Thread *> t2 = spawn(worker);
+    owned Option<Thread *> t3 = spawn(worker);
+    if (t0 == NULL || t1 == NULL || t2 == NULL || t3 == NULL)
+        return 1;
+    int results[4] = { join(t0), join(t1), join(t2), join(t3) };
+    unsafe {
+        printf("%d %d %d %d live %zu\n", results[0], results[1], results[2], results[3], pc_live());
+    }
+    return 0;
+}

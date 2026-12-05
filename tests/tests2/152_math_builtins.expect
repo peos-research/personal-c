@@ -1,0 +1,271 @@
+0x0p+0: floor 0x0p+0
+  ceil 0x0p+0
+  trunc 0x0p+0
+  round 0x0p+0
+  rint 0x0p+0
+  nearbyint 0x0p+0
+  lrint 0 llrint 0
+-0x0p+0: floor -0x0p+0 (neg)
+  ceil -0x0p+0 (neg)
+  trunc -0x0p+0 (neg)
+  round -0x0p+0 (neg)
+  rint -0x0p+0 (neg)
+  nearbyint -0x0p+0 (neg)
+  lrint 0 llrint 0
+0x1p-1: floor 0x0p+0
+  ceil 0x1p+0
+  trunc 0x0p+0
+  round 0x1p+0
+  rint 0x0p+0
+  nearbyint 0x0p+0
+  lrint 0 llrint 0
+-0x1p-1: floor -0x1p+0 (neg)
+  ceil -0x0p+0 (neg)
+  trunc -0x0p+0 (neg)
+  round -0x1p+0 (neg)
+  rint -0x0p+0 (neg)
+  nearbyint -0x0p+0 (neg)
+  lrint 0 llrint 0
+0x1.8p+0: floor 0x1p+0
+  ceil 0x1p+1
+  trunc 0x1p+0
+  round 0x1p+1
+  rint 0x1p+1
+  nearbyint 0x1p+1
+  lrint 2 llrint 2
+-0x1.8p+0: floor -0x1p+1 (neg)
+  ceil -0x1p+0 (neg)
+  trunc -0x1p+0 (neg)
+  round -0x1p+1 (neg)
+  rint -0x1p+1 (neg)
+  nearbyint -0x1p+1 (neg)
+  lrint -2 llrint -2
+0x1.4p+1: floor 0x1p+1
+  ceil 0x1.8p+1
+  trunc 0x1p+1
+  round 0x1.8p+1
+  rint 0x1p+1
+  nearbyint 0x1p+1
+  lrint 2 llrint 2
+-0x1.4p+1: floor -0x1.8p+1 (neg)
+  ceil -0x1p+1 (neg)
+  trunc -0x1p+1 (neg)
+  round -0x1.8p+1 (neg)
+  rint -0x1p+1 (neg)
+  nearbyint -0x1p+1 (neg)
+  lrint -2 llrint -2
+0x1.fffffffffffffp-2: floor 0x0p+0
+  ceil 0x1p+0
+  trunc 0x0p+0
+  round 0x0p+0
+  rint 0x0p+0
+  nearbyint 0x0p+0
+  lrint 0 llrint 0
+-0x1.fffffffffffffp-2: floor -0x1p+0 (neg)
+  ceil -0x0p+0 (neg)
+  trunc -0x0p+0 (neg)
+  round -0x0p+0 (neg)
+  rint -0x0p+0 (neg)
+  nearbyint -0x0p+0 (neg)
+  lrint 0 llrint 0
+0x1.3ffffffffffffp+1: floor 0x1p+1
+  ceil 0x1.8p+1
+  trunc 0x1p+1
+  round 0x1p+1
+  rint 0x1p+1
+  nearbyint 0x1p+1
+  lrint 2 llrint 2
+0x1.d99999999999ap+1: floor 0x1.8p+1
+  ceil 0x1p+2
+  trunc 0x1.8p+1
+  round 0x1p+2
+  rint 0x1p+2
+  nearbyint 0x1p+2
+  lrint 4 llrint 4
+-0x1.d99999999999ap+1: floor -0x1p+2 (neg)
+  ceil -0x1.8p+1 (neg)
+  trunc -0x1.8p+1 (neg)
+  round -0x1p+2 (neg)
+  rint -0x1p+2 (neg)
+  nearbyint -0x1p+2 (neg)
+  lrint -4 llrint -4
+0x1.0000000000001p+52: floor 0x1.0000000000001p+52
+  ceil 0x1.0000000000001p+52
+  trunc 0x1.0000000000001p+52
+  round 0x1.0000000000001p+52
+  rint 0x1.0000000000001p+52
+  nearbyint 0x1.0000000000001p+52
+  lrint 4503599627370497 llrint 4503599627370497
+-0x1.0000000000001p+52: floor -0x1.0000000000001p+52 (neg)
+  ceil -0x1.0000000000001p+52 (neg)
+  trunc -0x1.0000000000001p+52 (neg)
+  round -0x1.0000000000001p+52 (neg)
+  rint -0x1.0000000000001p+52 (neg)
+  nearbyint -0x1.0000000000001p+52 (neg)
+  lrint -4503599627370497 llrint -4503599627370497
+0x1p+53: floor 0x1p+53
+  ceil 0x1p+53
+  trunc 0x1p+53
+  round 0x1p+53
+  rint 0x1p+53
+  nearbyint 0x1p+53
+  lrint 9007199254740992 llrint 9007199254740992
+0x1.7e43c8800759cp+996: floor 0x1.7e43c8800759cp+996
+  ceil 0x1.7e43c8800759cp+996
+  trunc 0x1.7e43c8800759cp+996
+  round 0x1.7e43c8800759cp+996
+  rint 0x1.7e43c8800759cp+996
+  nearbyint 0x1.7e43c8800759cp+996
+-0x1.7e43c8800759cp+996: floor -0x1.7e43c8800759cp+996 (neg)
+  ceil -0x1.7e43c8800759cp+996 (neg)
+  trunc -0x1.7e43c8800759cp+996 (neg)
+  round -0x1.7e43c8800759cp+996 (neg)
+  rint -0x1.7e43c8800759cp+996 (neg)
+  nearbyint -0x1.7e43c8800759cp+996 (neg)
+0x0.0000000000001p-1022: floor 0x0p+0
+  ceil 0x1p+0
+  trunc 0x0p+0
+  round 0x0p+0
+  rint 0x0p+0
+  nearbyint 0x0p+0
+  lrint 0 llrint 0
+0x0p+0f: floorf 0x0p+0
+  ceilf 0x0p+0
+  truncf 0x0p+0
+  roundf 0x0p+0
+  rintf 0x0p+0
+  nearbyintf 0x0p+0
+  lrintf 0 llrintf 0
+-0x0p+0f: floorf -0x0p+0 (neg)
+  ceilf -0x0p+0 (neg)
+  truncf -0x0p+0 (neg)
+  roundf -0x0p+0 (neg)
+  rintf -0x0p+0 (neg)
+  nearbyintf -0x0p+0 (neg)
+  lrintf 0 llrintf 0
+0x1p-1f: floorf 0x0p+0
+  ceilf 0x1p+0
+  truncf 0x0p+0
+  roundf 0x1p+0
+  rintf 0x0p+0
+  nearbyintf 0x0p+0
+  lrintf 0 llrintf 0
+-0x1p-1f: floorf -0x1p+0 (neg)
+  ceilf -0x0p+0 (neg)
+  truncf -0x0p+0 (neg)
+  roundf -0x1p+0 (neg)
+  rintf -0x0p+0 (neg)
+  nearbyintf -0x0p+0 (neg)
+  lrintf 0 llrintf 0
+0x1.8p+0f: floorf 0x1p+0
+  ceilf 0x1p+1
+  truncf 0x1p+0
+  roundf 0x1p+1
+  rintf 0x1p+1
+  nearbyintf 0x1p+1
+  lrintf 2 llrintf 2
+-0x1.8p+0f: floorf -0x1p+1 (neg)
+  ceilf -0x1p+0 (neg)
+  truncf -0x1p+0 (neg)
+  roundf -0x1p+1 (neg)
+  rintf -0x1p+1 (neg)
+  nearbyintf -0x1p+1 (neg)
+  lrintf -2 llrintf -2
+0x1.4p+1f: floorf 0x1p+1
+  ceilf 0x1.8p+1
+  truncf 0x1p+1
+  roundf 0x1.8p+1
+  rintf 0x1p+1
+  nearbyintf 0x1p+1
+  lrintf 2 llrintf 2
+-0x1.4p+1f: floorf -0x1.8p+1 (neg)
+  ceilf -0x1p+1 (neg)
+  truncf -0x1p+1 (neg)
+  roundf -0x1.8p+1 (neg)
+  rintf -0x1p+1 (neg)
+  nearbyintf -0x1p+1 (neg)
+  lrintf -2 llrintf -2
+0x1.fffffep-2f: floorf 0x0p+0
+  ceilf 0x1p+0
+  truncf 0x0p+0
+  roundf 0x0p+0
+  rintf 0x0p+0
+  nearbyintf 0x0p+0
+  lrintf 0 llrintf 0
+0x1.d9999ap+1f: floorf 0x1.8p+1
+  ceilf 0x1p+2
+  truncf 0x1.8p+1
+  roundf 0x1p+2
+  rintf 0x1p+2
+  nearbyintf 0x1p+2
+  lrintf 4 llrintf 4
+-0x1.d9999ap+1f: floorf -0x1p+2 (neg)
+  ceilf -0x1.8p+1 (neg)
+  truncf -0x1.8p+1 (neg)
+  roundf -0x1p+2 (neg)
+  rintf -0x1p+2 (neg)
+  nearbyintf -0x1p+2 (neg)
+  lrintf -4 llrintf -4
+0x1.000002p+23f: floorf 0x1.000002p+23
+  ceilf 0x1.000002p+23
+  truncf 0x1.000002p+23
+  roundf 0x1.000002p+23
+  rintf 0x1.000002p+23
+  nearbyintf 0x1.000002p+23
+  lrintf 8388609 llrintf 8388609
+-0x1.000002p+23f: floorf -0x1.000002p+23 (neg)
+  ceilf -0x1.000002p+23 (neg)
+  truncf -0x1.000002p+23 (neg)
+  roundf -0x1.000002p+23 (neg)
+  rintf -0x1.000002p+23 (neg)
+  nearbyintf -0x1.000002p+23 (neg)
+  lrintf -8388609 llrintf -8388609
+0x1.93e594p+99f: floorf 0x1.93e594p+99
+  ceilf 0x1.93e594p+99
+  truncf 0x1.93e594p+99
+  roundf 0x1.93e594p+99
+  rintf 0x1.93e594p+99
+  nearbyintf 0x1.93e594p+99
+0x1p-149f: floorf 0x0p+0
+  ceilf 0x1p+0
+  truncf 0x0p+0
+  roundf 0x0p+0
+  rintf 0x0p+0
+  nearbyintf 0x0p+0
+  lrintf 0 llrintf 0
+floor(inf) inf
+round(-inf) -inf (neg)
+trunc(nan) nan (neg)
+roundf(nan) nan (neg)
+copysign(3, -0) -0x1.8p+1 (neg)
+copysign(-3, 1) 0x1.8p+1
+copysign(nan, -1) nan (neg)
+copysignf(2, -inf) -0x1p+1 (neg)
+fmin(1, 2) 0x1p+0
+fmin(nan, 2) 0x1p+1
+fmin(2, nan) 0x1p+1
+fmax(-1, -2) -0x1p+0 (neg)
+fmax(nan, -2) -0x1p+1 (neg)
+fmax(-2, nan) -0x1p+1 (neg)
+fminf(3, nan) 0x1.8p+1
+fmaxf(3, 4) 0x1p+2
+fminf(-inf, 0) -inf (neg)
+fma(0.1, 10, -1) 0x1p-54
+fma(1e308, 10, -inf) -inf (neg)
+fmaf(0.1, 10, -1) 0x1p-26
+fma(2, 3, 4) folded 0x1.4p+3
+floor(-2.5) folded -0x1.8p+1 (neg)
+round(2.5) folded 0x1.8p+1
+fmin(nan, 1) folded 0x1p+0
+lrint(2.5) folded 2
+popcount 0 8 64 2
+parity 1 0 0
+clz 31 0 63 23
+ctz 0 31 63 40
+ffs 0 1 2 64 0
+folded 8 31 8 0 0
+expr 7
+through a pointer -0x1p+1 (neg)
+(round)(-0.5) -0x1p+0 (neg)
+__builtin_floor(1.5) 0x1p+0
+__builtin_copysign(1, -1) -0x1p+0 (neg)

@@ -1,0 +1,16 @@
+defined 7
+bits 1
+bswap 1
+math 1
+parser 1
+atomic 1
+libc 1
+vector 1
+unknown 0
+__builtin_ctzll(x) 8
+__builtin_clzll(x) 8
+__builtin_popcountll(x) 5
+__builtin_ffsll((long long)x) 9
+(unsigned long long)__builtin_bswap64(x) == 0x000100000000f000ull 1
+__builtin_add_overflow(0xffffffffu, 1u, &r) 1
+r 0

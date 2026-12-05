@@ -1,0 +1,64 @@
+error: 'buf' is written while 'w' borrows it as borrow mut
+  --> refuse/nll.pc:21
+   |
+20 |     struct writer w = { .out = buf };
+   |     ------ 'w' borrows 'buf' here
+21 |     buf[1] = 'x';
+   |     ^^^ written here
+22 |     put(&w, 'o');
+   |          - 'w' is used later here, so the borrow lasts until then
+   |
+   = help: change 'buf' after the last use of 'w'
+
+error: 'buf' is used while 'w' borrows it as borrow mut
+  --> refuse/nll.pc:29
+   |
+28 |     struct writer w = { .out = buf };
+   |     ------ 'w' borrows 'buf' here
+29 |     both(&w, buf);
+   |           - 'w' is used later here, so the borrow lasts until then
+   |              ^^^ used here
+   |
+   = help: use 'buf' after the last use of 'w'
+
+error: 'buf' is written while 'w' borrows it as borrow mut
+  --> refuse/nll.pc:38
+   |
+35 |     struct writer w = { .out = buf };
+   |     ------ 'w' borrows 'buf' here
+36 |     for (int i = 0; i < 3; i++) {
+37 |         put(&w, 'a');
+   |              - 'w' is used later here, so the borrow lasts until then
+38 |         buf[0] = 'b';
+   |         ^^^ written here
+   |
+   = help: change 'buf' after the last use of 'w'
+
+error: 'buf' is written while 'w' borrows it as borrow mut
+  --> refuse/nll.pc:47
+   |
+45 |     struct writer w = { .out = buf };
+   |     ------ 'w' borrows 'buf' here
+46 |     borrow mut Slice<char> o = w.out;
+47 |     buf[2] = 'z';
+   |     ^^^ written here
+48 |     o[0] = 'y';
+   |     - 'o', which borrows from it, is used later here, so the borrow lasts until then
+   |
+   = help: change 'buf' after the last use of 'w'
+
+error: 'buf' is written while 'w' borrows it as borrow mut
+  --> refuse/nll.pc:58
+   |
+55 |     struct writer w = { .out = buf };
+   |     ------ 'w' borrows 'buf' here
+56 | again:
+57 |     put(&w, 'a');
+   |          - 'w' is used later here, so the borrow lasts until then
+58 |     buf[0] = 'b';
+   |     ^^^ written here
+   |
+   = help: change 'buf' after the last use of 'w'
+
+pecc: 5 errors, nothing written
+exit 1

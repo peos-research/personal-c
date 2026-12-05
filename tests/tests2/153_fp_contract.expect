@@ -1,0 +1,15 @@
+a * b + c: ok
+a * b - c: ok
+c + a * b: ok
+c - a * b: ok
+a * b * d + c: ok
+c + a * b * d: ok
+a * b + c + e: ok
+a * b + k: ok
+k - a * b: ok
+fa * fb + fc: ok
+a * b + (c + e): ok
+a * b < -c + e: ok
+fa * fb + c: ok
+off: a * b + c: ok
+on again: a * b + c: ok

@@ -1,0 +1,34 @@
+error: division by zero
+ --> refuse/arith.pc:9
+  |
+9 |     int a = x / 0;
+  |                 ^ this is 0
+
+error: remainder by zero
+  --> refuse/arith.pc:10
+   |
+10 |     int b = x % (2 - 2);
+   |                  ^^^^^ this is 0
+
+error: a shift by 32 of a 32-bit value
+  --> refuse/arith.pc:11
+   |
+11 |     int c = x << 32;
+   |                  ^^ not below 32
+   |
+   = help: shift a wider type (cast the value to unsigned long first), or by less
+
+error: a shift by 64 of a 64-bit value
+  --> refuse/arith.pc:12
+   |
+12 |     uint64_t d = w >> 64;
+   |                       ^^ not below 64
+
+error: division by zero
+  --> refuse/arith.pc:13
+   |
+13 |     x /= 0;
+   |          ^ this is 0
+
+pecc: 5 errors, nothing written
+exit 1

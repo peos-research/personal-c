@@ -1,0 +1,35 @@
+g16 946a0c5822dcd4e5
+sha8 88d585ed
+params6 819232273543273971
+params_mixed 1539743448
+narrow -8615
+divmod 930721963
+divmod32 284450
+shifts e40338a93e63b988
+deep 10bb06f4
+deep_index 99cc73ffc76d1e6
+copies 17685
+ret_two 337 206
+ret_big 346 3706
+va_sum 2488192
+va_none 462
+asm_clobbers 46631
+asm_sd 39498
+with_alloca 5273
+with_vla 8836
+ldouble 12259
+ldouble_ull 3467422962984108908
+bitfields 12564933147851
+with_setjmp 264
+addr_taken 2727
+dead_call 2727 2727
+rec 209138
+compound 2308
+aligned_local 1472
+with_cleanup 1792 438
+control 974
+atomics 1092
+libcalls 994
+via_pointer 665
+globals 2467
+arrays 20455

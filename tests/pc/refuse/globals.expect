@@ -1,0 +1,42 @@
+error: 'counter' is a global that may change, used outside unsafe { }
+  --> refuse/globals.pc:16
+   |
+16 |     r += counter;
+   |          ^^^^^^^ any function and any thread may change it
+   |
+   = help: make it const, pass it as a parameter, or use it inside unsafe { }
+
+error: 'counter' is a global that may change, used outside unsafe { }
+  --> refuse/globals.pc:17
+   |
+17 |     counter = r;
+   |     ^^^^^^^ any function and any thread may change it
+   |
+   = help: make it const, pass it as a parameter, or use it inside unsafe { }
+
+error: 'name' is a global that may change, used outside unsafe { }
+  --> refuse/globals.pc:18
+   |
+18 |     if (name != 0)
+   |         ^^^^ any function and any thread may change it
+   |
+   = help: make it const, pass it as a parameter, or use it inside unsafe { }
+
+error: 'calls' is a static local that may change, used outside unsafe { }
+  --> refuse/globals.pc:27
+   |
+27 |     calls++;
+   |     ^^^^^ any function and any thread may change it
+   |
+   = help: make it const, pass it as a parameter, or use it inside unsafe { }
+
+error: 'calls' is a static local that may change, used outside unsafe { }
+  --> refuse/globals.pc:28
+   |
+28 |     return base + calls;
+   |                   ^^^^^ any function and any thread may change it
+   |
+   = help: make it const, pass it as a parameter, or use it inside unsafe { }
+
+pecc: 5 errors, nothing written
+exit 1

@@ -1,0 +1,19 @@
+sqrt(2) 0x1.6a09e667f3bcdp+0
+sqrt(2) folded 0x1.6a09e667f3bcdp+0
+sqrt(-0) -0x0p+0 (neg)
+sqrt(-1) nan
+sqrt(inf) inf
+sqrtf(2) 0x1.6a09e6p+0
+sqrtf(3) folded 0x1.bb67aep+0
+fabs(-1.5) 0x1.8p+0
+fabs(-0) 0x0p+0
+fabs(-nan) nan
+fabsf(-2.25) 0x1.2p+1
+fabs folded 0x1.cp+2
+__builtin_sqrt(9) 0x1.8p+1
+__builtin_fabsf(-1) 0x1p+0
+hypot 0x1.4p+2
+sqrt(int 16) 0x1p+2
+through a pointer 0x1.4p+2
+(sqrt)(36) 0x1.8p+2
+fabs(-0) bits 0

@@ -1,0 +1,70 @@
+/* Threads kept in an owned slice and in an array (PERSONALC.md 5.2): started
+ * in a loop, an element assigned again (its thread joined first), some
+ * joined one by one through a variable each is moved into, the rest joined
+ * where the slice is released or the array's scope ends. Every thread adds
+ * to a shared count; the count and pc_live() show that each ran and that
+ * everything was released.
+ * pc-test: tsan */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct work { Atomic<int> ran; int value; };
+
+static int run(shared struct work *w)
+{
+    fetch_add(w->ran, 1);
+    return w->value;
+}
+
+/* n threads in an owned slice: half joined by join(), the rest by release() */
+static int in_slice(shared struct work *w, pc_size n)
+{
+    owned Option<Slice<owned Option<Thread *>>> ts = alloc_slice(owned Option<Thread *>, n);
+    if (ts == NULL)
+        return -1;
+    for (pc_size i = 0; i < len(ts); i++)
+        ts[i] = spawn(run, share(w));
+    ts[0] = spawn(run, share(w));           /* the first thread joined, another started */
+    int sum = 0;
+    for (pc_size i = 0; i < len(ts) / 2; i++) {
+        owned Option<Thread *> t = move(ts[i]);
+        if (t != NULL)
+            sum += join(t);
+    }
+    release(ts);
+    return sum;
+}
+
+/* four threads in an array: one joined, the others where its scope ends */
+static int in_array(shared struct work *w)
+{
+    owned Option<Thread *> ts[4];
+    for (int i = 0; i < 4; i++)
+        ts[i] = spawn(run, share(w));
+    owned Option<Thread *> last = move(ts[3]);
+    if (last == NULL)
+        return -1;
+    return join(last);
+}
+
+int main(void)
+{
+    owned Option<struct work *> o = alloc(struct work);
+    if (o == NULL)
+        return 1;
+    o->value = 3;
+    shared Option<struct work *> w = share(move(o));
+    if (w == NULL)
+        return 1;
+    int a = in_slice(share(w), 6);
+    int b = in_array(share(w));
+    unsafe {
+        printf("slice joined %d, array joined %d, ran %d\n", a, b, load(w->ran));
+    }
+    release(w);
+    unsafe {
+        printf("live %zu\n", pc_live());
+    }
+    return 0;
+}

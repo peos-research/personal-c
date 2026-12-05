@@ -1,0 +1,73 @@
+/* Section 5's example of PERSONALC.md, as written there (between the
+ * lines below): start() moves a job to a worker thread, count() adds
+ * through a shared pointer. Around it, what it leaves out: the structs, the
+ * worker, and a main that makes the stats shared and gives every job an
+ * owner of them; every allocation is released in the end.
+ * pc-test: tsan */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct counts { int hits; };
+struct stats;
+struct job { int id; shared Option<struct stats *> stats; };
+
+#pragma GCC diagnostic ignored "-Wunused-variable"   /* the example's `int code` */
+
+/* ---- the example ---- */
+struct stats { Mutex<struct counts> counts; Atomic<unsigned> jobs; };
+
+int worker(owned struct job *job);           // a thread's function: one Sendable argument
+
+void start(owned struct job *job)
+{
+    owned Option<Thread *> t = spawn(worker, move(job));   // job is the worker's now
+    if (t == NULL)
+        return;                              // not started: job was released
+    int code = join(t);                      // or let t's scope end: it is joined there
+}
+
+void count(shared struct stats *stats)
+{
+    fetch_add(stats->jobs, 1);
+    LockGuard<struct counts> g = lock(stats->counts);   // held until g's scope ends
+    g->hits++;
+}
+/* ---- */
+
+int worker(owned struct job *job)
+{
+    if (job->stats != NULL)
+        count(move(job->stats));
+    return job->id;
+}
+
+int main(void)
+{
+    owned Option<struct stats *> o = alloc(struct stats);
+    if (o == NULL)
+        return 1;
+    shared Option<struct stats *> s = share(move(o));
+    if (s == NULL)
+        return 1;
+    for (int i = 0; i < 4; i++) {
+        owned Option<struct job *> j = alloc(struct job);
+        if (j == NULL)
+            return 1;
+        j->id = i;
+        j->stats = share(s);
+        start(move(j));
+    }
+    count(share(s));
+    int hits;
+    {
+        LockGuard<struct counts> g = lock(s->counts);
+        hits = g->hits;
+    }
+    unsigned jobs = load(s->jobs);
+    release(s);
+    unsafe {
+        printf("jobs %u hits %d live %zu\n", jobs, hits, pc_live());
+    }
+    return 0;
+}

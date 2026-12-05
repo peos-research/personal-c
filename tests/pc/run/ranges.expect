@@ -1,0 +1,4 @@
+686128512102495718 6 -1
+117440516
+run/ranges.pc:48:23: index out of range (12, length 10)
+exit 134

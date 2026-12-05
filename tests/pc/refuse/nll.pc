@@ -1,0 +1,61 @@
+/* Borrows last until their last use (PERSONALC.md 4.3), refused where the
+ * holder is used later: after what it borrows is written, in the same call
+ * (the call uses it after its arguments), around a loop, and through a
+ * borrow taken of it. run/nll.pc has the same shapes that are fine. */
+#include <stddef.h>
+
+struct writer { borrow mut Slice<char> out; size_t n; };
+
+static void put(borrow mut struct writer *w, char c)
+{
+    if (w->n < len(w->out))
+        w->out[w->n++] = c;
+}
+
+static void both(borrow mut struct writer *w, borrow Slice<char> s) { (void)w; (void)s; }
+
+void used_later(void)
+{
+    char buf[8] = { 0 };
+    struct writer w = { .out = buf };
+    buf[1] = 'x';
+    put(&w, 'o');
+}
+
+void one_call(void)
+{
+    char buf[8] = { 0 };
+    struct writer w = { .out = buf };
+    both(&w, buf);
+}
+
+void in_a_loop(void)
+{
+    char buf[8] = { 0 };
+    struct writer w = { .out = buf };
+    for (int i = 0; i < 3; i++) {
+        put(&w, 'a');
+        buf[0] = 'b';
+    }
+}
+
+void through_another(void)
+{
+    char buf[8] = { 0 };
+    struct writer w = { .out = buf };
+    borrow mut Slice<char> o = w.out;
+    buf[2] = 'z';
+    o[0] = 'y';
+}
+
+void back_with_goto(void)
+{
+    char buf[8] = { 0 };
+    int round = 0;
+    struct writer w = { .out = buf };
+again:
+    put(&w, 'a');
+    buf[0] = 'b';
+    if (++round < 3)
+        goto again;
+}

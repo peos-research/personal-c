@@ -1,0 +1,21 @@
+defined 7
+kept 1 1 1
+macro 1 not-expanded 1
+gnu 1 other-prefix 0 c-attribute 1
+format 0 const-pure 0 nodebug 0
+cdecl-stdcall 0 pe 0 unknown 0
+ctor 1
+cleanups 7
+weak 1
+alias 42
+hidden 5 section 6
+aligned 0
+packed 5 1
+mode 1 8
+vector 16
+may_alias 68ac
+inline 15 6 7
+ssp 4 2
+clones 42
+fall 7 6 4
+read 1 2 3 4 5

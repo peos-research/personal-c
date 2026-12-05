@@ -1,0 +1,109 @@
+/* A value that owns something assigned through a place (PERSONALC.md 4.2):
+ * the new value made first, then the old one released, then the new one
+ * stored. *r through a borrow mut of a struct with owned and shared fields
+ * (a field of the old value moved into the new one, so nothing is released
+ * twice), *p through an owned pointer, a struct field, an element of a
+ * borrow mut slice of structs, and { ... } whose owned parts are moved in.
+ * pc_live() counts what is not released. */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct name { int id; owned Option<Slice<char>> text; };
+
+struct common { int hits; owned Option<struct name *> owner; };
+
+struct resolver {
+    int port;
+    owned Option<Slice<int>> buf;
+    shared Option<struct common *> common;
+    struct name last;
+};
+
+static shared Option<struct common *> common_new(void)
+{
+    owned Option<struct common *> c = alloc(struct common);
+    if (c == NULL)
+        return NULL;
+    c->owner = alloc(struct name);
+    return share(move(c));
+}
+
+/* every field new: the old buffer, common and name released */
+static void init(borrow mut struct resolver *r, int port)
+{
+    *r = (struct resolver){ .port = port };
+}
+
+/* common kept: moved out of the old value into the new one */
+static void reset(borrow mut struct resolver *r)
+{
+    *r = (struct resolver){ .port = 53, .common = move(r->common), .buf = alloc_slice(int, 2) };
+}
+
+static owned Option<struct name *> name_new(int id)
+{
+    owned Option<struct name *> n = alloc(struct name);
+    if (n == NULL)
+        return NULL;
+    n->id = id;
+    n->text = alloc_slice(char, 8);
+    return n;
+}
+
+/* an element of a slice of structs, each owning its text */
+static void name_again(borrow mut Slice<struct name> names, pc_size i, int id)
+{
+    names[i] = (struct name){ .id = id, .text = alloc_slice(char, 4) };
+}
+
+int main(void)
+{
+    struct resolver r = { 0 };
+    r.buf = alloc_slice(int, 4);
+    r.common = common_new();
+    r.last.text = alloc_slice(char, 16);
+    pc_size full = pc_live();
+    reset(&r);
+    unsafe {
+        printf("reset: port %d common %d buf %d last %d, live %zu of %zu\n", r.port, r.common != NULL,
+               r.buf != NULL, r.last.text != NULL, pc_live(), full);
+    }
+    init(&r, 7);
+    unsafe {
+        printf("init: port %d common %d buf %d, live %zu\n", r.port, r.common != NULL, r.buf != NULL, pc_live());
+    }
+
+    /* *p through an owned pointer, and a field that is a struct */
+    owned Option<struct name *> p = name_new(1);
+    if (p == NULL)
+        return 1;
+    *p = (struct name){ .id = 2, .text = alloc_slice(char, 2) };
+    r.last = (struct name){ .id = 3, .text = move(p->text) };
+    unsafe {
+        printf("names: p %d (text %d), last %d (text %d), live %zu\n", p->id, p->text != NULL, r.last.id,
+               r.last.text != NULL, pc_live());
+    }
+
+    owned Option<Slice<struct name>> names = alloc_slice(struct name, 3);
+    if (names == NULL)
+        return 1;
+    name_again(names, 0, 10);
+    name_again(names, 0, 11);
+    name_again(names, 2, 12);
+    names[1] = (struct name){ .id = p->id, .text = alloc_slice(char, 1) };
+    owned Option<Slice<char>> text = move(names[2].text);     /* an element's field, left NULL */
+    unsafe {
+        printf("elements: %d %d %d (text %d %d), live %zu\n", names[0].id, names[1].id, names[2].id,
+               names[2].text != NULL, text != NULL, pc_live());
+    }
+    release(names);
+    release(text);
+    release(p);
+    r.last = (struct name){ .id = 4, .text = NULL };
+    init(&r, 0);
+    unsafe {
+        printf("live %zu\n", pc_live());
+    }
+    return 0;
+}

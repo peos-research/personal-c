@@ -1,0 +1,93 @@
+get16
+  1234
+get16
+  5678
+get16
+  9abc
+get16
+  def0
+get16
+  oob dns.pc 32:24: 8 of 8
+  left
+get32
+  12345678
+get32
+  789abcde
+get32
+  oob dns.pc 37:75: 8 of 8
+  left
+get48
+  363456789abc
+get48
+  7656789abcde
+get48
+  7e789abcdef0
+get48
+  oob dns.pc 40:4: 8 of 8
+  left
+use32
+  789a2662
+use32
+  oob dns.pc 37:92: 7 of 7
+  left
+use32
+  oob dns.pc 37:75: 7 of 7
+  left
+use32
+  oob dns.pc 37:47: 7 of 7
+  left
+pair
+  564
+pair
+  650
+pair
+  die 208
+  left
+pair
+  die 8
+  left
+pair
+  die 8
+  left
+more
+  0
+gnu
+  die 0
+  left
+paren
+  0
+nest
+  2
+args
+  2
+comma
+  10
+more
+  2
+gnu
+  1
+paren
+  2
+nest
+  3
+args
+  4
+comma
+  13
+more
+  die 4
+  left
+gnu
+  2
+paren
+  die 4
+  left
+nest
+  die 5
+  left
+args
+  die 3
+  left
+comma
+  die 6
+  left

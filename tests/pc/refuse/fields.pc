@@ -1,0 +1,56 @@
+/* Owned fields refused (PERSONALC.md 4.2): an owned field that is not an
+ * Option, an owned field copied or moved out when it is not an Option, an
+ * Option field used before it is compared with NULL (and after the
+ * comparison stops holding), a struct with owned fields copied. */
+#include <stddef.h>
+
+struct plain {
+    owned struct plain *next;
+};
+
+struct node {
+    int value;
+    owned Option<struct node *> next;
+};
+
+struct pair {
+    struct node a;
+    owned Option<Slice<int>> items;
+};
+
+void keep(owned Option<struct node *> n);
+void lend(borrow mut struct node *n);
+
+void copies(borrow mut struct node *n, owned Option<struct node *> m)
+{
+    owned Option<struct node *> x = n->next;
+    n->next = m;
+    keep(move(x));
+}
+
+int unchecked(borrow struct node *n)
+{
+    return n->next->value;
+}
+
+int stale(borrow mut struct node *n)
+{
+    if (n->next == NULL)
+        return 0;
+    lend(n);
+    return n->next->value;
+}
+
+int moved_out(borrow mut struct node *n)
+{
+    if (n->next == NULL)
+        return 0;
+    keep(move(n->next));
+    return n->next->value;
+}
+
+struct pair copied(borrow mut struct pair *p)
+{
+    struct pair q = *p;
+    return q;
+}

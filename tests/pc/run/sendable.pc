@@ -1,0 +1,107 @@
+/* Sendable and Shareable (PERSONALC.md 5.1), as pecc's types.c works them
+ * out: nothing refuses with them until threads are started in safe code
+ * (spawn, share), so this program builds types by hand and prints what
+ * types.c says of each, and which part makes one not Sendable. Structs
+ * that reach themselves through owned pointers are worked out once and
+ * remembered; a yes that leaned on a struct found no later is not kept. */
+#include <stdio.h>
+
+#include "sendable_types.h"
+
+int main(void)
+{
+    unsafe {
+        struct type *i = t_int(), *a = t_int();
+        a->atomic = true;
+        t_show(i);
+        t_show(a);
+        t_show(t_ptr(i, OWN_NONE, false));
+        t_show(t_ptr(i, OWN_BORROW, false));
+        t_show(t_ptr(i, OWN_OWNED, true));
+        t_show(t_ptr(t_ptr(i, OWN_NONE, false), OWN_OWNED, true));
+        t_show(t_slice(i, OWN_BORROW_MUT));
+        t_show(t_slice(i, OWN_OWNED));
+        t_show(t_array(t_ptr(i, OWN_NONE, false), 4));
+        struct type *fn = type_new(TY_FUNC);
+        fn->base = i;
+        t_show(t_ptr(fn, OWN_NONE, false));
+
+        /* struct job { int id; int *p; } */
+        struct type *job = t_struct("job");
+        t_field(job, "id", i);
+        t_field(job, "p", t_ptr(i, OWN_NONE, false));
+        t_show(job);
+        t_show(t_slice(job, OWN_OWNED));
+
+        /* a list: itself through an owned pointer */
+        struct type *node = t_struct("node");
+        t_field(node, "value", i);
+        t_field(node, "hits", a);
+        t_field(node, "next", t_ptr(node, OWN_OWNED, true));
+        t_show(node);
+        t_show(t_ptr(node, OWN_OWNED, true));
+
+        /* a struct inside a struct, by value and through owned pointers */
+        struct type *inner = t_struct("inner");
+        t_field(inner, "b", t_ptr(i, OWN_BORROW_MUT, false));
+        struct type *outer = t_struct("outer");
+        t_field(outer, "n", i);
+        t_field(outer, "in", inner);
+        t_show(outer);
+        struct type *holder = t_struct("holder");
+        t_field(holder, "o", t_ptr(outer, OWN_OWNED, true));
+        t_show(holder);
+
+        /* e -> f -> e: f's yes leans on e, which is found no after it */
+        struct type *e = t_struct("e"), *f = t_struct("f");
+        t_field(e, "f", t_ptr(f, OWN_OWNED, true));
+        t_field(e, "raw", t_ptr(i, OWN_NONE, false));
+        t_field(f, "e", t_ptr(e, OWN_OWNED, true));
+        t_show(e);
+        t_show(f);
+
+        /* c -> d -> c: both yes */
+        struct type *c = t_struct("c"), *d = t_struct("d");
+        t_field(c, "d", t_ptr(d, OWN_OWNED, true));
+        t_field(d, "c", t_ptr(c, OWN_OWNED, true));
+        t_field(d, "x", i);
+        t_show(d);
+        t_show(c);
+
+        t_show(t_struct("opaque"));
+
+        /* Mutex<T> both when T is Sendable; Condvar both; LockGuard<T> and
+         * owned Thread * neither */
+        struct type *m = type_new(TY_MUTEX), *mp = type_new(TY_MUTEX);
+        m->base = i;
+        mp->base = t_ptr(i, OWN_NONE, false);
+        t_show(m);
+        t_show(mp);
+        struct type *locked = t_struct("locked");
+        t_field(locked, "n", m);
+        t_field(locked, "p", mp);
+        t_show(locked);
+        t_show(type_new(TY_COND));
+        struct type *g = t_ptr(i, OWN_BORROW_MUT, false);
+        g->guard = true;
+        t_show(g);
+        t_show(t_ptr(type_new(TY_THREAD), OWN_OWNED, true));
+        t_show(t_slice(t_ptr(type_new(TY_THREAD), OWN_OWNED, true), OWN_OWNED));
+        t_show(t_array(t_ptr(type_new(TY_THREAD), OWN_OWNED, true), 4));
+        struct type *pool = t_struct("pool");
+        t_field(pool, "worker", t_ptr(type_new(TY_THREAD), OWN_OWNED, true));
+        t_show(pool);
+
+        /* shared T *: both when T is Sendable and Shareable */
+        t_show(t_ptr(i, OWN_SHARED, true));
+        t_show(t_ptr(node, OWN_SHARED, false));
+        t_show(t_ptr(locked, OWN_SHARED, false));
+        struct type *cache = t_struct("cache");
+        t_field(cache, "hits", m);
+        t_field(cache, "parent", t_ptr(cache, OWN_SHARED, true));
+        t_show(cache);
+        t_show(t_ptr(cache, OWN_SHARED, true));
+        t_show(t_ptr(t_ptr(i, OWN_BORROW, false), OWN_SHARED, true));
+    }
+    return 0;
+}

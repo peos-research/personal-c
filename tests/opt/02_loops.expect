@@ -1,0 +1,56 @@
+sum 135 135
+for 10: cond 6 incr 5
+for continue/break 16 6: cond 7 incr 6
+while continue/break 24 5: cond 5
+do 32 4: cond 4
+never 32: cond 2 incr 0
+empty bodies -1
+counts 32
+nested 112
+loop in incr 14 3
+loop in cond 7
+stmt exprs 3 9
+comma 5 5 30
+nested 14
+goto in/out 7 8
+goto again 5 3
+case in loops 1533
+switch in loop 62
+switch body loop 9 3
+goto in/out 7 8
+goto again 5 3
+case in loops 1533
+switch in loop 62
+switch body loop 8 3
+jumps 1533 1533
+for-init scope 3 100
+shadowed 165
+tags 123
+tag in cond 1
+enum in incr 6 9
+enum in body 3
+tag in body 4 16
+vla 18
+vla stack 100000
+vla while 50000
+[0][1][2][3] cleanups
+macro header 6
+macro incr 9
+line -2
+wide 6482
+wide cond 330
+string cond 294
+dead 103 -1
+for(;;) 4
+for(;;i++) 10
+while(1) 2
+zero 0 5
+folded 6 3
+unsigned 3 4294967295
+char 8 -128
+volatile 10 5
+long long 5
+wrap 3
+stacked && 1 1 21 21
+stacked || 1 1 21 21
+stacked < 1 1 21 21

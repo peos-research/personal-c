@@ -1,0 +1,79 @@
+/* Ownership (PERSONALC.md 4.2): alloc, move, release, an owned value
+ * returned and passed, a new value assigned over an old one, and every
+ * owned value released at the end of its scope on every way out (return,
+ * break, goto). pc_live() counts what pc_alloc gave and nobody released. */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct job {
+    int id;
+    int cost;
+};
+
+static owned Option<struct job *> job_new(int id)
+{
+    owned Option<struct job *> j = alloc(struct job);
+    if (j != NULL) {
+        j->id = id;
+        j->cost = id * 10;
+    }
+    return j;               /* moves to the caller */
+}
+
+static int cost(borrow struct job *j)
+{
+    return j->cost;
+}
+
+static int finish(owned struct job *j)
+{
+    return j->id;           /* j is released when finish returns */
+}
+
+static void bump(borrow mut struct job *j)
+{
+    j->cost++;
+}
+
+static int early(int stop)
+{
+    owned Option<Slice<int>> buf = alloc_slice(int, 8);
+    if (buf == NULL)
+        return -1;
+    for (int i = 0; i < 8; i++) {
+        owned Option<struct job *> j = job_new(i);
+        if (j == NULL)
+            return -1;
+        if (i == stop)
+            break;          /* j released here */
+        buf[i] = cost(j);
+    }
+    if (stop == 2)
+        goto out;           /* buf released at the end anyway */
+    return buf[1];
+out:
+    return 100 + buf[1];
+}
+
+int main(void)
+{
+    owned Option<struct job *> a = job_new(1);
+    if (a == NULL)
+        return 1;
+    bump(a);
+    int c = cost(a);
+    owned struct job *b = move(a);
+    int id = finish(move(b));
+    owned Option<struct job *> d = job_new(2);
+    d = job_new(3);         /* job 2 released */
+    if (d == NULL)
+        return 1;
+    pc_size live = pc_live();
+    release(d);
+    unsafe {
+        printf("cost %d id %d live %zu after %zu\n", c, id, live, pc_live());
+        printf("early %d %d %d live %zu\n", early(5), early(2), early(9), pc_live());
+    }
+    return 0;
+}

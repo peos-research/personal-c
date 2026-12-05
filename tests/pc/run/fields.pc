@@ -1,0 +1,93 @@
+/* Owned fields (PERSONALC.md 4.2): a list whose nodes own the next node,
+ * a struct that owns a buffer; a field moved out (left NULL), a new value
+ * assigned over an old one (released), a field compared with NULL and
+ * then used; a struct with owned fields released at the end of its scope,
+ * everything it owns with it. pc_live() counts what is not released. */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct node {
+    int value;
+    owned Option<struct node *> next;
+};
+
+struct list {
+    owned Option<struct node *> head;
+    int count;
+};
+
+struct buffer {
+    owned Option<Slice<char>> data;
+    size_t used;
+};
+
+static owned Option<struct node *> node_new(int value, owned Option<struct node *> next)
+{
+    owned Option<struct node *> n = alloc(struct node);
+    if (n == NULL)
+        return NULL;                    /* next is released here */
+    n->value = value;
+    n->next = move(next);
+    return n;
+}
+
+static int sum(borrow Option<struct node *> n)
+{
+    if (n == NULL)
+        return 0;
+    return n->value + sum(n->next);
+}
+
+static void push(borrow mut struct list *l, int value)
+{
+    l->head = node_new(value, move(l->head));
+    l->count++;
+}
+
+static int pop(borrow mut struct list *l)
+{
+    owned Option<struct node *> first = move(l->head);
+    if (first == NULL)
+        return -1;
+    l->head = move(first->next);
+    l->count--;
+    return first->value;                /* first is released here */
+}
+
+static int fill(borrow mut struct buffer *b, char c)
+{
+    if (b->data == NULL)
+        b->data = alloc_slice(char, 8);
+    if (b->data == NULL)
+        return -1;
+    for (size_t i = 0; i < len(b->data); i++)
+        b->data[i] = c;
+    b->used = len(b->data);
+    return (int)b->used;
+}
+
+int main(void)
+{
+    pc_size during = 0;
+    int top = 0, total = 0, filled = 0, count = 0;
+    {
+        struct list l = {NULL, 0};
+        for (int i = 1; i <= 4; i++)
+            push(&l, i);
+        top = pop(&l);                  /* 4: 3 2 1 are left */
+        total = sum(l.head);
+        count = l.count;
+        owned Option<struct buffer *> b = alloc(struct buffer);
+        if (b != NULL)
+            filled = fill(b, 'x') + fill(b, 'y');   /* the second fill keeps the buffer */
+        struct list moved = move(l);    /* a struct with owned fields moves as a whole */
+        during = pc_live();             /* 3 nodes, the buffer, its data */
+        (void)moved;
+    }
+    unsafe {
+        printf("top %d sum %d count %d filled %d live %zu after %zu\n", top, total, count, filled,
+               during, pc_live());
+    }
+    return 0;
+}

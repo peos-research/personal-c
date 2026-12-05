@@ -1,0 +1,133 @@
+/* shared T * refused (PERSONALC.md 4.6, 5.1-5.3): writing through it,
+ * share() without move() and a use after it, a T no other thread may
+ * reach, a borrow through it outliving it, where it may be kept; copies of
+ * what holds a Mutex, a Condvar or an atomic, and initializers that would
+ * reach a lock; spawn()'s shared form with a T that is not Sendable. */
+#include <stddef.h>
+
+struct counts { int hits; };
+struct table {
+    int id;
+    int row[4];
+    owned Option<Slice<char>> name;
+    owned Option<struct table *> next;
+    Mutex<struct counts> counts;
+    Atomic<int> readers;
+};
+struct rawjob { int id; int *out; };
+
+void clear(borrow mut struct table *t);
+void fill(borrow mut Slice<char> s);
+int look(borrow struct table *t);
+
+/* what a shared pointer points at is read only */
+void writes(shared struct table *t)
+{
+    t->id = 1;
+    t->row[0] = 2;
+    if (t->name != NULL)
+        t->name[0] = 'x';
+    if (t->next != NULL)
+        t->next->id = 3;
+    clear(t);
+    if (t->name != NULL)
+        fill(t->name);
+    owned Option<struct table *> n = move(t->next);
+    release(t->name);
+}
+
+/* share() moves an owned value in; what was moved is gone */
+void sharing(owned struct table *a, owned struct table *b, shared struct table *s)
+{
+    shared Option<struct table *> x = share(a);
+    shared Option<struct table *> y = share(move(b));
+    int id = b->id;
+    shared Option<struct table *> z = share(move(s));
+    shared Option<struct table *> w = s;
+    shared Option<struct table *> v = alloc(struct table);
+    share(y);
+}
+
+/* T is read by any owner's thread, and dropped by the last one's */
+void reach(owned struct rawjob *r, owned Option<Slice<int>> s)
+{
+    shared Option<struct rawjob *> x = share(move(r));
+    shared Option<Slice<int>> y = share(move(s));
+    Option<shared struct rawjob *> z = NULL;
+}
+
+/* a borrow through it ends before it is let go */
+int outlived(shared Option<struct table *> t)
+{
+    if (t == NULL)
+        return 0;
+    borrow struct table *b = t;
+    release(t);
+    return b->id;
+}
+
+borrow struct table *returned(borrow struct table *keep, shared struct table *t)
+{
+    return t;
+}
+
+/* where it is kept: in an Option field, not in a global */
+struct node { shared struct node *parent; };
+shared Option<struct table *> everyone;
+
+/* what holds a Mutex, a Condvar or an atomic is not copied: moved */
+struct pair { int id; Mutex<int> m; };
+struct waiters { int n; Condvar cv; };
+struct flags { Atomic<int> f; };
+void by_value(struct pair p);
+int sum(int n, ...);
+
+struct pair copies(borrow struct pair *p, struct pair q, struct waiters w, borrow struct flags *f)
+{
+    struct pair a = *p;
+    struct pair b;
+    b = q;
+    by_value(q);
+    struct waiters c = w;
+    struct flags d = *f;
+    struct pair e[2] = { q, *p };
+    sum(1, q);
+    struct pair m = move(q);
+    return m;
+}
+
+struct pair handed(struct pair q)
+{
+    LockGuard<int> g = lock(q.m);
+    return q;
+}
+
+/* an initializer lands in no lock and no Condvar */
+struct outer { int id; struct pair in; struct waiters w; };
+
+void initializers(void)
+{
+    struct pair a = { 1, { 5 } };
+    struct pair b = { .m = { 0 }, .id = 2 };
+    struct outer c = { 1, 2, 3 };
+    struct outer d = { 1, { 2, { 0 } }, { 3, { 4 } } };
+    struct outer e = { .in.id = 1 };
+    struct pair f[2] = { [1] = { 1, { 7 } } };
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    (void)e;
+    (void)f;
+}
+
+/* spawn()'s shared form: T Sendable and Shareable */
+int by_shared_raw(shared struct rawjob *j);
+int by_shared(shared struct table *t);
+
+void starting(shared struct rawjob *r, shared struct table *t)
+{
+    owned Option<Thread *> a = spawn(by_shared_raw, move(r));
+    owned Option<Thread *> b = spawn(by_shared, t);
+    owned Option<Thread *> c = spawn(by_shared);
+}

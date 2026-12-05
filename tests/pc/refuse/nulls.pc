@@ -1,0 +1,53 @@
+/* NULL refused (PERSONALC.md 4.5): an optional used before it is compared
+ * with NULL, on one path or after the check no longer holds; NULL where a
+ * value may not be NULL; an allocation not stored and checked; the
+ * ownership word inside Option<>. */
+#include <stddef.h>
+
+struct job {
+    int id;
+};
+
+int f(borrow struct job *j);
+owned Option<struct job *> make(void);
+
+int unchecked(borrow Option<struct job *> j)
+{
+    return j->id;
+}
+
+int one_branch(borrow Option<struct job *> j, int c)
+{
+    if (c && j != NULL)
+        f(j);
+    return f(j);
+}
+
+int reassigned(void)
+{
+    owned Option<struct job *> j = make();
+    if (j == NULL)
+        return 0;
+    j = make();
+    return j->id;
+}
+
+void null_args(void)
+{
+    f(NULL);
+    borrow struct job *p = NULL;
+    (void)p;
+}
+
+int direct(void)
+{
+    return alloc(struct job)->id;
+}
+
+int slices(void)
+{
+    owned Option<Slice<int>> s = alloc_slice(int, 4);
+    return s[0];
+}
+
+int inside(Option<borrow struct job *> j);

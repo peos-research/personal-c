@@ -1,0 +1,35 @@
+/* copy(to, from) (PERSONALC.md 4.4): from's elements to the start of to,
+ * arrays and slices alike, from const elements too; an empty source
+ * copies nothing; a source longer than its target stops the program. */
+#include <stdio.h>
+
+static int sum(borrow Slice<int> s)
+{
+    int r = 0;
+    for (size_t i = 0; i < len(s); i++)
+        r += s[i];
+    return r;
+}
+
+static void fill(borrow mut Slice<int> to, borrow Slice<int> from)
+{
+    copy(to, from);
+}
+
+int main(void)
+{
+    int a[5] = {0};
+    const int b[3] = {1, 2, 3};
+    int c[2] = {7, 8};
+    copy(a, b);                                 /* 1 2 3 0 0 */
+    fill(subslice(a, 3, 2), c);                 /* 1 2 3 7 8 */
+    copy(c, subslice(a, 0, 0));                 /* nothing */
+    size_t k = 1;
+    copy(subslice(a, 0, 1), subslice(c, 0, k < 2 ? k : 2));   /* 7 2 3 7 8 */
+    unsafe {
+        printf("%d %d %d %d %d, %d\n", a[0], a[1], a[2], a[3], a[4], sum(c));
+        fflush(stdout);
+    }
+    copy(c, b);
+    return 0;
+}

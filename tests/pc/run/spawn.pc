@@ -1,0 +1,97 @@
+/* spawn, join and Thread (PERSONALC.md 5.2): owned values are moved into
+ * threads and released there, join() gives each function's value, a Thread
+ * whose scope ends (or that is released, assigned again or moved to a
+ * function) is joined, and every allocation is released in the end
+ * (pc_live() back to 0).
+ * pc-test: tsan */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct job {
+    int id;
+    owned Option<Slice<int>> data;
+};
+
+/* a thread's function: the job is its own, released when it returns */
+static int work(owned struct job *j)
+{
+    int sum = j->id;
+    if (j->data != NULL)
+        for (pc_size i = 0; i < len(j->data); i++)
+            sum += j->data[i];
+    return sum;
+}
+
+/* the job made, then moved to a thread of its own */
+static owned Option<Thread *> start(int id, int n)
+{
+    owned Option<struct job *> j = alloc(struct job);
+    if (j == NULL)
+        return NULL;
+    j->id = id;
+    j->data = alloc_slice(int, n);
+    if (j->data != NULL)
+        for (int i = 0; i < n; i++)
+            j->data[i] = i;
+    return spawn(work, move(j));
+}
+
+static int square(owned int *n)
+{
+    return *n * *n;
+}
+
+static Atomic<int> ended;
+
+static int note_end(void)
+{
+    fetch_add(ended, 1);
+    return 0;
+}
+
+/* a Thread moved to a function: it is that function's to join */
+static int finish(owned Thread *t)
+{
+    return join(t) + 1;
+}
+
+int main(void)
+{
+    owned Option<Thread *> t0 = start(0, 10);
+    owned Option<Thread *> t1 = start(1, 100);
+    owned Option<Thread *> t2 = start(2, 1000);
+    owned Option<Thread *> t3 = start(3, 10000);
+    if (t0 == NULL || t1 == NULL || t2 == NULL || t3 == NULL)
+        return 1;
+    int sums[4] = { join(t0), join(t1), join(t2), join(t3) };
+
+    owned Option<int *> n = alloc(int);
+    if (n == NULL)
+        return 1;
+    *n = 12;
+    int sq = 0;
+    owned Option<Thread *> s = spawn(square, move(n));
+    if (s != NULL)
+        sq = join(s);
+
+    {
+        owned Option<Thread *> t = spawn(note_end);
+    }                                   /* t joined here */
+    int after_scope = load(ended);
+    owned Option<Thread *> r = spawn(note_end);
+    release(r);                         /* joined */
+    int after_release = load(ended);
+    owned Option<Thread *> a = spawn(note_end);
+    a = spawn(note_end);                /* the first joined, the second kept */
+    int after_assign = load(ended) >= 3;  /* the second may have ended too */
+    int done = -1;
+    if (a != NULL)
+        done = finish(move(a));
+    unsafe {
+        printf("sums %d %d %d %d square %d\n", sums[0], sums[1], sums[2], sums[3], sq);
+        printf("ended %d %d %d %d finish %d\n", after_scope, after_release, after_assign, load(ended), done);
+        printf("live %zu\n", pc_live());
+    }
+    return 0;
+}

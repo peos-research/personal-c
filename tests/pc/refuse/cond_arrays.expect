@@ -1,0 +1,52 @@
+error: parameter 's' needs borrow Slice<const uint8_t>
+  --> refuse/cond_arrays.pc:16
+   |
+16 |     long r = n(c ? a : b);
+   |                ^^^^^^^^^ this is uint8_t *
+   |
+   = help: ?: makes a pointer of an array, as in C: make each arm a slice, c ? subslice(a, 0, len(a)) : subslice(b, 0, len(b)), or use if and else
+
+error: parameter 's' needs borrow mut Slice<uint8_t>
+  --> refuse/cond_arrays.pc:17
+   |
+17 |     zero(c ? a : rom);
+   |          ^^^^^^^^^^^ this is const uint8_t *
+   |
+   = help: ?: makes a pointer of an array, as in C: make each arm a slice, c ? subslice(a, 0, len(a)) : subslice(b, 0, len(b)), or use if and else
+
+error: parameter 'x' needs borrow uint8_t[3]
+  --> refuse/cond_arrays.pc:18
+   |
+18 |     r += sum3(c ? a : b);
+   |               ^^^^^^^^^ this is uint8_t *
+   |
+   = help: give it an array of 3 or more, or a slice
+
+error: len() of uint8_t *
+  --> refuse/cond_arrays.pc:19
+   |
+19 |     r += (long)len(c ? a : b);
+   |                ^^^^^^^^^^^^^^ only a slice or an array has a length
+
+error: indexing a raw pointer outside unsafe { }
+  --> refuse/cond_arrays.pc:20
+   |
+20 |     r += (c ? a : b)[1];
+   |          ^^^^^^^^^^^^^^ how many values it points at is not known
+   |
+   = help: make it a Slice<T>, which carries its length and is checked; or index it inside unsafe { }
+
+error: parameter 's' needs borrow Slice<const uint8_t>
+  --> refuse/cond_arrays.pc:21
+   |
+21 |     r += n((c, rom));
+   |             ^^^^^^ this is const uint8_t *
+
+error: parameter 's' needs borrow Slice<const uint8_t>
+  --> refuse/cond_arrays.pc:22
+   |
+22 |     r += n(({ rom; }));
+   |            ^^^^^^^^^^ this is const uint8_t *
+
+pecc: 7 errors, nothing written
+exit 1

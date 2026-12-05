@@ -1,0 +1,128 @@
+#include "test.h"
+
+#if !1u - 1 > 0
+#error
+#endif
+
+#if !(0xFFFFFFFFU + 1)
+#error
+#endif
+
+#if (defined(__STDC_VERSION__) << 33) != (1LL << 33)
+#error
+#endif
+
+#if (!0 << 33) != (1LL << 33)
+#error
+#endif
+
+#if ((1&&1) << 33) != (1LL << 33)
+#error
+#endif
+
+#if ((1==1) << 33) != (1LL << 33)
+#error
+#endif
+
+#if 1 //SREJ + 1.f
+#endif
+
+extern int extarr[55];
+int garr[11];
+static int sgarr[33];
+_Bool str_lit_bool_init = "abc" ? "foo" && "bar" : 0;
+
+void array_cast_to_bool(int j) {
+  static int slarr[5];
+  int larr[7];
+  char vla[j];
+
+  /* removed for pecc: casts of addresses to _Bool as constant expressions (gcc) */
+  ASSERT(1, str_lit_bool_init);
+}
+int extarr[55];
+
+extern int ext_var;
+extern void ext_fn(void);
+#ifdef NOTGCC
+SASSERT(3 == ((_Bool)(long long)&ext_var + (_Bool)(_Bool)ext_fn + (_Bool)(long long)(_Bool)ext_fn));
+#endif
+
+int main(void) {
+  array_cast_to_bool(11);
+
+  SASSERT((_Bool)0.1f == 1);
+  SASSERT((_Bool)2 == 1);
+  SASSERT((_Bool)(0.0f + 0.1f) == 1);
+  SASSERT((_Bool)(2 * 3) == 1);
+
+  SASSERT( -1 < 0 );
+
+  SASSERT( 3U << 31 >> 31 == 1);
+  SASSERT( 1 << 31 >> 31 == -1);
+
+  SASSERT(0.2 > 0.1);
+  SASSERT(0.1 < 0.2);
+  SASSERT(0.2 != 0.1);
+  SASSERT(!(0.2 <= 0.1));
+  SASSERT(!(0.1 >= 0.2));
+  SASSERT(!(0.1 == 0.2));
+  SASSERT(!!0.1);
+
+  SASSERT(0.1 ? 1 : 0);
+
+  SASSERT((long)-0x1U == 4294967295);
+  SASSERT((long)-0x1  == -1);
+  SASSERT((long)-0xFFFFFFF0U == 16);
+  SASSERT((long)-0xFFFFFFF0  == 16);
+
+  SASSERT((long)~0x1U == 4294967294);
+  SASSERT((long)~0x1  == -2);
+  SASSERT((long)~0xFFFFFFF0U == 15);
+  SASSERT((long)~0xFFFFFFF0  == 15);
+
+  SASSERT((long)(0x80000000U << 1) == 0);
+  SASSERT((long)(0xFFFFFFFFU + 1) == 0);
+  SASSERT((long)(0U - 1) == 0xFFFFFFFFU);
+  SASSERT((long)(25989 * 2972383464U) == 4287027336);
+
+  static_assert(INT32_MIN / -1 == INT32_MIN);
+  static_assert(INT64_MIN / -1 == INT64_MIN);
+  static_assert(INT32_MIN % -1 == 0);
+  static_assert(INT64_MIN % -1 == 0);
+
+  SASSERT(13835058055282163712.0  == (double)13835058055282163712ULL);
+  SASSERT(13835058055282163712.0f == (float) 13835058055282163712ULL);
+  SASSERT(13835058055282163712ULL == (unsigned long long) 13835058055282163712.0f);
+  SASSERT(13835058055282163712ULL == (unsigned long long) 13835058055282163712.0);
+
+  SASSERT(13835058055282163711ULL == (unsigned long long) 13835058055282163711.0L);
+  SASSERT(13835058055282163711.0L == (long double) 13835058055282163711ULL);
+
+  SASSERT( 16777217.0 != (float)16777217.0 );
+  SASSERT( 9007199254740993.0L != (double)9007199254740993.0L || sizeof(double) == sizeof(long double) );
+
+#ifdef NOTGCC
+  SASSERT( 127 == (unsigned char)511.0 >> 1 );
+#endif
+  SASSERT( (long long)(0.1f * 1e12f) == 99999997952LL );
+
+  ASSERT(1, ({ int i = 2; char arr[ (i++,3) ]; i == sizeof arr; }) );
+
+  /* removed for pecc: sizes are ints in pecc (an array of 4 GiB) */
+
+  {
+    char arr[3];
+    SASSERT(8 == sizeof((0 ? arr:arr)));
+    SASSERT(8 == sizeof((0 ? 0:arr)));
+    SASSERT(8 == sizeof((0 ? arr:0)));
+
+    SASSERT(8 == sizeof((0,arr)));
+    SASSERT(3 == sizeof( (typeof(arr)){0} ));
+  }
+
+  /* removed for pecc: what is not an integer constant expression although
+     it folds (0 && x, 1, 1, !"foo", const objects): pecc folds them */
+  printf("OK\n");
+  return 0;
+}

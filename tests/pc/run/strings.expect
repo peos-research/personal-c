@@ -1,0 +1,9 @@
+10 20 10 4
+item-42
+literal
+1 1 124
+0 1 -1 0
+2 2 3 4
+to stderr: bc
+run/strings.pc:49:10: a string without a NUL given where C reads up to one
+exit 134

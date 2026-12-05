@@ -1,0 +1,10 @@
+error: an array of variable length indexed through an expression with side effects
+  --> refuse/vla.pc:10
+   |
+10 |     x += m[k++][j];
+   |          ^^^^^^^^^ measuring its length evaluates it again
+   |
+   = help: do the side effects first, in a statement of their own
+
+pecc: 1 error, nothing written
+exit 1

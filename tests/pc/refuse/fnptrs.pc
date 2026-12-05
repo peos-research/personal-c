@@ -1,0 +1,44 @@
+/* Function pointers (PERSONALC.md 4.1): one of a type written in Personal
+ * C holds a safe function of exactly that type; a plain C function is not
+ * taken as a value, one of a C header's types is not called through, and a
+ * cast does not change a function's type, outside unsafe { }. The same
+ * inside unsafe { } is accepted (the end of the file). */
+#include <string.h>
+#include "fnptrs_c.h"
+
+static int twice(int x)
+{
+    return 2 * x;
+}
+
+static void keep(owned int *p)
+{
+    (void)p;
+}
+
+void wrong(int x, borrow struct c_ops *ops)
+{
+    void *(*set)(void *, int, size_t) = memset;    /* plain C */
+    int (*f)(long) = twice;                         /* another type */
+    void (*lend)(borrow mut int *) = keep;          /* releases what it is lent */
+    long (*g)(long) = (long (*)(long))twice;        /* a cast to another type */
+    ops->run(x);                                    /* a C header's function pointer */
+    (void)set;
+    (void)f;
+    (void)lend;
+    (void)g;
+}
+
+int allowed(int x, borrow struct c_ops *ops)
+{
+    int (*f)(int) = twice;
+    int r = f(x) + (*f)(x);
+    unsafe {
+        void *(*set)(void *, int, size_t) = memset;
+        long (*g)(long) = (long (*)(long))twice;
+        ops->run(x);
+        (void)set;
+        (void)g;
+    }
+    return r;
+}

@@ -1,0 +1,353 @@
+error: 'shared' applies to a pointer, not to Option<Slice<int>>
+  --> refuse/shared.pc:55
+   |
+55 |     shared Option<Slice<int>> y = share(move(s));
+   |     ^^^^^^ what is shared is an object behind a pointer
+   |
+   = help: share a struct that holds the slice as an owned Option<Slice<...>> field
+
+error: the ownership word goes in front of Option<...>
+  --> refuse/shared.pc:56
+   |
+56 |     Option<shared struct rawjob *> z = NULL;
+   |            ^^^^^^ inside Option<...>
+   |
+   = help: write shared Option<...>, as const goes in front
+
+error: a shared field must be an Option
+  --> refuse/shared.pc:75
+   |
+75 | struct node { shared struct node *parent; };
+   |                                   ^^^^^^ 'parent' is shared struct node *
+   |
+   = help: write shared Option<struct node *>: a new struct (from alloc() or { 0 }) starts with it NULL, so zeroed memory is always a valid struct
+
+error: a shared global or static is not supported
+  --> refuse/shared.pc:76
+   |
+76 | shared Option<struct table *> everyone;
+   |                               ^^^^^^^^ 'everyone' would never be released
+   |
+   = help: keep it in a local variable or a struct, and lend it on
+
+error: this writes through shared struct table *, which may only be read
+  --> refuse/shared.pc:26
+   |
+26 |     t->id = 1;
+   |     ^^^^^ written here
+   |
+   = help: what a shared pointer points at is read only: change it through a Mutex<T> or an Atomic<T> in it
+
+error: this writes through shared struct table *, which may only be read
+  --> refuse/shared.pc:27
+   |
+27 |     t->row[0] = 2;
+   |     ^^^^^^^^^ written here
+   |
+   = help: what a shared pointer points at is read only: change it through a Mutex<T> or an Atomic<T> in it
+
+error: this writes through shared struct table *, which may only be read
+  --> refuse/shared.pc:29
+   |
+29 |         t->name[0] = 'x';
+   |         ^^^^^^^^^^ written here
+   |
+   = help: what a shared pointer points at is read only: change it through a Mutex<T> or an Atomic<T> in it
+
+error: this writes through shared struct table *, which may only be read
+  --> refuse/shared.pc:31
+   |
+31 |         t->next->id = 3;
+   |         ^^^^^^^^^^^ written here
+   |
+   = help: what a shared pointer points at is read only: change it through a Mutex<T> or an Atomic<T> in it
+
+error: parameter 't' needs a borrow mut
+  --> refuse/shared.pc:32
+   |
+32 |     clear(t);
+   |           ^ shared struct table * may only be read
+   |
+   = help: what a shared pointer points at is read only: change it through a Mutex<T> or an Atomic<T> in it
+
+error: parameter 's' needs a borrow mut slice
+  --> refuse/shared.pc:34
+   |
+34 |         fill(t->name);
+   |              ^^^^^^^ reached through shared struct table *, which may only be read
+
+error: 't->next' is moved out through shared struct table *, which may only be read
+  --> refuse/shared.pc:35
+   |
+35 |     owned Option<struct table *> n = move(t->next);
+   |                                      ^^^^^^^^^^^^^ the field is left NULL: a write
+   |
+   = help: what a shared pointer points at is read only: keep what changes in a Mutex<T> in it
+
+error: 't->name' is released through shared struct table *, which may only be read
+  --> refuse/shared.pc:36
+   |
+36 |     release(t->name);
+   |     ^^^^^^^^^^^^^^^^ the field is left NULL: a write
+   |
+   = help: what a shared pointer points at is read only: keep what changes in a Mutex<T> in it
+
+error: 'a' is owned: giving it to share() needs move(a)
+  --> refuse/shared.pc:42
+   |
+42 |     shared Option<struct table *> x = share(a);
+   |                                             ^ copying it would make two owners
+   |
+   = help: write move(a) to give it away; to lend it instead, make the receiver a borrow
+
+error: share() of move(s): the owner is given as it is
+  --> refuse/shared.pc:45
+   |
+45 |     shared Option<struct table *> z = share(move(s));
+   |                                       ^^^^^^^^^^^^^^ no owner is made
+   |
+   = help: write move(s) to give this owner away, or share(s) to make one more
+
+error: 's' is shared: giving it to 'w' needs move(s) or share(s)
+  --> refuse/shared.pc:46
+   |
+46 |     shared Option<struct table *> w = s;
+   |                                       ^ copying it would make an owner the count does not know
+   |
+   = help: write move(s) to give this owner away, or share(s) to make one more; to lend it instead, make the receiver a borrow
+
+error: 'v' needs a shared pointer
+  --> refuse/shared.pc:47
+   |
+47 |     shared Option<struct table *> v = alloc(struct table);
+   |                                       ^^^^^^^^^^^^^^^^^^^ this is owned Option<struct table *>
+   |
+   = help: share(move(p)) makes an owned object shared
+
+error: the owner this makes is never released
+  --> refuse/shared.pc:48
+   |
+48 |     share(y);
+   |     ^^^^^^^^^ made here and never stored
+   |
+   = help: store it in a shared variable; it is released when that variable's scope ends
+
+error: 'b' is used after it was moved
+  --> refuse/shared.pc:44
+   |
+43 |     shared Option<struct table *> y = share(move(b));
+   |                                             ---- 'b' was moved here
+44 |     int id = b->id;
+   |              ^ used here after it was moved
+   |
+   = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: 's' is used after it was moved
+  --> refuse/shared.pc:46
+   |
+45 |     shared Option<struct table *> z = share(move(s));
+   |                                             ---- 's' was moved here
+46 |     shared Option<struct table *> w = s;
+   |                                       ^ used here after it was moved
+   |
+   = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: 'y' may be NULL here
+  --> refuse/shared.pc:48
+   |
+48 |     share(y);
+   |           ^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (y != NULL) { ... }
+
+error: share() of owned struct rawjob *, which is not Sendable
+  --> refuse/shared.pc:54
+   |
+54 |     shared Option<struct rawjob *> x = share(move(r));
+   |                                        ^^^^^^^^^^^^^^ any owner's thread reads it, and the last one's drops it
+   |
+   = note: field 'out' is a raw pointer
+   = help: share what any thread may read and drop: numbers, owned values, atomics, Mutexes, and structs of them
+
+error: share() takes an owned pointer, or a shared one
+  --> refuse/shared.pc:55
+   |
+55 |     shared Option<Slice<int>> y = share(move(s));
+   |                                         ^^^^^^^ this is owned Option<Slice<int>>
+   |
+   = help: share a struct that holds the slice as an owned Option<Slice<...>> field
+
+error: 't' is moved or released while 'b' borrows it
+  --> refuse/shared.pc:65
+   |
+64 |     borrow struct table *b = t;
+   |     ------ 'b' borrows 't' here
+65 |     release(t);
+   |             ^ moved or released here
+66 |     return b->id;
+   |            - 'b' is used later here, so the borrow lasts until then
+   |
+   = help: change 't' after the last use of 'b'
+
+error: a borrow is returned only of the borrowed parameter
+  --> refuse/shared.pc:71
+   |
+71 |     return t;
+   |            ^ this one would outlive what it borrows
+   |
+   = help: return the borrowed parameter (or a part of it), or return an owned value
+
+error: a copy of struct pair, which holds a Mutex
+  --> refuse/shared.pc:87
+   |
+87 |     struct pair a = *p;
+   |                     ^^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: a copy of struct pair, which holds a Mutex
+  --> refuse/shared.pc:89
+   |
+89 |     b = q;
+   |         ^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: a copy of struct pair, which holds a Mutex
+  --> refuse/shared.pc:90
+   |
+90 |     by_value(q);
+   |              ^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: a copy of struct waiters, which holds a Condvar
+  --> refuse/shared.pc:91
+   |
+91 |     struct waiters c = w;
+   |                        ^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: a copy of struct flags, which holds an atomic
+  --> refuse/shared.pc:92
+   |
+92 |     struct flags d = *f;
+   |                      ^^ read here as bytes, not through the built-ins
+   |
+   = note: another thread may be changing it meanwhile
+   = help: load() its atomics and copy the other fields one by one, or move() it
+
+error: a copy of struct pair, which holds a Mutex
+  --> refuse/shared.pc:93
+   |
+93 |     struct pair e[2] = { q, *p };
+   |                          ^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: a copy of struct pair, which holds a Mutex
+  --> refuse/shared.pc:93
+   |
+93 |     struct pair e[2] = { q, *p };
+   |                             ^^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: a copy of struct pair, which holds a Mutex
+  --> refuse/shared.pc:94
+   |
+94 |     sum(1, q);
+   |            ^ read here as bytes, without its lock
+   |
+   = note: another thread may be using it meanwhile, or this one may hold its lock
+   = help: lock it and copy the fields, or move() it
+
+error: 'q' is moved or released while 'g' borrows it
+   --> refuse/shared.pc:102
+    |
+101 |     LockGuard<int> g = lock(q.m);
+    |     --------- 'g' borrows 'q' here
+102 |     return q;
+    |            ^ moved or released here
+103 | }
+    | - the LockGuard holds it until its scope ends here
+    |
+    = help: change 'q' after the last use of 'g'
+
+error: a Mutex starts zeroed
+   --> refuse/shared.pc:110
+    |
+110 |     struct pair a = { 1, { 5 } };
+    |                          ^^^^^ given values here, not under lock()
+    |
+    = help: write { 0 }, or leave it out; give the value its first contents under lock()
+
+error: braces left out in an initializer of struct outer, which holds a Mutex
+   --> refuse/shared.pc:112
+    |
+112 |     struct outer c = { 1, 2, 3 };
+    |                           ^ struct pair starts here without its braces
+    |
+    = help: write the braces of each struct and array in it, as in { 1, { 0 } }: then no element lands in a lock
+
+error: a Condvar starts zeroed
+   --> refuse/shared.pc:113
+    |
+113 |     struct outer d = { 1, { 2, { 0 } }, { 3, { 4 } } };
+    |                                              ^^^^^ its state would be given these values
+    |
+    = help: write { 0 }, or leave it out
+
+error: a designator pecc does not follow, in an initializer of struct outer
+   --> refuse/shared.pc:114
+    |
+114 |     struct outer e = { .in.id = 1 };
+    |                        ^ what holds a Mutex is initialized through designators of one step, .f or [N]
+    |
+    = help: write the steps as braces: .a = { .b = ... }
+
+error: a Mutex starts zeroed
+   --> refuse/shared.pc:115
+    |
+115 |     struct pair f[2] = { [1] = { 1, { 7 } } };
+    |                                     ^^^^^ given values here, not under lock()
+    |
+    = help: write { 0 }, or leave it out; give the value its first contents under lock()
+
+error: 'by_shared_raw' takes shared struct rawjob *, which is not Sendable
+   --> refuse/shared.pc:130
+    |
+125 | int by_shared_raw(shared struct rawjob *j);
+    |     ------------- 'by_shared_raw' is declared here
+ ...
+130 |     owned Option<Thread *> a = spawn(by_shared_raw, move(r));
+    |                                      ^^^^^^^^^^^^^ what it points at would be read by several threads
+    |
+    = note: field 'out' is a raw pointer
+    = help: a shared pointer goes to a thread when what it points at is Sendable and Shareable: numbers, owned values, atomics, Mutexes, and structs of them
+
+error: 't' is shared: giving it to the thread's argument needs move(t) or share(t)
+   --> refuse/shared.pc:131
+    |
+131 |     owned Option<Thread *> b = spawn(by_shared, t);
+    |                                                 ^ copying it would make an owner the count does not know
+    |
+    = help: write move(t) to give this owner away, or share(t) to make one more; to lend it instead, make the receiver a borrow
+
+error: 'by_shared' takes an argument: spawn() gives it one
+   --> refuse/shared.pc:132
+    |
+132 |     owned Option<Thread *> c = spawn(by_shared);
+    |                                ^^^^^^^^^^^^^^^^ none given
+    |
+    = help: spawn(by_shared, share(s)) gives the thread one more owner of s, spawn(by_shared, move(s)) this one
+
+pecc: 41 errors, nothing written
+exit 1

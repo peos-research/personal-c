@@ -1,0 +1,39 @@
+/* Array parameters of their length, C strings, compare() and find()
+ * (PERSONALC.md 4.4, 4.11), refused: an array shorter than the parameter,
+ * a string for one, a borrow mut of what may only be read; a C string
+ * that may have no NUL; compare() of other elements, find() of a struct.
+ * The last function is fine. */
+#include <stddef.h>
+#include <stdint.h>
+
+safe int puts(const char *s);
+
+struct pair { int a, b; };
+
+static int sum4(borrow uint8_t a[4]) { return a[0] + a[3]; }
+static void zero4(borrow mut uint8_t a[4]) { a[0] = 0; }
+
+void wrong(borrow Slice<const uint8_t> s, borrow int *one, borrow Slice<struct pair> ps)
+{
+    uint8_t three[3] = { 0 };
+    const uint8_t four[4] = { 0 };
+    sum4(three);
+    sum4("abc");
+    zero4(four);
+    zero4(s);
+    puts(one);
+    puts(NULL);
+    int n[2] = { 0 };
+    compare(n, n);
+    compare("ab", s);
+    find(ps, 1);
+}
+
+int allowed(borrow mut Slice<uint8_t> s, borrow Slice<const char> text)
+{
+    uint8_t eight[8] = { 0 };
+    zero4(eight);
+    zero4(s);
+    puts(text);
+    return sum4(eight) + (int)find(s, 7) + compare(text, "x");
+}

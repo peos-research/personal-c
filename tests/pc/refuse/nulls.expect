@@ -1,0 +1,66 @@
+error: the ownership word goes in front of Option<...>
+  --> refuse/nulls.pc:53
+   |
+53 | int inside(Option<borrow struct job *> j);
+   |                   ^^^^^^ inside Option<...>
+   |
+   = help: write borrow Option<...>, as const goes in front
+
+error: 'j' may be NULL here
+  --> refuse/nulls.pc:16
+   |
+16 |     return j->id;
+   |            ^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (j != NULL) { ... }
+
+error: 'j' may be NULL here
+  --> refuse/nulls.pc:23
+   |
+23 |     return f(j);
+   |              ^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (j != NULL) { ... }
+
+error: 'j' may be NULL here
+  --> refuse/nulls.pc:32
+   |
+32 |     return j->id;
+   |            ^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (j != NULL) { ... }
+
+error: NULL where borrow struct job * may not be NULL
+  --> refuse/nulls.pc:37
+   |
+37 |     f(NULL);
+   |       ^^^^ NULL here
+   |
+   = help: declare it borrow Option<struct job *> if it may be NULL
+
+error: NULL where borrow struct job * may not be NULL
+  --> refuse/nulls.pc:38
+   |
+38 |     borrow struct job *p = NULL;
+   |                            ^^^^ NULL here
+   |
+   = help: declare it borrow Option<struct job *> if it may be NULL
+
+error: this owned Option<struct job *> may be NULL
+  --> refuse/nulls.pc:44
+   |
+44 |     return alloc(struct job)->id;
+   |            ^^^^^^^^^^^^^^^^^ used without a NULL check
+   |
+   = help: store it in a variable and compare it with NULL before using it
+
+error: 's' may be NULL here
+  --> refuse/nulls.pc:50
+   |
+50 |     return s[0];
+   |            ^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (s != NULL) { ... }
+
+pecc: 8 errors, nothing written
+exit 1

@@ -1,0 +1,3 @@
+6 10 9 1 4
+run/nested.pc:44:13: index out of range (5, length 2)
+exit 134

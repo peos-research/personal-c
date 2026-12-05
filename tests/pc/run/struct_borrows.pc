@@ -1,0 +1,61 @@
+/* Borrowing structs (PERSONALC.md 4.3): a reader over a table (read-only
+ * borrows, copied), one returned by a function of its one borrowed
+ * parameter, and a writer that borrows a buffer as borrow mut, in a block
+ * of its own so the buffer is used again after it. */
+#include <stdint.h>
+#include <stdio.ph>
+
+struct table { int scale; int rows[4]; };
+
+/* a reader over a table: borrows it */
+struct reader {
+    borrow struct table *t;
+    borrow Slice<const int> rest;
+    int at;
+};
+
+/* a writer into a buffer: borrows it mutably */
+struct writer {
+    borrow mut Slice<char> out;
+    size_t n;
+};
+
+static struct reader reader_of(borrow struct table *t)
+{
+    return (struct reader){ .t = t, .rest = subslice(t->rows, 1, 3), .at = 0 };
+}
+
+static int next(borrow mut struct reader *r)
+{
+    if ((size_t)r->at >= len(r->rest))
+        return -1;
+    return r->rest[r->at++] * r->t->scale;
+}
+
+static void put(borrow mut struct writer *w, char c)
+{
+    if (w->n < len(w->out))
+        w->out[w->n++] = c;
+}
+
+int main(void)
+{
+    struct table tab = { .scale = 10, .rows = { 1, 2, 3, 4 } };
+    struct reader r = reader_of(&tab);
+    int sum = 0;
+    for (int v; (v = next(&r)) >= 0;)
+        sum += v;
+    struct reader again = r;            /* read-only borrows: a copy is fine */
+    printf("%d %d %d\n", sum, again.at, again.t->rows[0]);
+
+    char buf[8];
+    size_t n;
+    {
+        struct writer w = { .out = buf, .n = 0 };
+        put(&w, 'o');
+        put(&w, 'k');
+        n = w.n;
+    }
+    printf("%s %zu\n", subslice(buf, 0, n), n);
+    return 0;
+}

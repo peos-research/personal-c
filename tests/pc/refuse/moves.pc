@@ -1,0 +1,72 @@
+/* Ownership refused (PERSONALC.md 4.2): use after move, release twice,
+ * a move on one path only, a move in a loop, a copy of an owned value,
+ * a use before the first value, a goto into an owned variable's scope,
+ * an owned value nobody keeps, a move in a while loop (a pecc gcc built
+ * once read every while as a switch, its body as unreachable). */
+struct job {
+    int id;
+};
+
+void consume(owned struct job *j);
+owned Option<struct job *> make(void);
+
+int after_move(owned struct job *a)
+{
+    owned struct job *b = move(a);
+    consume(move(b));
+    return a->id + b->id;
+}
+
+void twice(owned struct job *a)
+{
+    release(a);
+    release(a);
+}
+
+int one_path(owned struct job *a, int c)
+{
+    if (c)
+        consume(move(a));
+    return a->id;
+}
+
+void in_loop(owned struct job *a)
+{
+    for (int i = 0; i < 3; i++)
+        consume(move(a));
+}
+
+void copied(owned struct job *a)
+{
+    owned struct job *b = a;
+    consume(b);
+}
+
+int unset(void)
+{
+    owned struct job *j;
+    return j->id;
+}
+
+void into_scope(int c)
+{
+    if (c)
+        goto inside;
+    {
+        owned Option<struct job *> j = make();
+    inside:
+        (void)c;
+    }
+}
+
+void dropped(void)
+{
+    make();
+}
+
+int in_while(owned struct job *a, int n)
+{
+    while (n-- > 0)
+        consume(move(a));
+    return 0;
+}

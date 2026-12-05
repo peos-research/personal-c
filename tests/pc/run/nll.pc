@@ -1,0 +1,52 @@
+/* Borrows last until their last use (PERSONALC.md 4.3): what is borrowed
+ * is used again once the holder is used no more, without a block around
+ * the holder; a holder declared in a loop borrows anew each round. */
+#include <stddef.h>
+#include <stdio.h>
+
+struct writer { borrow mut Slice<char> out; size_t n; };
+
+static void put(borrow mut struct writer *w, char c)
+{
+    if (w->n < len(w->out))
+        w->out[w->n++] = c;
+}
+
+static int after_last_use(void)
+{
+    char buf[8] = { 0 };
+    struct writer w = { .out = buf };
+    put(&w, 'o');
+    put(&w, 'k');
+    buf[2] = '!';                       /* w is used no more */
+    return buf[0] + buf[1] + buf[2];
+}
+
+static int plain(void)
+{
+    int x = 1;
+    borrow mut int *p = &x;
+    *p = 2;
+    x += 3;
+    return x;
+}
+
+static int fresh_each_round(void)
+{
+    char buf[8] = { 0 };
+    for (int i = 0; i < 3; i++) {
+        struct writer w = { .out = buf };
+        put(&w, (char)('a' + i));
+        buf[1] = 'z';
+    }
+    return buf[0] + buf[1];
+}
+
+int main(void)
+{
+    int a = after_last_use(), b = plain(), c = fresh_each_round();
+    unsafe {
+        printf("%d %d %d\n", a, b, c);
+    }
+    return 0;
+}

@@ -1,0 +1,44 @@
+error: 'weak' is not supported yet
+  --> refuse/slices.pc:19
+   |
+19 | weak int *counter;
+   | ^^^^ pecc does not handle it yet
+
+error: a slice's .ptr is for unsafe { }
+ --> refuse/slices.pc:9
+  |
+9 |     const int *p = s.ptr;
+  |                    ^^^^^
+  |
+  = help: len(s) is its length, s[i] its elements
+
+error: a slice is compared only with NULL
+  --> refuse/slices.pc:10
+   |
+10 |     if (s == t)
+   |         ^^^^^^
+   |
+   = help: compare its elements, or len(s)
+
+error: parameter 's' needs an owned slice
+  --> refuse/slices.pc:13
+   |
+13 |     take(a);
+   |          ^ an array is not owned: it is released with its scope
+   |
+   = help: allocate an owned one with alloc_slice(T, n)
+
+error: parameter 's' needs a borrow mut slice
+  --> refuse/slices.pc:14
+   |
+14 |     write(s);
+   |           ^ borrow Slice<int> may only be read
+
+error: len() of int
+  --> refuse/slices.pc:15
+   |
+15 |     (void)len(n);
+   |           ^^^^^^ only a slice or an array has a length
+
+pecc: 6 errors, nothing written
+exit 1

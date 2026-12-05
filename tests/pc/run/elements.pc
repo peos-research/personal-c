@@ -1,0 +1,109 @@
+/* Elements that own (PERSONALC.md 4.2, 4.4): an owned slice of owned
+ * pointers and one of shared pointers, a borrow mut slice of them, and an
+ * array of owned pointers. An element assigned releases the old one after
+ * the new one is made (s[i] = move(s[i]) keeps it), move() and release()
+ * leave it NULL, an element is used through a variable it is lent to (or
+ * moved into) and compared with NULL, and the slice or the array releases
+ * what is left. pc_live() counts what is not released. */
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+struct box { int v; };
+
+static owned Option<struct box *> box_new(int v)
+{
+    owned Option<struct box *> b = alloc(struct box);
+    if (b != NULL)
+        b->v = v;
+    return b;
+}
+
+/* the sum of the elements that hold a box */
+static int sum(borrow Slice<owned Option<struct box *>> s)
+{
+    int n = 0;
+    for (pc_size i = 0; i < len(s); i++) {
+        borrow Option<struct box *> b = s[i];
+        if (b != NULL)
+            n += b->v;
+    }
+    return n;
+}
+
+/* through a borrow mut: each element replaced, the old one released */
+static void refill(borrow mut Slice<owned Option<struct box *>> s, int base)
+{
+    for (pc_size i = 0; i < len(s); i++)
+        s[i] = box_new(base + (int)i);
+}
+
+static int shared_sum(borrow Slice<shared Option<struct box *>> s)
+{
+    int n = 0;
+    for (pc_size i = 0; i < len(s); i++) {
+        borrow Option<struct box *> b = s[i];
+        if (b != NULL)
+            n += b->v;
+    }
+    return n;
+}
+
+int main(void)
+{
+    owned Option<Slice<owned Option<struct box *>>> s = alloc_slice(owned Option<struct box *>, 4);
+    if (s == NULL)
+        return 1;
+    refill(s, 1);                           /* 1 2 3 4 */
+    pc_size i = 1, j = 1;
+    s[i] = move(s[j]);                      /* the same element: kept */
+    s[0] = move(s[3]);                      /* 4 2 3 - */
+    owned Option<struct box *> b = move(s[2]);
+    release(s[1]);                          /* 4 - - - */
+    unsafe {
+        printf("owned: sum %d, b %d, live %zu\n", sum(s), b != NULL, pc_live());
+    }
+    refill(s, 10);
+    unsafe {
+        printf("refilled: sum %d, live %zu\n", sum(s), pc_live());
+    }
+
+    /* shared elements: each owner counted, the last one frees */
+    if (b == NULL)
+        return 1;
+    shared Option<struct box *> one = share(move(b));
+    if (one == NULL)
+        return 1;
+    owned Option<Slice<shared Option<struct box *>>> sh = alloc_slice(shared Option<struct box *>, 3);
+    if (sh == NULL)
+        return 1;
+    sh[0] = share(one);
+    sh[1] = share(one);
+    sh[2] = move(sh[1]);
+    sh[0] = move(one);                      /* the old owner released, this one stored */
+    unsafe {
+        printf("shared: sum %d, live %zu\n", shared_sum(sh), pc_live());
+    }
+    release(sh[0]);
+
+    /* an array: zeroed, each element released where its scope ends */
+    {
+        owned Option<struct box *> a[3];
+        a[0] = box_new(5);
+        a[2] = box_new(6);
+        a[2] = move(a[0]);
+        refill(a, 20);
+        owned Option<struct box *> c = move(a[1]);
+        if (c == NULL)
+            return 1;
+        unsafe {
+            printf("array: sum %d, c %d, live %zu\n", sum(a), c->v, pc_live());
+        }
+    }
+    release(s);
+    release(sh);
+    unsafe {
+        printf("live %zu\n", pc_live());
+    }
+    return 0;
+}

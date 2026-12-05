@@ -1,0 +1,60 @@
+/* Arithmetic with a defined result (PERSONALC.md 4.9): integers wrap, a
+ * shift count is taken modulo the width, a division or a remainder by 0
+ * and MIN / -1 stop the program with the place of the divisor. */
+#include <limits.h>
+#include <stdint.h>
+#include <stdio.h>
+
+static int quot(int a, int b) { return a / b; }
+static long rem(long a, long b) { return a % b; }
+static unsigned uquot(unsigned a, unsigned b) { return a / b; }
+static long mixed(long a, unsigned b) { return a / b; }
+static int shl(int a, int n) { return a << n; }
+static uint64_t shl64(uint64_t a, int n) { return a << n; }
+static int narrow(unsigned char c, int n) { return c << n; }
+static int quot_set(int a, int b) { a /= b; return a; }
+static int shl_set(int a, int n) { a <<= n; return a; }
+static int wrap(int a) { return a + 1; }
+static int nested(int x, int y, int z) { return (x / y / z + (x % y) % z + (x << y)) << z; }
+
+/* constant expressions are C's to compute: nothing lowered in them */
+static int labels(int c)
+{
+    static const int s = 10 / -2;
+    enum { E = 100 / -4 };
+    switch (c) {
+    case 10 / -2:
+        return s;
+    case 1 << 4:
+        return 2;
+    }
+    return E;
+}
+
+/* bit-fields: no address, read twice */
+struct bits { unsigned lo : 4, hi : 4; int s : 6; };
+static int fields(int n)
+{
+    struct bits b = { .lo = 9, .hi = 15, .s = -20 };
+    struct bits arr[2] = { { .lo = 8 }, { .lo = 6 } };
+    b.lo /= n;
+    b.s %= n;
+    b.hi <<= n;
+    int i = n - 1;
+    arr[i].hi = 7;
+    arr[i].hi >>= n;
+    return b.lo + b.s + b.hi + arr[i].hi + arr[0].lo;
+}
+
+int main(void)
+{
+    unsafe {
+        printf("%d %ld %u %ld\n", quot(7, 2), rem(-7, 2), uquot(UINT_MAX, UINT_MAX), mixed(-8, 2));
+        printf("%u %d\n", uquot(1u << 31, UINT_MAX), quot(INT_MIN, 1));
+        printf("%d %llu %d\n", shl(1, 33), (unsigned long long)shl64(1, 65), narrow(1, 9));
+        printf("%d %d %d\n", quot_set(9, -3), shl_set(1, 34), wrap(INT_MAX) == INT_MIN);
+        printf("%d %d %d %d %d\n", nested(100, 3, 2), labels(-5), labels(16), labels(0), fields(2));
+        fflush(stdout);
+    }
+    return quot(INT_MIN, -1);
+}

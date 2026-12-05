@@ -1,0 +1,37 @@
+/* Indexes in indexes and odd arrays (PERSONALC.md 6): a slice's element
+ * as an array's or a slice's index (a[s[j]], s[t[i]]), a compound
+ * literal indexed ((int[3]){...}[i]: its commas in PC_COUNT); a bound that
+ * overflows int in C proves nothing ((1 << 31) / 1048576 is negative in
+ * C, so u < it holds for almost any u): here u = 4100 stops the program. */
+#include <stdio.h>
+
+static int via_slice(borrow Slice<int> s, borrow Slice<int> t, size_t i, size_t j)
+{
+    int a[4] = {10, 20, 30, 40};
+    Slice<int> l = s;
+    int x = a[l[j]] + a[l[j]];          /* l[j] checked once for the statement */
+    return x + a[s[j]] + s[t[i]];
+}
+
+static int literal(size_t i)
+{
+    return (int[3]){1, 2, 3}[i];
+}
+
+static char overflowed(unsigned long u)
+{
+    char buf[4096] = {0};
+    if (u < (1 << 31) / 1048576)
+        return buf[u];
+    return 0;
+}
+
+int main(void)
+{
+    int s[3] = {2, 0, 1}, t[2] = {1, 2};
+    unsafe {
+        printf("%d %d %d\n", via_slice(s, t, 1, 0), literal(2), overflowed(7));
+        fflush(stdout);
+    }
+    return overflowed(4100);
+}

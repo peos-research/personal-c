@@ -1,0 +1,3 @@
+25
+run/fnptrs.pc:25:13: call through a NULL function pointer
+exit 134

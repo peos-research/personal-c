@@ -1,0 +1,27 @@
+/* printf-style calls (PERSONALC.md 4.10): the format a string literal, its
+ * conversions and the arguments of one type, as many arguments as
+ * conversions; no %n, no precision or wide modifier on %s. The last call
+ * is fine. */
+#include <stdio.h>
+
+safe int printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+void wrong(borrow Slice<const char> s, long n, int i, double d, borrow int *p)
+{
+    printf(s);
+    printf("%d\n", n);
+    printf("%ld\n", i);
+    printf("%f %d\n", i, d);
+    printf("%s %d\n", s);
+    printf("%d\n", i, i);
+    printf("%n\n", p);
+    printf("%.3s\n", s);
+    printf("%ls\n", s);
+    printf("%*d\n", n, i);
+    printf("%d %\n", i);
+}
+
+void allowed(borrow Slice<const char> s, long n, int i, double d, borrow int *p)
+{
+    printf("%p %d %c %5.1f %-4s|%lx %%\n", p, i, i, d, s, n);
+}

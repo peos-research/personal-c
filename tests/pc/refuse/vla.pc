@@ -1,0 +1,12 @@
+/* An array of variable length indexed through an expression with side
+ * effects (PERSONALC.md 6): its length, sizeof of that expression, would
+ * evaluate it again. */
+int row(int n, int k, int j)
+{
+    int m[3][n];
+    for (int i = 0; i < n; i++)
+        m[0][i] = m[1][i] = m[2][i] = i;
+    int x = m[k][j];            /* no side effects: fine */
+    x += m[k++][j];
+    return x + k;
+}

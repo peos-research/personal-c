@@ -1,0 +1,15 @@
+assert "loaded == 42" : yes
+assert "success" : yes
+assert "atomic_var == 200" : yes
+assert "expected == 100" : yes
+assert "!success" : yes
+assert "atomic_var == 100" : yes
+assert "expected == 100" : yes
+assert "atomic_var == 60" : yes
+assert "loaded_ptr == NULL" : yes
+assert "__atomic_load_n(&atomic_var, __ATOMIC_RELAXED) == 10" : yes
+assert "n == 6" : yes
+assert "p == arr + 1" : yes
+assert "i == 8" : yes
+assert "arr[0] == 7 && arr[1] == 0" : yes
+All atomic tests passed!

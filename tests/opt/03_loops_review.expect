@@ -1,0 +1,29 @@
+while: 3 233 98 2
+for: 2 233 65 3
+for no incr: 2 233 66 3
+typedef 4 4
+tag 4
+enum 3
+tag in the body 7
+generic 2 6
+break in the condition 106
+goto in the increment 211
+continue in the condition 306
+goto back from the condition 5 2
+goto into while 13 2 3
+goto into for 13 32 3
+goto into for, continue 21 33 1
+switch into while 4070 7
+argument 434
+arguments 162
+operand 13
+?: 6
+&& 1
+lvalue 10
+long long 1099511627779
+double 2.25
+cleanup 0
+cleanup 10
+cleanup 20
+cleanup 2
+cleanups 0

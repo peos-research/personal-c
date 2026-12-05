@@ -1,0 +1,26 @@
+ranges 12327
+fail 38
+mask_miss 17
+fail 39
+rem_miss 20
+be32 342221328555444
+guarded 1 0 find0 9 -1 chain 1 0 eqrel 1 0
+fail 69
+wrapped 1
+fail 75
+wide 1
+fail 83
+negative 1
+fail 91
+other 1
+fail 102
+twoways 1
+fail 109
+again 1
+fail 118
+nohalf 1
+fail 124
+minus 1
+fail 132
+narrow 1
+fails 11

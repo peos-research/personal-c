@@ -1,0 +1,29 @@
+/* Borrows returned refused (PERSONALC.md 4.3, 4.4): a borrow of a local,
+ * also through a local borrow of it; from_raw outside unsafe { } and of
+ * what is not a pointer to values. */
+#include <stddef.h>
+
+struct table {
+    int *items;
+    size_t n;
+};
+
+borrow Slice<int> local_through(borrow struct table *t)
+{
+    int mine[2] = {1, 2};
+    borrow Slice<int> view = mine;
+    (void)t;
+    return view;
+}
+
+borrow Slice<int> unchecked(borrow struct table *t)
+{
+    return from_raw(t->items, t->n);
+}
+
+void not_a_pointer(int n)
+{
+    unsafe {
+        (void)from_raw(n, 2);
+    }
+}

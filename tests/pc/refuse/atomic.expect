@@ -1,0 +1,194 @@
+error: Atomic<struct counter>: an atomic holds an integer, bool or an enum
+  --> refuse/atomic.pc:48
+   |
+48 | Atomic<struct counter> whole;
+   | ^^^^^^ an integer type of up to 64 bits, bool or an enum
+   |
+   = help: make its fields atomic one by one, or keep it in a Mutex<struct counter>
+
+error: Atomic<int *>: an atomic holds an integer, bool or an enum
+  --> refuse/atomic.pc:49
+   |
+49 | Atomic<int *> pointer;
+   | ^^^^^^ an integer type of up to 64 bits, bool or an enum
+   |
+   = help: keep the pointer in a Mutex<...>, or the index of what it points at in an Atomic<size_t>
+
+error: Atomic<const int>: the type inside is plain
+  --> refuse/atomic.pc:50
+   |
+50 | Atomic<const int> qualified;
+   | ^^^^^^ a qualifier inside the brackets
+   |
+   = help: an atomic's value changes, through the built-ins only: write Atomic<int>
+
+error: 'fixed' is const and holds an atomic
+  --> refuse/atomic.pc:51
+   |
+51 | const Atomic<int> fixed;
+   |                   ^^^^^ const Atomic<int>
+   |
+   = help: leave out const: an atomic changes through store, fetch_add and the others, and C may put a const object in read-only memory
+
+error: an Atomic<...> is not a bit-field
+  --> refuse/atomic.pc:52
+   |
+52 | struct packed { Atomic<int> bits : 3; };
+   |                                  ^ its bits are not a value of their own in memory
+   |
+   = help: leave out ': N'
+
+error: an Atomic<...> is not passed by value
+  --> refuse/atomic.pc:53
+   |
+53 | int by_value(Atomic<int> a);
+   |                          ^ Atomic<int>
+   |
+   = help: pass its value (load() it), or lend the struct that holds the atomic
+
+error: 'returned' returns an Atomic<...>
+  --> refuse/atomic.pc:54
+   |
+54 | Atomic<int> returned(void);
+   |             ^^^^^^^^ an atomic is not returned by value
+   |
+   = help: return its value as int (load() of it)
+
+error: 'hits' is Atomic<int>: it is read only with load()
+  --> refuse/atomic.pc:15
+   |
+15 |     int r = hits;
+   |             ^^^^ read as a plain value here
+   |
+   = help: load(hits) reads it atomically
+
+error: 'c->n' is Atomic<unsigned int>: it is read only with load()
+  --> refuse/atomic.pc:16
+   |
+16 |     if (c->n > 10)
+   |         ^^^^ read as a plain value here
+   |
+   = help: load(c->n) reads it atomically
+
+error: 'hits' is Atomic<int>: it is not assigned
+  --> refuse/atomic.pc:18
+   |
+18 |     hits = 5;
+   |     ^^^^ assigned here
+   |
+   = help: store(hits, 5) stores a value atomically
+
+error: 'hits' is Atomic<int>: it is not assigned
+  --> refuse/atomic.pc:19
+   |
+19 |     hits += r;
+   |     ^^^^ changed here
+   |
+   = help: fetch_add(hits, r) does it in one atomic step
+
+error: 'hits' is Atomic<int>: it is not assigned
+  --> refuse/atomic.pc:20
+   |
+20 |     hits *= 2;
+   |     ^^^^ changed here
+   |
+   = help: for any other change, retry compare_swap(hits, old, new) with old = load(hits) until it gives old
+
+error: 'c->n' is Atomic<unsigned int>: '++' on it is not atomic
+  --> refuse/atomic.pc:21
+   |
+21 |     c->n++;
+   |     ^^^^ changed here
+   |
+   = help: fetch_add(c->n, 1) does it in one atomic step
+
+error: 'hits' is Atomic<int>: '--' on it is not atomic
+  --> refuse/atomic.pc:22
+   |
+22 |     --hits;
+   |       ^^^^ changed here
+   |
+   = help: fetch_sub(hits, 1) does it in one atomic step
+
+error: 'hits' is Atomic<int>: its address is not taken
+  --> refuse/atomic.pc:23
+   |
+23 |     int *p = &hits;
+   |               ^^^^ taken here
+   |
+   = help: use it where it is, with load, store, swap, compare_swap and fetch_add (or fetch_sub, fetch_and, fetch_or, fetch_xor); to lend it, lend what holds it
+
+error: 'hits' is Atomic<int>: it is not assigned
+  --> refuse/atomic.pc:25
+   |
+25 |         hits = 1;                       /* unsafe allows none of it either */
+   |         ^^^^ assigned here
+   |
+   = help: store(hits, 1) stores a value atomically
+
+error: 'plain' is a global that may change, used outside unsafe { }
+  --> refuse/atomic.pc:27
+   |
+27 |     return r + plain;
+   |                ^^^^^ any function and any thread may change it
+   |
+   = help: make it const, pass it as a parameter, or use it inside unsafe { }
+
+error: 'hits' is loaded and stored in one expression
+  --> refuse/atomic.pc:32
+   |
+32 |     store(hits, load(hits) + 1);
+   |     ^^^^^ stored here: another thread can change it after the load
+   |                 ---- loaded here
+   |
+   = help: fetch_add(hits, v) (or fetch_sub, fetch_and, fetch_or, fetch_xor) changes it in one step; for any other change, retry compare_swap(hits, old, new) with old = load(hits) until it gives old
+
+error: 'c->n' is loaded and swapped in one expression
+  --> refuse/atomic.pc:33
+   |
+33 |     swap(c->n, load(c->n) * 2);
+   |     ^^^^ swapped here: another thread can change it after the load
+   |                ---- loaded here
+   |
+   = help: fetch_add(c->n, v) (or fetch_sub, fetch_and, fetch_or, fetch_xor) changes it in one step; for any other change, retry compare_swap(c->n, old, new) with old = load(c->n) until it gives old
+
+error: fetch_add() of int, which is not atomic
+  --> refuse/atomic.pc:42
+   |
+42 |     fetch_add(x, 1);
+   |               ^ not an Atomic<...>
+   |
+   = help: declare it Atomic<int>
+
+error: load() takes 1 argument, not 2
+  --> refuse/atomic.pc:43
+   |
+43 |     load(hits, 1);
+   |     ^^^^^^^^^^^^^
+   |
+   = help: load(a) gives a's value
+
+error: fetch_or() of Atomic<_Bool>
+  --> refuse/atomic.pc:44
+   |
+44 |     fetch_or(c->busy, true);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ a bool is not computed with
+   |
+   = help: swap(c->busy, v) stores v and gives the old value; compare_swap stores it only if the old value was the one expected
+
+error: copy() of Atomic<int>[4]: its elements hold atomics
+  --> refuse/atomic.pc:61
+   |
+61 |     copy(to, counts);
+   |     ^^^^^^^^^^^^^^^^ copied as bytes they would be read and written without the built-ins
+   |
+   = help: copy the elements one by one, each atomic with load() and store()
+
+error: expected borrow Slice<int>, found borrow mut Slice<Atomic<int>>
+  --> refuse/atomic.pc:62
+   |
+62 |     sum(counts);
+   |         ^^^^^^ this is borrow mut Slice<Atomic<int>>
+
+pecc: 24 errors, nothing written
+exit 1

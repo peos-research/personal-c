@@ -1,0 +1,40 @@
+/* subslice(s, from, n) (PERSONALC.md 4.4, 6): in line when its operands
+ * can be read twice, else through pc_slice_T_sub; from 0 too. Past the end
+ * it stops the program, also when from + n would wrap around: here n is
+ * SIZE_MAX. An array field reached through a borrow gives a read-only one. */
+#include <stdint.h>
+#include <stdio.h>
+
+static int sum(borrow Slice<int> s)
+{
+    int r = 0;
+    for (size_t i = 0; i < len(s); i++)
+        r += s[i];
+    return r;
+}
+
+static int part(borrow Slice<int> s, size_t from, size_t n)
+{
+    return sum(subslice(s, from, n));
+}
+
+struct buf { int v[4]; };
+
+static int middle(borrow struct buf *b)
+{
+    borrow Slice<int> m = subslice(b->v, 1, 2);
+    return sum(m);
+}
+
+int main(void)
+{
+    int a[5] = {1, 2, 3, 4, 5};
+    struct buf b = { { 1, 2, 3, 4 } };
+    size_t k = 1;
+    int x = sum(subslice(a, 0, 2)) + part(a, 3, 2) + sum(subslice(a, k++, 2)) + middle(&b);
+    unsafe {
+        printf("%d %zu\n", x, k);
+        fflush(stdout);
+    }
+    return part(a, 2, SIZE_MAX);
+}

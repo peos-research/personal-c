@@ -1,0 +1,14 @@
+siblings: 2100 1800
+escape: Hello
+cond literals: 345 219 157
+loop blocks: 192 501
+stmt expr: 399 402 3
+pending: 42 106
+gotos: 5 11
+cases: 15 75 45 -1
+duff: 21 28 78
+setjmp: 6
+vla: 108 125
+cleanup: 246
+temps: 38 897 130
+nest: 119 182

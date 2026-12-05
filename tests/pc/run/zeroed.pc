@@ -1,0 +1,42 @@
+/* A local declared without a value starts zeroed (PERSONALC.md 4.1):
+ * nothing reads what the stack held before. The stack is dirtied first. */
+#include <stdio.h>
+
+struct pair { int a, b; };
+
+static int dirty(int n)
+{
+    volatile int junk[64];
+    for (int i = 0; i < 64; i++)
+        junk[i] = n + i;
+    return junk[n & 63];
+}
+
+static int scalars(void)
+{
+    int x;
+    long y;
+    unsigned char c;
+    return x + (int)y + c;
+}
+
+static int aggregates(int n)
+{
+    struct pair p;
+    p.a = 5;
+    int arr[8];
+    int vla[n][2];
+    return p.b + arr[7] + vla[n - 1][1] + p.a;
+}
+
+int main(void)
+{
+    int d = dirty(7) + dirty(9);
+    int s = scalars();
+    d += dirty(11);
+    int g = aggregates(4);
+    unsafe {
+        printf("%d %d\n", s, g);
+    }
+    return d == 0;
+}

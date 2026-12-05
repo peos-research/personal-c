@@ -1,0 +1,210 @@
+error: a borrow may not be stored in a global or static
+  --> refuse/borrows.pc:43
+   |
+43 | Slice<int> global_view;
+   |            ^^^^^^^^^^^ 'global_view' is borrow Slice<int>
+   |
+   = help: it would outlive what it borrows; pass it as a parameter instead
+
+error: 'local_view' returns a borrow but has 0 borrowed parameters
+  --> refuse/borrows.pc:45
+   |
+45 | borrow Slice<int> local_view(void)
+   |                   ^^^^^^^^^^ returns borrow Slice<int>
+   |
+   = help: only a function with exactly one borrowed parameter may return a borrow, and it is of that parameter; return an owned value instead
+
+error: 'two' returns a borrow but has 2 borrowed parameters
+  --> refuse/borrows.pc:51
+   |
+51 | borrow Slice<int> two(borrow Slice<int> a, borrow Slice<int> b);
+   |                   ^^^ returns borrow Slice<int>
+   |
+   = help: only a function with exactly one borrowed parameter may return a borrow, and it is of that parameter; return an owned value instead
+
+error: 's' is moved or released while 'view' borrows it
+  --> refuse/borrows.pc:20
+   |
+19 |     borrow Slice<int> view = s;
+   |     ------ 'view' borrows 's' here
+20 |     consume(move(s));
+   |                  ^ moved or released here
+21 |     (void)len(view);
+   |               ---- 'view' is used later here, so the borrow lasts until then
+   |
+   = help: change 's' after the last use of 'view'
+
+error: 's' is written while 'w' borrows it as borrow mut
+  --> refuse/borrows.pc:27
+   |
+26 |     borrow mut Slice<int> w = s;
+   |     ------ 'w' borrows 's' here
+27 |     s[0] = 1;
+   |     ^ written here
+28 |     w[1] = 2;
+   |     - 'w' is used later here, so the borrow lasts until then
+   |
+   = help: change 's' after the last use of 'w'
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/borrows.pc:33
+   |
+33 |     swap(s, s);
+   |          - lent here first
+   |             ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/borrows.pc:34
+   |
+34 |     peek(s, s);
+   |          - lent here first
+   |             ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: this writes through borrow Slice<int>, which may only be read
+  --> refuse/borrows.pc:39
+   |
+39 |     s[0] = 1;
+   |     ^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: this writes through borrow struct job *, which may only be read
+  --> refuse/borrows.pc:40
+   |
+40 |     j->id = 2;
+   |     ^^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: a borrow is returned only of the borrowed parameter
+  --> refuse/borrows.pc:48
+   |
+48 |     return a;
+   |            ^ this one would outlive what it borrows
+   |
+   = help: return the borrowed parameter (or a part of it), or return an owned value
+
+error: 'p' is lent twice to one call, once as borrow mut
+  --> refuse/borrows.pc:76
+   |
+76 |     swap(p->a, p->a);
+   |          - lent here first
+   |                ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'p' is lent twice to one call, once as borrow mut
+  --> refuse/borrows.pc:77
+   |
+77 |     fix(&p->jobs[i], &p->jobs[j]);
+   |         - lent here first
+   |                      ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'p' is lent twice to one call, once as borrow mut
+  --> refuse/borrows.pc:78
+   |
+78 |     into(p->a, p);
+   |          - lent here first
+   |                ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: this writes through borrow struct tree *, which may only be read
+  --> refuse/borrows.pc:93
+   |
+93 |     t->row[1] = 2;
+   |     ^^^^^^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: this writes through borrow struct tree *, which may only be read
+  --> refuse/borrows.pc:95
+   |
+95 |         t->values[0] = 1;
+   |         ^^^^^^^^^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: parameter 'a' needs a borrow mut slice
+  --> refuse/borrows.pc:96
+   |
+96 |         swap(t->values, other);
+   |              ^^^^^^^^^ reached through borrow struct tree *, which may only be read
+
+error: this writes through borrow struct tree *, which may only be read
+  --> refuse/borrows.pc:99
+   |
+99 |         t->first->id = 3;
+   |         ^^^^^^^^^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: parameter 'j' needs a borrow mut
+   --> refuse/borrows.pc:100
+    |
+100 |         fix(t->first, k);
+    |             ^^^^^^^^ reached through borrow struct tree *, which may only be read
+
+error: 't->next' is moved out through borrow struct tree *, which may only be read
+   --> refuse/borrows.pc:102
+    |
+102 |     owned Option<struct tree *> n = move(t->next);
+    |                                     ^^^^^^^^^^^^^ the field is left NULL: a write
+    |
+    = help: move a field out through a borrow mut or an owned pointer
+
+error: 't->first' is released through borrow struct tree *, which may only be read
+   --> refuse/borrows.pc:103
+    |
+103 |     release(t->first);
+    |     ^^^^^^^^^^^^^^^^^ the field is left NULL: a write
+    |
+    = help: move a field out through a borrow mut or an owned pointer
+
+error: 't' is written while 'r' borrows it
+   --> refuse/borrows.pc:111
+    |
+110 |     borrow int *r = &t->row[0];
+    |     ------ 'r' borrows 't' here
+111 |     t->row[1] = 2;
+    |     ^ written here
+ ...
+115 |     return *r + *e;
+    |             - 'r' is used later here, so the borrow lasts until then
+    |
+    = help: change 't' after the last use of 'r'
+
+error: 't' is written while 'r' borrows it
+   --> refuse/borrows.pc:112
+    |
+110 |     borrow int *r = &t->row[0];
+    |     ------ 'r' borrows 't' here
+111 |     t->row[1] = 2;
+112 |     *t = (struct tree){ 0 };
+    |      ^ written here
+ ...
+115 |     return *r + *e;
+    |             - 'r' is used later here, so the borrow lasts until then
+    |
+    = help: change 't' after the last use of 'r'
+
+error: 's' is written while 'e' borrows it
+   --> refuse/borrows.pc:114
+    |
+113 |     borrow int *e = &s[0];
+    |     ------ 'e' borrows 's' here
+114 |     s[1] = 3;
+    |     ^ written here
+115 |     return *r + *e;
+    |                  - 'e' is used later here, so the borrow lasts until then
+    |
+    = help: change 's' after the last use of 'e'
+
+pecc: 23 errors, nothing written
+exit 1

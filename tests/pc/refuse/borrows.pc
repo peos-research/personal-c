@@ -1,0 +1,116 @@
+/* Borrows refused (PERSONALC.md 4.3): moving, releasing or writing what is
+ * lent, using what is lent as borrow mut, lending one value twice to a
+ * call with one borrow mut, writing through a read-only borrow, keeping a
+ * borrow in a global (a struct holding one: struct_borrows), returning a borrow of a local, writing
+ * what an owned field owns through a read-only borrow, writing through a
+ * borrow mut what a borrow of it reaches. */
+#include <stddef.h>
+
+struct job {
+    int id;
+};
+
+void consume(owned Slice<int> s);
+void swap(borrow mut Slice<int> a, borrow mut Slice<int> b);
+int peek(borrow Slice<int> a, borrow mut Slice<int> b);
+
+void lent(owned Slice<int> s)
+{
+    borrow Slice<int> view = s;
+    consume(move(s));
+    (void)len(view);
+}
+
+void lent_mut(owned Slice<int> s)
+{
+    borrow mut Slice<int> w = s;
+    s[0] = 1;
+    w[1] = 2;
+}
+
+void twice(owned Slice<int> s)
+{
+    swap(s, s);
+    peek(s, s);
+}
+
+void read_only(borrow Slice<int> s, borrow struct job *j)
+{
+    s[0] = 1;
+    j->id = 2;
+}
+
+Slice<int> global_view;
+
+borrow Slice<int> local_view(void)
+{
+    int a[3] = {1, 2, 3};
+    return a;
+}
+
+borrow Slice<int> two(borrow Slice<int> a, borrow Slice<int> b);
+
+/* places of one variable: different fields may be lent to one call, one
+ * of them as borrow mut ('apart' is accepted); the same field, two
+ * elements of one array (the indexes may be equal), or the whole and a
+ * part of it may not */
+struct pair {
+    int a[4];
+    int b[4];
+    struct job jobs[4];
+    struct job last;
+};
+
+void fix(borrow mut struct job *j, borrow struct job *k);
+void into(borrow mut Slice<int> v, borrow struct pair *p);
+
+void apart(borrow mut struct pair *p, int i)
+{
+    swap(p->a, p->b);
+    fix(&p->jobs[i], &p->last);
+    fix(&p->last, &(*p).jobs[i]);
+}
+
+void together(borrow mut struct pair *p, int i, int j)
+{
+    swap(p->a, p->a);
+    fix(&p->jobs[i], &p->jobs[j]);
+    into(p->a, p);
+}
+
+/* what an owned field owns is read only through a read-only borrow, as
+ * are the elements of an array field: written, lent as borrow mut, moved
+ * out or released, each refused */
+struct tree {
+    int row[4];
+    owned Option<Slice<int>> values;
+    owned Option<struct job *> first;
+    owned Option<struct tree *> next;
+};
+
+void through(borrow struct tree *t, borrow mut Slice<int> other, borrow struct job *k)
+{
+    t->row[1] = 2;
+    if (t->values != NULL) {
+        t->values[0] = 1;
+        swap(t->values, other);
+    }
+    if (t->first != NULL) {
+        t->first->id = 3;
+        fix(t->first, k);
+    }
+    owned Option<struct tree *> n = move(t->next);
+    release(t->first);
+}
+
+/* through a borrow mut too, what a borrow of it reaches is not written
+ * while that borrow lasts: a field, the whole value, an element */
+int while_lent(borrow mut struct tree *t, borrow mut Slice<int> s)
+{
+    borrow int *r = &t->row[0];
+    t->row[1] = 2;
+    *t = (struct tree){ 0 };
+    borrow int *e = &s[0];
+    s[1] = 3;
+    return *r + *e;
+}

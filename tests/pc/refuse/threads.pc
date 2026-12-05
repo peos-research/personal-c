@@ -1,0 +1,165 @@
+/* Threads, Mutex<T>, LockGuard<T> and Condvar (PERSONALC.md 5.2, 5.3,
+ * 5.5, 5.6): what spawn() starts and what it moves, where a guard may be,
+ * a Mutex and a Condvar used only through their built-ins, and the
+ * deadlocks one function shows. */
+#include <stdlib.h>
+
+struct job { int id; };
+struct rawjob { int id; int *out; };
+struct pool { owned Option<Thread *> worker; };
+struct names { owned Option<Slice<char>> buf; };
+struct counts { int hits; int misses; };
+
+int by_borrow(borrow struct job *j);
+int by_raw(int *p);
+int by_owned(owned struct job *j);
+int by_rawjob(owned struct rawjob *j);
+int by_pool(owned struct pool *p);
+int none(void);
+long wrong_return(void);
+int by_value(int n);
+
+/* spawn: a safe function named directly, int f(owned T *x) or int f(void),
+ * x Sendable and moved */
+void sending(borrow struct job *b, owned struct rawjob *r, owned struct pool *p, int (*fp)(void))
+{
+    owned Option<Thread *> t1 = spawn(by_borrow, b);
+    owned Option<Thread *> t2 = spawn(by_owned, b);
+    owned Option<Thread *> t3 = spawn(by_raw, b);
+    owned Option<Thread *> t4 = spawn(by_rawjob, move(r));
+    owned Option<Thread *> t5 = spawn(by_pool, move(p));
+    owned Option<Thread *> t6 = spawn(fp);
+    owned Option<Thread *> t7 = spawn(rand);
+}
+
+void signatures(owned struct job *j)
+{
+    owned Option<Thread *> t1 = spawn(wrong_return);
+    owned Option<Thread *> t2 = spawn(by_value, 3);
+    owned Option<Thread *> t3 = spawn(none, move(j));
+    owned Option<Thread *> t4 = spawn(by_owned);
+    spawn(none);
+}
+
+/* where a LockGuard, a Thread, a Mutex and a Condvar may be */
+Mutex<struct counts> counts;
+Mutex<struct names> names;
+static Condvar changed;
+struct holder { LockGuard<int> g; };
+LockGuard<int> kept;
+void lent(LockGuard<struct counts> g);
+LockGuard<int> handed(void);
+int take_mutex(Mutex<int> m);
+Condvar give_cond(void);
+Thread bare;
+
+void guard_moved(void)
+{
+    LockGuard<struct counts> g = lock(counts);
+    LockGuard<struct counts> h = move(g);
+}
+
+void guard_stored(borrow Mutex<int> *m)
+{
+    LockGuard<int> v = lock(*m);
+    int *raw = v;
+}
+
+void guard_assigned(borrow Mutex<int> *m, borrow Mutex<int> *n)
+{
+    LockGuard<int> v = lock(*m);
+    v = lock(*n);
+}
+
+void guard_made(borrow Mutex<int> *m)
+{
+    LockGuard<int> none;
+    lock(*m);
+}
+
+void guard_jumped(borrow Mutex<int> *m, int n)
+{
+    if (n)
+        goto out;
+    LockGuard<int> g = lock(*m);
+out:
+    n++;
+}
+
+borrow mut int *guard_returned(borrow Mutex<struct counts> *m)
+{
+    LockGuard<struct counts> g = lock(*m);
+    return &g->hits;
+}
+
+/* a borrow through the guard does not outlive it */
+int outlives(borrow Mutex<struct counts> *m)
+{
+    LockGuard<struct counts> g = lock(*m);
+    borrow mut int *hits = &g->hits;
+    unlock(g);
+    *hits = 1;                      /* after the lock is let go */
+    return 0;
+}
+
+int after_unlock(borrow Mutex<struct counts> *m)
+{
+    LockGuard<struct counts> g = lock(*m);
+    unlock(g);
+    return g->misses;
+}
+
+/* the value only through lock(); a Mutex and a Condvar not as values */
+void values(borrow mut Mutex<int> *a, Mutex<int> *raw)
+{
+    Mutex<int> m;
+    Mutex<int> copy = m;
+    int n = m.value;
+    m = *a;
+    int c = changed.seq;
+    Mutex<int> five = { 5 };
+    unsafe {
+        int w = raw->value;
+    }
+}
+
+/* the deadlocks one function shows */
+void twice(borrow Mutex<struct counts> *a, borrow Mutex<struct counts> *b)
+{
+    LockGuard<struct counts> g = lock(*a);
+    LockGuard<struct counts> h = lock(*b);          /* another Mutex: fine */
+    LockGuard<struct counts> again = lock(*a);
+}
+
+void waits(borrow Mutex<struct counts> *a)
+{
+    LockGuard<struct counts> g = lock(counts);
+    LockGuard<struct counts> h = lock(*a);
+    while (g->hits == 0)
+        wait(changed, g);
+    unlock(h);
+    while (g->hits == 1)
+        wait(changed, g);                           /* h let go: fine */
+}
+
+void joins(void)
+{
+    owned Option<Thread *> t = spawn(none);
+    LockGuard<struct counts> g = lock(counts);
+    if (t != NULL)
+        join(t);
+}
+
+void scope_end(void)
+{
+    LockGuard<struct counts> g = lock(counts);
+    {
+        owned Option<Thread *> t = spawn(none);
+    }
+}
+
+void scope_end_fine(void)
+{
+    owned Option<Thread *> t = spawn(none);
+    LockGuard<struct counts> g = lock(counts);      /* let go before t is joined: fine */
+}

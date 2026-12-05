@@ -1,0 +1,133 @@
+error: this writes through borrow struct resolver *, which may only be read
+  --> refuse/assign.pc:15
+   |
+15 |     *r = (struct resolver){ 0 };
+   |     ^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: this writes through shared struct pool *, which may only be read
+  --> refuse/assign.pc:16
+   |
+16 |     s->r = (struct resolver){ 0 };
+   |     ^^^^ written here
+   |
+   = help: what a shared pointer points at is read only: change it through a Mutex<T> or an Atomic<T> in it
+
+error: 'r' is written while 'q' borrows it
+  --> refuse/assign.pc:24
+   |
+23 |     borrow Slice<int> q = r->buf;
+   |     ------ 'q' borrows 'r' here
+24 |     *r = (struct resolver){ 0 };
+   |      ^ written here
+...
+27 |     return q[0];
+   |            - 'q' is used later here, so the borrow lasts until then
+   |
+   = help: change 'r' after the last use of 'q'
+
+error: 'r' is moved or released while 'q' borrows it
+  --> refuse/assign.pc:25
+   |
+23 |     borrow Slice<int> q = r->buf;
+   |     ------ 'q' borrows 'r' here
+24 |     *r = (struct resolver){ 0 };
+25 |     release(r->buf);
+   |             ^ moved or released here
+26 |     r->buf = alloc_slice(int, 2);
+27 |     return q[0];
+   |            - 'q' is used later here, so the borrow lasts until then
+   |
+   = help: change 'r' after the last use of 'q'
+
+error: 'r' is written while 'q' borrows it
+  --> refuse/assign.pc:26
+   |
+23 |     borrow Slice<int> q = r->buf;
+   |     ------ 'q' borrows 'r' here
+...
+26 |     r->buf = alloc_slice(int, 2);
+   |     ^ written here
+27 |     return q[0];
+   |            - 'q' is used later here, so the borrow lasts until then
+   |
+   = help: change 'r' after the last use of 'q'
+
+error: 'p' is written while 'g' borrows it
+  --> refuse/assign.pc:33
+   |
+32 |     LockGuard<int> g = lock(p->m);
+   |     --------- 'g' borrows 'p' here
+33 |     p->r = (struct resolver){ 0 };
+   |     ^ written here
+...
+36 | }
+   | - the LockGuard holds it until its scope ends here
+   |
+   = help: change 'p' after the last use of 'g'
+
+error: 'p' is written while 'g' borrows it
+  --> refuse/assign.pc:34
+   |
+32 |     LockGuard<int> g = lock(p->m);
+   |     --------- 'g' borrows 'p' here
+33 |     p->r = (struct resolver){ 0 };
+34 |     *p = (struct pool){ 0 };
+   |      ^ written here
+35 |     return *g;
+36 | }
+   | - the LockGuard holds it until its scope ends here
+   |
+   = help: change 'p' after the last use of 'g'
+
+error: struct name is assigned where no variable reaches it
+  --> refuse/assign.pc:42
+   |
+42 |     *made() = (struct name){ 0 };
+   |     ^^^^^^^ its old value could not be released
+   |
+   = note: struct name owns its field 'text' (owned Option<Slice<char>>)
+   = help: assign it where a local variable or a parameter reaches it: x = v, p->f = v, *p = v or s[i] = v, with p a borrow mut or an owned pointer and s a slice or an array
+
+error: owned Option<Slice<char>> is assigned where no variable reaches it
+  --> refuse/assign.pc:43
+   |
+43 |     made()->text = move(v->text);
+   |     ^^^^^^^^^^^^ its old value could not be released
+   |
+   = help: assign it where a local variable or a parameter reaches it: x = v, p->f = v, *p = v or s[i] = v, with p a borrow mut or an owned pointer and s a slice or an array
+
+error: struct name has owned fields: it is moved, not copied
+  --> refuse/assign.pc:49
+   |
+49 |     *r = (struct resolver){ .last = *n };
+   |                                     ^^ a copy of it would make two owners of its fields
+   |
+   = note: it owns its field 'text' (owned Option<Slice<char>>)
+   = help: move() it: move() takes a local variable, or an Option field or element; or build the new value with { ... }, its owned parts given by move()
+
+error: 'n->text' is owned: giving it to field 'text' of field 'last' of (struct resolver){ ... } needs move(n->text)
+  --> refuse/assign.pc:50
+   |
+50 |     *r = (struct resolver){ .last = { .text = n->text } };
+   |                                               ^^^^^^^ copying it would make two owners
+   |
+   = help: write move(n->text) to give it away; to lend it instead, make the receiver a borrow
+
+error: 'n->text' is owned: giving it to field 'text' of 'local' needs move(n->text)
+  --> refuse/assign.pc:51
+   |
+51 |     struct name local = { 1, x ? n->text : NULL };
+   |                                  ^^^^^^^ copying it would make two owners
+   |
+   = help: write move(n->text) to give it away; to lend it instead, make the receiver a borrow
+
+error: field 'text' of (struct name){ ... } needs owned Option<Slice<char>>
+  --> refuse/assign.pc:52
+   |
+52 |     r->last = (struct name){ .id = 2, .text = &x };
+   |                                               ^^ this is borrow mut int *
+
+pecc: 13 errors, nothing written
+exit 1

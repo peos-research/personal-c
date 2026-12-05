@@ -1,0 +1,41 @@
+/* Function pointers of types written in Personal C (PERSONALC.md 4.1):
+ * called without unsafe { }, as parameters, fields and elements; a NULL
+ * one stops the program at the call. */
+#include <stdio.h>
+
+struct ops {
+    int (*step)(int x);
+    void (*fill)(borrow mut Slice<int> s, int v);
+};
+
+static int inc(int x) { return x + 1; }
+static int dbl(int x) { return 2 * x; }
+
+static void fill(borrow mut Slice<int> s, int v)
+{
+    for (size_t i = 0; i < len(s); i++)
+        s[i] = v;
+}
+
+static int apply(int (*f)(int), int x) { return f(x); }
+
+static int run(borrow struct ops *o, int x)
+{
+    int a[3];
+    int v = o->step(x);
+    o->fill(a, v);
+    return a[0] + a[2];
+}
+
+int main(void)
+{
+    int (*table[2])(int) = { inc, dbl };
+    struct ops o = { .step = dbl, .fill = fill };
+    int r = apply(inc, 1) + (*table[1])(5) + table[0](0) + run(&o, 3);
+    unsafe {
+        printf("%d\n", r);
+        fflush(stdout);
+    }
+    struct ops none = { 0 };
+    return run(&none, 1);
+}

@@ -1,0 +1,30 @@
+/* An array in ?:, after a comma or at the end of ({ }) is a pointer, as C
+ * makes it (sizeof of it is a pointer's): not lent as a slice, not
+ * measured, not indexed, not given to an array parameter; the slice
+ * each arm makes is (PERSONALC.md 4.4). */
+#include <stdint.h>
+
+static const uint8_t rom[3] = { 1, 2, 3 };
+
+long n(borrow Slice<const uint8_t> s) { return (long)len(s); }
+void zero(borrow mut Slice<uint8_t> s) { s[0] = 0; }
+long sum3(borrow uint8_t x[3]) { return x[0] + x[1] + x[2]; }
+
+long refused(int c)
+{
+    uint8_t a[3] = { 0 }, b[2] = { 0 };
+    long r = n(c ? a : b);
+    zero(c ? a : rom);
+    r += sum3(c ? a : b);
+    r += (long)len(c ? a : b);
+    r += (c ? a : b)[1];
+    r += n((c, rom));
+    r += n(({ rom; }));
+    return r;
+}
+
+long taken(int c)
+{
+    uint8_t a[3] = { 0 }, b[2] = { 0 };
+    return n(c ? subslice(a, 0, len(a)) : subslice(b, 0, len(b)));
+}

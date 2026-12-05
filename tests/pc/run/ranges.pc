@@ -1,0 +1,66 @@
+/* Checks the optimizer finds always pass (ir_range, at -O2; test.rc also
+ * builds this at -O2, with -fopt-range-trap and without irrange, and
+ * counts the checks left): a big-endian read behind the guard
+ * `len(s) - pos < 4 || pos > len(s)`, the same of a 32-bit pos behind
+ * `(uint64_t)pos + 4 > len(s)`, an int counter below len(s), an
+ * index masked to an array's length and a remainder (a byte into 256
+ * elements is opt/103_ir_range.c's: gcc's -Wtype-limits refuses its
+ * check). Those the guard does not cover stay: a masked index wider
+ * than the array, and the same read without `pos > len(s)` (len(s) - pos
+ * wraps for a pos past the end), which here runs past the end and stops
+ * the program with the message it has at -O1. */
+#include <stdint.h>
+#include <stdio.h>
+
+static uint32_t be32(borrow Slice<uint8_t> s, uint64_t pos)
+{
+    if (len(s) - pos < 4 || pos > len(s))
+        return 0;
+    return (uint32_t)s[pos] << 24 | (uint32_t)s[pos + 1] << 16 | (uint32_t)s[pos + 2] << 8 | s[pos + 3];
+}
+
+static uint32_t be32w(borrow Slice<uint8_t> s, uint32_t pos)
+{
+    if ((uint64_t)pos + 4 > len(s))
+        return 0;
+    return (uint32_t)s[pos] << 24 | (uint32_t)s[pos + 1] << 16 | (uint32_t)s[pos + 2] << 8 | s[pos + 3];
+}
+
+static int find0(borrow Slice<uint8_t> s)
+{
+    for (int i = 0; i < (int)len(s); i++)
+        if (s[i] == 0)
+            return i;
+    return -1;
+}
+
+static const uint8_t tab[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+
+static uint8_t masked(uint32_t v) { return tab[v & 15]; }
+static uint8_t rem(uint32_t v) { return tab[v % 16]; }
+
+static uint8_t wider(uint32_t v) { return tab[v & 31]; }       /* checked */
+
+static uint32_t nohalf(borrow Slice<uint8_t> s, uint64_t pos)  /* checked */
+{
+    if (len(s) - pos < 4)
+        return 0;
+    return (uint32_t)s[pos] << 24 | s[pos + 3];
+}
+
+int main(void)
+{
+    uint8_t s[10] = { 9, 8, 7, 6, 5, 4, 0, 2, 1, 3 };
+    uint64_t t = 0;
+    for (uint64_t p = 0; p < 12; p++)
+        t = t * 7 + be32(s, p) + be32w(s, (uint32_t)p);
+    t += be32(s, 0xfffffffffffffffeULL) + be32w(s, 0xfffffffeu);
+    for (uint32_t v = 0; v < 300; v += 7)
+        t += masked(v) + rem(v * 5) + wider(v & 15);
+    unsafe {
+        printf("%llu %d %d\n", (unsigned long long)t, find0(s), find0(subslice(s, 0, 6)));
+        printf("%u\n", nohalf(s, 2));
+        fflush(stdout);
+    }
+    return (int)nohalf(s, 12);
+}

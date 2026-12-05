@@ -1,0 +1,59 @@
+/* Option<T> (PERSONALC.md 4.5): a value that may be NULL is used only
+ * where the code has compared it with NULL: in the if, after an early
+ * return, in a loop's condition, on the right of &&. A safe declaration
+ * of a C function (4.1): strnlen takes a pointer and a length, as a slice
+ * parameter is passed. */
+#include <stdio.h>
+#include <string.h>
+
+safe size_t strnlen(borrow Slice<const char> s);
+
+struct node {
+    int value;
+};
+
+static int value_or(borrow Option<struct node *> n, int fallback)
+{
+    if (n != NULL)
+        return n->value;
+    return fallback;
+}
+
+static int first(borrow Option<Slice<int>> v)
+{
+    if (v == NULL || len(v) == 0)
+        return -1;
+    return v[0];
+}
+
+static int twice(borrow Option<struct node *> n)
+{
+    if (!n)
+        return 0;
+    return n->value * 2;
+}
+
+/* slice and optional are plain names, not keywords */
+static int names(int optional, int slice)
+{
+    return optional < slice ? slice - optional : 0;
+}
+
+int main(void)
+{
+    struct node x = {21};
+    int a[2] = {5, 6};
+    owned Option<Slice<int>> none = NULL;
+    int count = 0;
+    owned Option<Slice<int>> s = alloc_slice(int, 3);
+    while (s != NULL && count < 2) {
+        s[count] = count;
+        count++;
+    }
+    size_t n = strnlen("personal");
+    unsafe {
+        printf("%d %d %d %d %d %d %zu\n", value_or(&x, 0), value_or(NULL, 7), first(a), first(none),
+               twice(&x) + names(2, 3), count, n);
+    }
+    return 0;
+}

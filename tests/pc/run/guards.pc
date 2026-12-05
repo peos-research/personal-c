@@ -1,0 +1,80 @@
+/* Checks the program makes itself (PERSONALC.md 6): an index compared
+ * with len(s) (or, unsigned, with a constant no larger than an array) is
+ * not checked again where the comparison holds: after &&, in ?:'s first
+ * arm, in an if, in a while's body, after an if that returns; s[n++]
+ * reads the n compared. A signed index compared with a constant is still
+ * checked (-1 < 4 holds), and so is one that changed after the
+ * comparison: here twice()'s second s[n++] runs past the end and stops
+ * the program. */
+#include <stdio.h>
+
+static int guarded(borrow Slice<int> s, size_t i)
+{
+    int r = i < len(s) && s[i] > 0;
+    r += i < len(s) ? s[i] : 0;
+    if (i < len(s))
+        r += s[i];
+    if (i >= len(s))
+        return r;
+    return r + s[i];
+}
+
+static int walk(borrow Slice<int> s)
+{
+    int sum = 0;
+    size_t n = 0;
+    while (n < len(s) && s[n])
+        sum += s[n++];
+    return sum;
+}
+
+static int moved(borrow Slice<int> s, size_t i)
+{
+    if (i < len(s)) {
+        i++;
+        return s[i];                    /* changed: checked */
+    }
+    return 0;
+}
+
+static int twice(borrow Slice<int> s, size_t n)
+{
+    int x = 0;
+    if (n < len(s)) {
+        x = s[n++];                     /* the old n: known */
+        x += s[n++];                    /* n changed: checked */
+    }
+    return x;
+}
+
+static int table(unsigned u)
+{
+    int a[4] = {1, 2, 3, 4};
+    return u < 4 ? a[u] : -1;
+}
+
+static int signed_index(int i)
+{
+    int a[4] = {1, 2, 3, 4};
+    if (i < 4)
+        return a[i];                    /* signed: checked */
+    return 0;
+}
+
+int main(void)
+{
+    int a[3] = {5, 6, 0};
+    unsafe {
+        printf("%d %d %d %d %d %d %d\n", guarded(a, 1), guarded(a, 3), walk(a), moved(a, 1), table(3),
+               table(4), twice(a, 0));
+        fflush(stdout);
+    }
+    if (signed_index(0) == 1) {
+        unsafe {
+            printf("%d\n", twice(a, 1));
+            fflush(stdout);
+        }
+        twice(a, 2);
+    }
+    return signed_index(-1);
+}

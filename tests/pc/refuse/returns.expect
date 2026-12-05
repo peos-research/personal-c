@@ -1,0 +1,32 @@
+error: a borrow is returned only of the borrowed parameter
+  --> refuse/returns.pc:16
+   |
+16 |     return view;
+   |            ^^^^ this one would outlive what it borrows
+   |
+   = help: return the borrowed parameter (or a part of it), or return an owned value
+
+error: from_raw() outside unsafe { }
+  --> refuse/returns.pc:21
+   |
+21 |     return from_raw(t->items, t->n);
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^ nothing checks the pointer and the count
+   |
+   = help: do it inside unsafe { }, once you have checked it by hand
+
+error: a borrow is returned only of the borrowed parameter
+  --> refuse/returns.pc:21
+   |
+21 |     return from_raw(t->items, t->n);
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^ this one would outlive what it borrows
+   |
+   = help: return the borrowed parameter (or a part of it), or return an owned value
+
+error: from_raw() takes a pointer to values and a count
+  --> refuse/returns.pc:27
+   |
+27 |         (void)from_raw(n, 2);
+   |               ^^^^^^^^^^^^^^ this is int
+
+pecc: 4 errors, nothing written
+exit 1

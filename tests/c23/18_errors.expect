@@ -1,0 +1,77 @@
+[test_bool_is_keyword]
+18_errors.c:5: error: too many basic types
+
+[test_identifier_list]
+18_errors.c:8: error: identifier list in a function declarator (C23 has none)
+
+[test_empty_parens_is_void]
+18_errors.c:12: error: too many arguments to function
+
+[test_constexpr_not_constant]
+18_errors.c:16: error: initializer element is not constant
+
+[test_constexpr_not_exact]
+18_errors.c:19: error: constexpr initializer not representable exactly in its type
+
+[test_constexpr_float_to_int]
+18_errors.c:22: error: constexpr initializer not representable exactly in its type
+
+[test_constexpr_no_initializer]
+18_errors.c:25: error: constexpr object without initializer
+
+[test_constexpr_pointer]
+18_errors.c:29: error: constexpr pointer is not null
+
+[test_nullptr_to_int]
+18_errors.c:32: error: cannot convert 'nullptr_t' to 'int'
+
+[test_auto_no_initializer]
+18_errors.c:35: error: auto object without initializer
+
+[test_auto_declarator]
+18_errors.c:38: error: auto needs a plain identifier as declarator
+
+[test_tag_conflict]
+18_errors.c:42: error: conflicting redefinition of 'T'
+
+[test_enum_conflict]
+18_errors.c:46: error: conflicting redefinition of 'E'
+
+[test_bitint_too_wide]
+18_errors.c:49: error: _BitInt(65): the width must be 1 to 64
+
+[test_bitint_signed_1]
+18_errors.c:52: error: signed _BitInt needs a width of 2 or more
+
+[test_bitint_constant_too_wide]
+18_errors.c:55: error: _BitInt constant wider than 64 bits (BITINT_MAXWIDTH)
+
+[test_u8_char_two_units]
+18_errors.c:58: error: character not encodable in a single code unit
+
+[test_string_prefixes]
+18_errors.c:61: error: concatenation of string literals with different prefixes
+
+[test_digit_separator]
+18_errors.c:64: error: invalid digit separator in '0x'1'
+
+[test_embed_not_found]
+18_errors.c:68: error: #embed resource 'no such file' not found
+
+[test_embed_parameter]
+18_errors.c:73: error: unknown #embed parameter 'bogus'
+
+[test_va_opt_paren]
+18_errors.c:78: error: '(' expected after __VA_OPT__
+
+[test_unknown_attribute]
+18_errors.c:81: warning: attribute 'unknown_attr' ignored
+
+[test_static_assert]
+18_errors.c:85: error: int is not 3 bytes
+
+[test_static_assert_no_message]
+18_errors.c:88: error: _Static_assert fail
+
+[test_vla_initializer]
+18_errors.c:91: error: variable length array cannot be initialized

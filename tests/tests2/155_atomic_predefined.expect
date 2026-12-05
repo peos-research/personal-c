@@ -1,0 +1,7 @@
+orders 0 1 2 3 4 5
+cas won 1 lost 0 expected 1 state 1
+load through const volatile 1
+store 41 steps 1 1
+exchange old 0 new 7 steps 1
+load 41
+fences

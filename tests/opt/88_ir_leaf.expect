@@ -1,0 +1,21 @@
+mul3 42 sign -1 0 1
+sum 623d6f61dcb2ba98
+poly 0.125 7.5078125
+copy abcdefghijklmnopqrstuvwxyzabcdefghijklmn
+classify -1 1
+classify 0 11
+classify 1 22
+classify 2 35
+classify 3 47
+classify 4 51
+classify 5 68
+classify 6 70
+classify 7 89
+classify 8 -8
+classify 9 -9
+vsum 52cecf832b5a25ec
+arr 25 stackargs -22 frameaddr 0 vla 13
+pressure d47c40e8e7d3f1ae
+vloop -20 847 4543
+canary 28
+deep 9bba53a4b3d8e857

@@ -1,0 +1,37 @@
+int: Sendable, Shareable
+Atomic<int>: Sendable, Shareable
+int *: not Sendable (it is a raw pointer), not Shareable (it is a raw pointer)
+borrow int *: not Sendable (it is a borrow), not Shareable (it is a borrow)
+owned Option<int *>: Sendable, Shareable
+owned Option<int * *>: not Sendable (what it points at is a raw pointer), not Shareable (what it points at is a raw pointer)
+borrow mut Slice<int>: not Sendable (it is a borrow), not Shareable (it is a borrow)
+owned Slice<int>: Sendable, Shareable
+int *[4]: not Sendable (element [i] is a raw pointer), not Shareable (element [i] is a raw pointer)
+int (*)(void): not Sendable (it is a function pointer), not Shareable (it is a function pointer)
+struct job: not Sendable (field 'p' is a raw pointer), not Shareable (field 'p' is a raw pointer)
+owned Slice<struct job>: not Sendable (element [i].p is a raw pointer), not Shareable (element [i].p is a raw pointer)
+struct node: Sendable, Shareable
+owned Option<struct node *>: Sendable, Shareable
+struct outer: not Sendable (field 'in.b' is a borrow), not Shareable (field 'in.b' is a borrow)
+struct holder: not Sendable (field 'o->in.b' is a borrow), not Shareable (field 'o->in.b' is a borrow)
+struct e: not Sendable (field 'raw' is a raw pointer), not Shareable (field 'raw' is a raw pointer)
+struct f: not Sendable (field 'e->raw' is a raw pointer), not Shareable (field 'e->raw' is a raw pointer)
+struct d: Sendable, Shareable
+struct c: Sendable, Shareable
+struct opaque: not Sendable (it is struct opaque, declared but not defined: its fields are not known), not Shareable (it is struct opaque, declared but not defined: its fields are not known)
+Mutex<int>: Sendable, Shareable
+Mutex<int *>: not Sendable (it is Mutex<int *>, whose value is a raw pointer), not Shareable (it is Mutex<int *>, whose value is a raw pointer)
+struct locked: not Sendable (field 'p' is Mutex<int *>, whose value is a raw pointer), not Shareable (field 'p' is Mutex<int *>, whose value is a raw pointer)
+Condvar: Sendable, Shareable
+LockGuard<int>: not Sendable (it is a LockGuard), not Shareable (it is a LockGuard)
+owned Option<Thread *>: not Sendable (it is a Thread), not Shareable (it is a Thread)
+owned Slice<owned Option<Thread *>>: not Sendable (element [i] is a Thread), not Shareable (element [i] is a Thread)
+owned Option<Thread *>[4]: not Sendable (element [i] is a Thread), not Shareable (element [i] is a Thread)
+struct pool: not Sendable (field 'worker' is a Thread), not Shareable (field 'worker' is a Thread)
+shared Option<int *>: Sendable, Shareable
+shared struct node *: Sendable, Shareable
+shared struct locked *: not Sendable (field 'p' is Mutex<int *>, whose value is a raw pointer), not Shareable (field 'p' is Mutex<int *>, whose value is a raw pointer)
+struct cache: Sendable, Shareable
+shared Option<struct cache *>: Sendable, Shareable
+shared Option<borrow int * *>: not Sendable (what it points at is a borrow), not Shareable (what it points at is a borrow)
+exit 0

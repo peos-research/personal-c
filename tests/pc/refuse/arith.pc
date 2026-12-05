@@ -1,0 +1,26 @@
+/* Arithmetic without a defined result, where the front sees it
+ * (PERSONALC.md 4.9): a division or a remainder by the constant 0, a
+ * shift by a constant at least the width of the value. The same inside
+ * unsafe { } is C's (the end of the file). */
+#include <stdint.h>
+
+int wrong(int x, uint64_t w)
+{
+    int a = x / 0;
+    int b = x % (2 - 2);
+    int c = x << 32;
+    uint64_t d = w >> 64;
+    x /= 0;
+    return a + b + c + (int)d + x;
+}
+
+int allowed(int x, uint64_t w, int n)
+{
+    int r = x / n + x % n + (x << n) + (int)(w << 63) + (int)(w >> n);
+    r <<= n;
+    r /= n;
+    unsafe {
+        r += x << 31;
+    }
+    return r;
+}

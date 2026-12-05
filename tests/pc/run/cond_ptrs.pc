@@ -1,0 +1,69 @@
+/* ?: of pointers and slices (PERSONALC.md 4.3, 4.4): typed from both
+ * arms. Two borrow mut arms lend borrow mut; a borrow mut and a read-only
+ * one lend read-only; a slice of each kind (borrow mut, borrow) is one
+ * slice in C; NULL makes it optional; a borrow returned of either arm of
+ * the borrowed parameter; owned arms both owned move. */
+#include <stddef.h>
+#include <stdio.ph>
+
+struct s { int v; };
+struct pair { int a, b; };
+
+static void bump(borrow mut struct s *p) { p->v++; }
+static int get(borrow struct s *p) { return p->v; }
+static long total(borrow Slice<int> v)
+{
+    long t = 0;
+    for (size_t i = 0; i < len(v); i++)
+        t += v[i];
+    return t;
+}
+
+static borrow int *pick(borrow struct pair *p, int c)
+{
+    return c ? &p->a : &p->b;
+}
+
+static int maybe(borrow Option<struct s *> p)
+{
+    return p == NULL ? -1 : p->v;
+}
+
+static int two_muts(borrow mut struct s *x, borrow mut struct s *y, int c)
+{
+    bump(c ? x : y);
+    return x->v * 10 + y->v;
+}
+
+static long slices(borrow mut Slice<int> m, borrow Slice<int> r, int c)
+{
+    return total(c ? m : r) * 100 + total(c ? r : m);
+}
+
+int main(int argc, char **argv)
+{
+    (void)argv;
+    int c = argc < 5;                   /* 1: the first arm */
+    struct s a = { 1 }, b = { 2 };
+    int r1 = two_muts(&a, &b, c);
+    int r2 = two_muts(&a, &b, !c);
+    int r3 = get(c ? &a : &b) + get(!c ? &a : &b);
+    struct pair p = { 7, 8 };
+    int r4 = *pick(&p, c) * 10 + *pick(&p, !c);
+    int r5 = maybe(c ? &a : NULL) * 10 + maybe(!c ? &a : NULL);
+    int m[3] = { 1, 2, 3 }, k[2] = { 10, 20 };
+    long r6 = slices(m, k, c);
+    long r7 = slices(m, k, !c);
+    owned Option<struct s *> o1 = alloc(struct s);
+    owned Option<struct s *> o2 = alloc(struct s);
+    if (o1 == NULL || o2 == NULL)
+        return 1;
+    o1->v = 41;
+    o2->v = 42;
+    owned Option<struct s *> o = c ? move(o1) : move(o2);
+    if (o == NULL)
+        return 1;
+    int r8 = o->v;
+    printf("%d %d %d %d %d %ld %ld %d\n", r1, r2, r3, r4, r5, r6, r7, r8);
+    return 0;
+}

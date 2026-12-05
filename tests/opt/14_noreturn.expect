@@ -1,0 +1,423 @@
+usage 0: 0 0
+usage 1: 10 10
+usage 2: 11 11
+usage 3: 20 20
+usage 4: 21 21
+usage 5: 22 22
+usage 6: 22 22
+usage 7: 22 22
+usage 8: 22 22
+usage_today 17
+  oob ix: 16 of 16
+  left
+usage_first 17
+  oob_v chk: 16 of 16
+  left
+usage 0
+  0 0
+deep
+  355
+deep
+  39
+deep
+  344
+deep oob
+  oob ix: 8 of 8
+  left
+deep oob2
+  oob ix: 8 of 8
+  left
+types
+  d 0.00
+  n -10
+  l 0
+  c -5 s -300
+  cmp 1
+  vol 7
+  big.b 2
+  p yes
+  uc 200
+  fl 0.00
+  bo 0
+types
+  d 1.50
+  n -9
+  l 1099511627776
+  c 6 s 301
+  cmp 1
+  vol 7
+  big.b 2
+  p yes
+  uc 201
+  fl 2.50
+  bo 1
+types
+  d 3.00
+  n -8
+  l 2199023255552
+  c -7 s -302
+  cmp 0
+  vol 7
+  big.b 2
+  p yes
+  uc 202
+  fl 5.00
+  bo 1
+types
+  die_d 3
+  left
+types
+  die_d 4
+  left
+conds
+  die_i -1 1 0.00
+  left
+conds
+  and 10
+  or 10
+  fp 0
+  fpne 1
+  side 10
+  inc 10
+  not 10
+  die_i 0 8 0.00
+  left
+conds
+  and 11
+  or 11
+  fp 0
+  fpne 1
+  side 11
+  inc 11
+  not 11
+  die_i 1 8 0.00
+  left
+conds
+  and 12
+  or 12
+  fp 1
+  fpne 1
+  side 12
+  inc 12
+  not 12
+  nest 12
+  args 12
+  both 12
+  calls 6
+conds
+  and 13
+  or 13
+  fp 2
+  fpne 1
+  side 13
+  inc 13
+  not 13
+  nest 13
+  args 13
+  both 13
+  calls 8
+conds
+  and 14
+  or 14
+  die_i 4 3 3.00
+  left
+conds
+  die_i 5 1 0.00
+  left
+conds
+  die_i 6 1 0.00
+  left
+conds nan
+  and 11
+  or 11
+  die_i 1 3 -1.00
+  left
+many
+  38
+many
+  41
+many
+  44
+many
+  die_attr again 19 11 3 0 0 0 0
+  left
+many
+  die_attr many 11 5 6 7 8 4 22
+  left
+many
+  die_attr many 11 5 6 7 8 5 22
+  left
+flow
+  5
+flow b
+  5
+flow
+  11
+flow b
+  5
+flow
+  19
+flow b
+  9
+flow
+  30
+flow b
+  19
+flow
+  42
+flow b
+  30
+flow
+  oob_v chk: 6 of 6
+  left
+flow b
+  oob ret: 6 of 6
+  left
+flow
+  oob_v chk: 6 of 6
+  left
+flow b
+  oob_v chk: 6 of 6
+  left
+mem
+  81
+mem
+  83
+mem
+  85
+mem
+  oob mem2: 4 of 4
+  left
+mem
+  oob mem: 4 of 4
+  left
+ld
+  2.50
+ld
+  3.50
+ld
+  4.50
+ld
+  die_d 3
+  left
+ld
+  die_d 4
+  left
+loops 0: 103421854275965
+loops 1: 13497232181759607663
+loops 2: 6002789185925433374
+loops 3: 11913443208013168759
+loops 4: 8033955438740550111
+facts 0 0 = 32
+facts 0 3 = 128
+facts 0 6 = 148
+facts 0 9 = 84
+facts 0 12 = 91
+facts 0 15 = 184
+facts 0 18 = 90
+facts 0 21 = 147
+facts 0 24 = 31
+facts 0 27 = 124
+facts 0 30 = 143
+facts 0 33 = 101
+facts 0 36 = 108
+facts 0 39 = 204
+facts 0 42 = 101
+facts 0 45 = 156
+facts 0 48  oob t16: 16 of 16
+facts 0 51 = 142
+facts 0 54 = 162
+facts 0 57 = 98
+facts 0 60 = 105
+facts 0 63 = 198
+facts 1 0 = 69
+facts 1 3 = 165
+facts 1 6 = 183
+facts 1 9 = 119
+facts 1 12 = 127
+facts 1 15 = 220
+facts 1 18 = 125
+facts 1 21 = 183
+facts 1 24 = 67
+facts 1 27 = 160
+facts 1 30 = 177
+facts 1 33 = 137
+facts 1 36 = 145
+facts 1 39 = 241
+facts 1 42 = 135
+facts 1 45 = 191
+facts 1 48  oob t16: 16 of 16
+facts 1 51 = 179
+facts 1 54 = 197
+facts 1 57 = 133
+facts 1 60 = 141
+facts 1 63 = 234
+facts 2 0 = 110
+facts 2 3 = 206
+facts 2 6 = 222
+facts 2 9 = 158
+facts 2 12 = 167
+facts 2 15 = 260
+facts 2 18 = 164
+facts 2 21 = 223
+facts 2 24 = 107
+facts 2 27 = 200
+facts 2 30 = 215
+facts 2 33 = 177
+facts 2 36 = 186
+facts 2 39 = 282
+facts 2 42 = 173
+facts 2 45 = 230
+facts 2 48 = 124
+facts 2 51 = 220
+facts 2 54 = 236
+facts 2 57 = 172
+facts 2 60 = 181
+facts 2 63 = 274
+facts 3 0 = 155
+facts 3 3 = 251
+facts 3 6 = 265
+facts 3 9 = 201
+facts 3 12 = 211
+facts 3 15 = 304
+facts 3 18 = 207
+facts 3 21 = 267
+facts 3 24 = 151
+facts 3 27 = 244
+facts 3 30 = 257
+facts 3 33 = 221
+facts 3 36 = 231
+facts 3 39 = 327
+facts 3 42 = 215
+facts 3 45 = 273
+facts 3 48 = 169
+facts 3 51 = 265
+facts 3 54 = 279
+facts 3 57 = 215
+facts 3 60 = 225
+facts 3 63 = 318
+facts 4 0 = 204
+facts 4 3 = 300
+facts 4 6 = 312
+facts 4 9 = 248
+facts 4 12 = 259
+facts 4 15 = 352
+facts 4 18 = 254
+facts 4 21 = 315
+facts 4 24 = 199
+facts 4 27 = 292
+facts 4 30 = 303
+facts 4 33 = 269
+facts 4 36 = 280
+facts 4 39 = 376
+facts 4 42 = 261
+facts 4 45 = 320
+facts 4 48 = 218
+facts 4 51 = 314
+facts 4 54 = 326
+facts 4 57 = 262
+facts 4 60 = 273
+facts 4 63 = 366
+facts 6 0 = 314
+facts 6 3 = 410
+facts 6 6 = 418
+facts 6 9 = 354
+facts 6 12 = 367
+facts 6 15 = 460
+facts 6 18 = 360
+facts 6 21 = 423
+facts 6 24 = 307
+facts 6 27 = 400
+facts 6 30 = 407
+facts 6 33 = 377
+facts 6 36 = 390
+facts 6 39 = 486
+facts 6 42 = 365
+facts 6 45 = 426
+facts 6 48 = 328
+facts 6 51 = 424
+facts 6 54 = 432
+facts 6 57 = 368
+facts 6 60 = 381
+facts 6 63 = 474
+facts 8 0 = 440
+facts 8 3 = 536
+facts 8 6 = 540
+facts 8 9 = 476
+facts 8 12 = 491
+facts 8 15 = 584
+facts 8 18 = 482
+facts 8 21 = 547
+facts 8 24 = 431
+facts 8 27 = 524
+facts 8 30 = 527
+facts 8 33 = 501
+facts 8 36 = 516
+facts 8 39  oob t16: 16 of 16
+facts 8 42 = 485
+facts 8 45 = 548
+facts 8 48 = 454
+facts 8 51 = 550
+facts 8 54 = 554
+facts 8 57 = 490
+facts 8 60 = 505
+facts 8 63  oob t16: 16 of 16
+facts 11 0 = 659
+facts 11 3  oob t16: 16 of 16
+facts 11 6  oob t16: 16 of 16
+facts 11 9 = 689
+facts 11 12 = 707
+facts 11 15  oob t16: 16 of 16
+facts 11 18 = 695
+facts 11 21  oob t16: 16 of 16
+facts 11 24 = 647
+facts 11 27  oob t16: 16 of 16
+facts 11 30  oob t16: 16 of 16
+facts 11 33  oob t16: 16 of 16
+facts 11 36  oob t16: 16 of 16
+facts 11 39  oob t16: 16 of 16
+facts 11 42  oob t16: 16 of 16
+facts 11 45  oob t16: 16 of 16
+facts 11 48 = 673
+facts 11 51  oob t16: 16 of 16
+facts 11 54  oob t16: 16 of 16
+facts 11 57  oob t16: 16 of 16
+facts 11 60  oob t16: 16 of 16
+facts 11 63  oob t16: 16 of 16
+facts 14 0  oob t16: 16 of 16
+facts 14 3  oob t16: 17 of 16
+facts 14 6  oob t16: 16 of 16
+facts 14 9  oob t16: 16 of 16
+facts 14 12  oob t16: 16 of 16
+facts 14 15  oob t16: 17 of 16
+facts 14 18  oob t16: 16 of 16
+facts 14 21  oob t16: 17 of 16
+facts 14 24  oob t16: 16 of 16
+facts 14 27  oob t16: 17 of 16
+facts 14 30  oob t16: 16 of 16
+facts 14 33  oob t16: 16 of 16
+facts 14 36  oob t16: 16 of 16
+facts 14 39  oob t16: 17 of 16
+facts 14 42  oob t16: 16 of 16
+facts 14 45  oob t16: 17 of 16
+facts 14 48  oob t16: 16 of 16
+facts 14 51  oob t16: 17 of 16
+facts 14 54  oob t16: 16 of 16
+facts 14 57  oob t16: 16 of 16
+facts 14 60  oob t16: 16 of 16
+facts 14 63  oob t16: 17 of 16
+facts2
+  oob t16: 18446744073709551614 of 16
+  left
+facts2
+  51
+facts2
+  oob t16: 17 of 16
+  left
+facts2
+  oob t16: 21 of 16
+  left
+facts2
+  oob t16: 16 of 16
+  left
+fails 56

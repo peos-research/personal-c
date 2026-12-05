@@ -1,0 +1,55 @@
+/* Borrowing structs (PERSONALC.md 4.3), refused: one that is a global,
+ * made without its borrows or from { 0 }, assigned after its declaration
+ * or through a borrow field, allocated, a borrow mut one copied, returned
+ * with a borrow of something else than the borrowed parameter, or from a
+ * function without one; what it borrows changed while it lasts; a borrow
+ * mut in it written through a borrow. */
+#include <stddef.h>
+
+struct table { int scale; int rows[4]; };
+struct reader { borrow struct table *t; int at; };
+struct writer { borrow mut Slice<char> out; size_t n; };
+
+struct reader everywhere;
+
+static struct reader reader_of(borrow struct table *t)
+{
+    return (struct reader){ .t = t, .at = 0 };
+}
+
+static struct reader of_local(borrow struct table *t)
+{
+    struct table mine = { .scale = t->scale };
+    return (struct reader){ .t = &mine };
+}
+
+static struct reader of_nothing(void)
+{
+    struct table *none = NULL;
+    (void)none;
+    struct reader r = { 0 };
+    return r;
+}
+
+static void scribble(borrow struct writer *w)
+{
+    w->out[0] = 'x';
+}
+
+void wrong(void)
+{
+    struct table tab = { .scale = 1 }, other = { .scale = 2 };
+    struct reader r = reader_of(&tab);
+    struct reader none;
+    r.t = &other;
+    r = reader_of(&other);
+    tab.scale = 3;
+    owned Option<struct reader *> boxed = alloc(struct reader);
+    char buf[4];
+    struct writer w = { .out = buf };
+    struct writer w2 = w;
+    (void)none;
+    (void)boxed;
+    (void)w2;
+    (void)r.at;                     /* r used after tab was written */
+}

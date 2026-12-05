@@ -1,0 +1,208 @@
+copy2 d 0 40: stopped at 0 of 0, 0
+copy2 s 0 40: stopped at 0 of 0, 0
+copy2 n 0 64: 0
+copy2 from 0 40: stopped at 20 of 20, 2028294504559937212
+next1 0 40: stopped at 1 of 0, 0
+off3 0 40: stopped at 3 of 0, 0
+off3 d 0 40: stopped at 0 of 0, 0
+sum 0: stopped at 0 of 0
+sum32 0: stopped at 0 of 0
+neg32 0 30: stopped at 0 of 0, 0
+signed 0 30: stopped at 0 of 0, 0
+signed neg 0 0: 0
+twice 0 20: stopped at 0 of 0, 0
+copy2 d 1 40: stopped at 1 of 1, 5302067722197605145
+copy2 s 1 40: stopped at 1 of 1, 5302067722197605145
+copy2 n 1 64: 5302067722197605145
+copy2 from 1 40: stopped at 20 of 20, 15172970856071883683
+next1 1 40: stopped at 1 of 1, 0
+off3 1 40: stopped at 3 of 1, 0
+off3 d 1 40: stopped at 1 of 1, 14248241852349871073
+sum 1: stopped at 1 of 1
+sum32 1: stopped at 1 of 1
+neg32 1 30: stopped at 1 of 1, 0
+signed 1 30: stopped at 1 of 1, 0
+signed neg 1 0: 0
+twice 1 20: stopped at 2 of 1, 5302067722197605145
+copy2 d 3 40: stopped at 3 of 3, 3479887939102264243
+copy2 s 3 40: stopped at 3 of 3, 3479887939102264243
+copy2 n 3 64: 3479887939102264243
+copy2 from 3 40: stopped at 20 of 20, 16995150639167224585
+next1 3 40: stopped at 3 of 3, 6016228991018438818
+off3 3 40: stopped at 3 of 3, 0
+off3 d 3 40: stopped at 3 of 3, 12624749096095216876
+sum 3: stopped at 3 of 3
+sum32 3: stopped at 3 of 3
+neg32 3 30: stopped at 3 of 3, 0
+signed 3 30: stopped at 3 of 3, 2962818413860563581
+signed neg 3 0: 0
+twice 3 20: stopped at 4 of 3, 17995720063970977906
+copy2 d 4 40: stopped at 4 of 4, 15483286896172857420
+copy2 s 4 40: stopped at 4 of 4, 15483286896172857420
+copy2 n 4 64: 15483286896172857420
+copy2 from 4 40: stopped at 20 of 20, 4991751682096631408
+next1 4 40: stopped at 4 of 4, 17718372674243641021
+off3 4 40: stopped at 4 of 4, 14248241852349871073
+off3 d 4 40: stopped at 4 of 4, 6290431174976493618
+sum 4: stopped at 4 of 4
+sum32 4: stopped at 4 of 4
+neg32 4 30: stopped at 4 of 4, 0
+signed 4 30: stopped at 4 of 4, 8759781564302741254
+signed neg 4 0: 0
+twice 4 20: stopped at 4 of 4, 17995720063970977906
+copy2 d 5 40: stopped at 5 of 5, 14706798383980082117
+copy2 s 5 40: stopped at 5 of 5, 14706798383980082117
+copy2 n 5 64: 14706798383980082117
+copy2 from 5 40: stopped at 20 of 20, 5768240194289406711
+next1 5 40: stopped at 5 of 5, 18127845330429878852
+off3 5 40: stopped at 5 of 5, 10209889952014787097
+off3 d 5 40: stopped at 5 of 5, 12621767777609392063
+sum 5: stopped at 5 of 5
+sum32 5: stopped at 5 of 5
+neg32 5 30: stopped at 5 of 5, 0
+signed 5 30: stopped at 5 of 5, 12777802962176399226
+signed neg 5 0: 0
+twice 5 20: stopped at 6 of 5, 12653422515351631883
+copy2 d 7 40: stopped at 7 of 7, 9530594131493039439
+copy2 s 7 40: stopped at 7 of 7, 9530594131493039439
+copy2 n 7 64: 9530594131493039439
+copy2 from 7 40: stopped at 20 of 20, 10944444446776449389
+next1 7 40: stopped at 7 of 7, 2912605809222423782
+off3 7 40: stopped at 7 of 7, 6290431174976493618
+off3 d 7 40: stopped at 7 of 7, 17724157534404715466
+sum 7: stopped at 7 of 7
+sum32 7: stopped at 7 of 7
+neg32 7 30: stopped at 7 of 7, 0
+signed 7 30: stopped at 7 of 7, 14371347300092475127
+signed neg 7 0: 0
+twice 7 20: stopped at 8 of 7, 10805108541756692964
+copy2 d 8 40: stopped at 8 of 8, 4470854837303008952
+copy2 s 8 40: stopped at 8 of 8, 4470854837303008952
+copy2 n 8 64: 4470854837303008952
+copy2 from 8 40: stopped at 20 of 20, 16004183740966479876
+next1 8 40: stopped at 8 of 8, 10021019328951566713
+off3 8 40: stopped at 8 of 8, 12621767777609392063
+off3 d 8 40: stopped at 8 of 8, 11471480274719936100
+sum 8: stopped at 8 of 8
+sum32 8: stopped at 8 of 8
+neg32 8 30: stopped at 8 of 8, 0
+signed 8 30: stopped at 8 of 8, 2291352997028738060
+signed neg 8 0: 0
+twice 8 20: stopped at 8 of 8, 10805108541756692964
+copy2 d 9 40: stopped at 9 of 9, 12166751358995534417
+copy2 s 9 40: stopped at 9 of 9, 12166751358995534417
+copy2 n 9 64: 12166751358995534417
+copy2 from 9 40: stopped at 20 of 20, 8308287219273954411
+next1 9 40: stopped at 9 of 9, 11933448583168641160
+off3 9 40: stopped at 9 of 9, 708296206421662027
+off3 d 9 40: stopped at 9 of 9, 8197959502069797901
+sum 9: stopped at 9 of 9
+sum32 9: stopped at 9 of 9
+neg32 9 30: stopped at 9 of 9, 0
+signed 9 30: stopped at 9 of 9, 15957341761135999220
+signed neg 9 0: 0
+twice 9 20: stopped at 10 of 9, 955963876005813757
+copy2 d 15 40: stopped at 15 of 15, 15324885622303967783
+copy2 s 15 40: stopped at 15 of 15, 15324885622303967783
+copy2 n 15 64: 15324885622303967783
+copy2 from 15 40: stopped at 20 of 20, 5150152955965521045
+next1 15 40: stopped at 15 of 15, 663816015722850670
+off3 15 40: stopped at 15 of 15, 18127723002307348118
+off3 d 15 40: stopped at 15 of 15, 2178321689599281142
+sum 15: stopped at 15 of 15
+sum32 15: stopped at 15 of 15
+neg32 15 30: stopped at 15 of 15, 0
+signed 15 30: stopped at 15 of 15, 14143606741705666027
+signed neg 15 0: 0
+twice 15 20: stopped at 16 of 15, 2103662552528377800
+copy2 d 16 40: stopped at 16 of 16, 15852949116201940464
+copy2 s 16 40: stopped at 16 of 16, 15852949116201940464
+copy2 n 16 64: 15852949116201940464
+copy2 from 16 40: stopped at 20 of 20, 4622089462067548364
+next1 16 40: stopped at 16 of 16, 17525638243093576433
+off3 16 40: stopped at 16 of 16, 10071715713517514731
+off3 d 16 40: stopped at 16 of 16, 7400312121524116680
+sum 16: stopped at 16 of 16
+sum32 16: stopped at 16 of 16
+neg32 16 30: stopped at 16 of 16, 0
+signed 16 30: stopped at 16 of 16, 3620009170400428056
+signed neg 16 0: 0
+twice 16 20: stopped at 16 of 16, 2103662552528377800
+copy2 d 17 40: stopped at 17 of 17, 11660025270284149001
+copy2 s 17 40: stopped at 17 of 17, 11660025270284149001
+copy2 n 17 64: 11660025270284149001
+copy2 from 17 40: stopped at 20 of 20, 8815013307985339827
+next1 17 40: stopped at 17 of 17, 16834891142402253072
+off3 17 40: stopped at 17 of 17, 7708306504857761711
+off3 d 17 40: stopped at 17 of 17, 6189075177059779641
+sum 17: stopped at 17 of 17
+sum32 17: stopped at 17 of 17
+neg32 17 30: stopped at 17 of 17, 0
+signed 17 30: stopped at 17 of 17, 9843196170604517864
+signed neg 17 0: 0
+twice 17 20: stopped at 18 of 17, 11465968357175018721
+copy2 d 24 40: stopped at 24 of 24, 14810997069290800552
+copy2 s 24 40: stopped at 24 of 24, 14810997069290800552
+copy2 n 24 64: 14810997069290800552
+copy2 from 24 40: stopped at 24 of 20, 0
+next1 24 40: stopped at 24 of 24, 2656184056026080361
+off3 24 40: stopped at 24 of 24, 17360344353048727575
+off3 d 24 40: stopped at 24 of 24, 1221126620442520364
+sum 24: stopped at 24 of 24
+sum32 24: stopped at 24 of 24
+neg32 24 30: stopped at 24 of 24, 0
+signed 24 30: stopped at 24 of 24, 12576432594645492772
+signed neg 24 0: 0
+twice 24 20: stopped at 24 of 24, 5686754142585452972
+copy2 d 31 40: stopped at 31 of 31, 14128239010386455127
+copy2 s 31 40: stopped at 31 of 31, 14128239010386455127
+copy2 n 31 64: 14128239010386455127
+copy2 from 31 40: stopped at 31 of 20, 0
+next1 31 40: stopped at 31 of 31, 10748101257848849022
+off3 31 40: stopped at 31 of 31, 9361992594894168926
+off3 d 31 40: stopped at 31 of 31, 9437493811531300942
+sum 31: stopped at 31 of 31
+sum32 31: stopped at 31 of 31
+neg32 31 30: 0
+signed 31 30: 15327471548560744685
+signed neg 31 0: 0
+twice 31 20: stopped at 32 of 31, 14200657530836107152
+copy2 d 32 40: stopped at 32 of 32, 12838479724225121760
+copy2 s 32 40: stopped at 32 of 32, 12838479724225121760
+copy2 n 32 64: 12838479724225121760
+copy2 from 32 40: stopped at 32 of 20, 0
+next1 32 40: stopped at 32 of 32, 17516546157685521889
+off3 32 40: stopped at 32 of 32, 11192693151025496131
+off3 d 32 40: stopped at 32 of 32, 6615183377577130384
+sum 32: stopped at 32 of 32
+sum32 32: stopped at 32 of 32
+neg32 32 30: 0
+signed 32 30: 15327471548560744685
+signed neg 32 0: 0
+twice 32 20: stopped at 32 of 32, 14200657530836107152
+copy2 d 33 40: stopped at 33 of 33, 10462980128946193657
+copy2 s 33 40: stopped at 33 of 33, 10462980128946193657
+copy2 n 33 64: 10462980128946193657
+copy2 from 33 40: stopped at 33 of 20, 0
+next1 33 40: stopped at 33 of 33, 9011298184507130400
+off3 33 40: stopped at 33 of 33, 13422530973807490167
+off3 d 33 40: stopped at 33 of 33, 14100829568538530961
+sum 33: stopped at 33 of 33
+sum32 33: stopped at 33 of 33
+neg32 33 30: 0
+signed 33 30: 15327471548560744685
+signed neg 33 0: 0
+twice 33 20: stopped at 34 of 33, 153291969547206313
+copy2 d 40 40: 6469841461282705048
+copy2 s 40 40: 6469841461282705048
+copy2 n 40 64: 6469841461282705048
+copy2 from 40 40: 0
+next1 40 40: stopped at 40 of 40, 9441748378418661209
+off3 40 40: stopped at 40 of 40, 14349704691851542639
+off3 d 40 40: 8486582788441229300
+sum 40: 20660
+sum32 40: 16317
+neg32 40 30: 0
+signed 40 30: 15327471548560744685
+signed neg 40 0: 0
+twice 40 20: 9495918754050681204

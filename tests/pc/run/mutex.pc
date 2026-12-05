@@ -1,0 +1,137 @@
+/* Mutex<T>, LockGuard<T> and Condvar (PERSONALC.md 5.3, 5.5): four threads
+ * add 100,000 times each to a counter under a global Mutex, and the total
+ * is exact; a producer and two consumers pass 1000 numbers through a ring
+ * in a Mutex of a shared queue (4.6), each waiting on one of its Condvars
+ * in a loop while the ring is full or empty, and every number arrives
+ * once. Then a Mutex whose value owns something, released with it.
+ * pc-test: tsan */
+#include <stdbool.h>
+#include <stdio.h>
+
+safe pc_size pc_live(void);
+
+Mutex<long> counter;                    /* globals: used in safe code (5.5) */
+
+struct ring { int items[4]; int head, n; bool done; };
+struct queue {
+    Mutex<struct ring> ring;
+    Condvar not_empty, not_full;
+};
+
+static void add(borrow mut long *v)
+{
+    *v += 1;
+}
+
+static int count(void)
+{
+    for (int i = 0; i < 100000; i++) {
+        LockGuard<long> g = lock(counter);
+        if (i % 2)
+            *g += 1;
+        else
+            add(g);                     /* the guard lent as borrow mut long * */
+    }
+    return 1;
+}
+
+static void put(borrow struct queue *q, int v)
+{
+    LockGuard<struct ring> r = lock(q->ring);
+    while (r->n == 4)
+        wait(q->not_full, r);
+    r->items[(r->head + r->n) % 4] = v;
+    r->n++;
+    signal(q->not_empty);
+}
+
+/* the next number, or -1 once the producer is done and the ring empty */
+static int take(borrow struct queue *q)
+{
+    LockGuard<struct ring> r = lock(q->ring);
+    while (r->n == 0 && !r->done)
+        wait(q->not_empty, r);
+    if (r->n == 0)
+        return -1;
+    int v = r->items[r->head];
+    r->head = (r->head + 1) % 4;
+    r->n--;
+    signal(q->not_full);
+    return v;
+}
+
+static int produce(shared struct queue *q)
+{
+    for (int i = 1; i <= 1000; i++)
+        put(q, i);
+    LockGuard<struct ring> r = lock(q->ring);
+    r->done = true;
+    unlock(r);                          /* let go before waking them */
+    broadcast(q->not_empty);
+    return 0;
+}
+
+static int consume(shared struct queue *q)
+{
+    int sum = 0;
+    for (int v; (v = take(q)) >= 0;)
+        sum += v;
+    return sum;
+}
+
+/* a Mutex whose value owns: released with it, its owned field too */
+struct names { owned Option<Slice<char>> buf; int n; };
+struct book { int id; Mutex<struct names> names; };
+
+static bool owning(void)
+{
+    Mutex<struct names> m;
+    {
+        LockGuard<struct names> g = lock(m);
+        g->buf = alloc_slice(char, 16);
+        if (g->buf != NULL)
+            g->buf[0] = 'x';
+        g->n = 1;
+    }
+    owned Option<struct book *> b = alloc(struct book);
+    if (b == NULL)
+        return false;
+    LockGuard<struct names> h = lock(b->names);
+    h->buf = alloc_slice(char, 8);
+    LockGuard<struct names> g = lock(m);
+    return g->buf != NULL && g->buf[0] == 'x' && g->n == 1 && h->buf != NULL;
+}
+
+int main(void)
+{
+    owned Option<Thread *> t1 = spawn(count);
+    owned Option<Thread *> t2 = spawn(count);
+    owned Option<Thread *> t3 = spawn(count);
+    owned Option<Thread *> t4 = spawn(count);
+    if (t1 == NULL || t2 == NULL || t3 == NULL || t4 == NULL)
+        return 1;
+    int ran = join(t1) + join(t2) + join(t3) + join(t4);
+
+    owned Option<struct queue *> qo = alloc(struct queue);
+    if (qo == NULL)
+        return 1;
+    shared Option<struct queue *> q = share(move(qo));
+    if (q == NULL)
+        return 1;
+    owned Option<Thread *> c1 = spawn(consume, share(q));
+    owned Option<Thread *> c2 = spawn(consume, share(q));
+    owned Option<Thread *> p = spawn(produce, move(q));
+    if (c1 == NULL || c2 == NULL || p == NULL)
+        return 1;
+    join(p);
+    int a = join(c1), b = join(c2);
+
+    bool kept = owning();
+    LockGuard<long> g = lock(counter);
+    unsafe {
+        printf("%d threads counted %ld\n", ran, *g);
+        printf("consumed %d in all\n", a + b);
+        printf("owning %d live %zu\n", kept, pc_live());
+    }
+    return 0;
+}

@@ -1,0 +1,373 @@
+error: a global or static Mutex<struct names> is not supported
+  --> refuse/threads.pc:46
+   |
+46 | Mutex<struct names> names;
+   |                     ^^^^^ 'names' holds owned values that would never be released
+   |
+   = help: keep it in a local variable or a struct, and lend it on
+
+error: a LockGuard is not stored in a struct
+  --> refuse/threads.pc:48
+   |
+48 | struct holder { LockGuard<int> g; };
+   |                                ^ 'g' is LockGuard<int>
+   |
+   = help: keep it in a local variable, LockGuard<T> g = lock(m): the lock is held until its scope ends
+
+error: a LockGuard is not kept in a global or static
+  --> refuse/threads.pc:49
+   |
+49 | LockGuard<int> kept;
+   |                ^^^^ 'kept' is LockGuard<int>
+   |
+   = help: keep it in a local variable, LockGuard<T> g = lock(m): the lock is held until its scope ends
+
+error: a LockGuard is not passed
+  --> refuse/threads.pc:50
+   |
+50 | void lent(LockGuard<struct counts> g);
+   |                                    ^ 'g' is LockGuard<struct counts>
+   |
+   = help: lend what it guards: a parameter borrow mut struct counts * takes the guard as it is
+
+error: a LockGuard is not returned
+  --> refuse/threads.pc:51
+   |
+51 | LockGuard<int> handed(void);
+   |                ^^^^^^ 'handed' is LockGuard<int>
+   |
+   = help: return the value (a copy of it), or lock in the caller
+
+error: a Mutex<...> is not passed by value
+  --> refuse/threads.pc:52
+   |
+52 | int take_mutex(Mutex<int> m);
+   |                           ^ Mutex<int>
+   |
+   = help: lend it (borrow Mutex<int> *), or lend the struct that holds it
+
+error: 'give_cond' returns a Condvar
+  --> refuse/threads.pc:53
+   |
+53 | Condvar give_cond(void);
+   |         ^^^^^^^^^ not returned by value: its lock would be copied with it
+   |
+   = help: return an owned pointer to it, or the struct that holds it
+
+error: a Thread is held through owned Thread *
+  --> refuse/threads.pc:54
+   |
+54 | Thread bare;
+   |        ^^^^ 'bare' is Thread
+   |
+   = help: write owned Option<Thread *> for what spawn() gives, or owned Thread * once it is compared with NULL; several are an owned Slice<owned Option<Thread *>> or an array owned Option<Thread *> t[N]
+
+error: 'by_borrow' is not a thread's function
+  --> refuse/threads.pc:26
+   |
+13 | int by_borrow(borrow struct job *j);
+   |     --------- 'by_borrow' is declared here
+...
+26 |     owned Option<Thread *> t1 = spawn(by_borrow, b);
+   |                                       ^^^^^^^^^ a thread's function is int f(void), int f(owned T *x) or int f(shared T *x)
+   |
+   = note: its parameter is not Sendable: it is a borrow
+   = help: spawn(f, move(x)) starts int f(owned T *x) or int f(shared T *x), and spawn(f) starts int f(void)
+
+error: the thread's argument needs an owned pointer
+  --> refuse/threads.pc:27
+   |
+27 |     owned Option<Thread *> t2 = spawn(by_owned, b);
+   |                                                 ^ this is borrow struct job *
+
+error: 'by_raw' is not a thread's function
+  --> refuse/threads.pc:28
+   |
+14 | int by_raw(int *p);
+   |     ------ 'by_raw' is declared here
+...
+28 |     owned Option<Thread *> t3 = spawn(by_raw, b);
+   |                                       ^^^^^^ a thread's function is int f(void), int f(owned T *x) or int f(shared T *x)
+   |
+   = note: its parameter is not Sendable: it is a raw pointer
+   = help: spawn(f, move(x)) starts int f(owned T *x) or int f(shared T *x), and spawn(f) starts int f(void)
+
+error: 'by_rawjob' takes owned struct rawjob *, which is not Sendable
+  --> refuse/threads.pc:29
+   |
+16 | int by_rawjob(owned struct rawjob *j);
+   |     --------- 'by_rawjob' is declared here
+...
+29 |     owned Option<Thread *> t4 = spawn(by_rawjob, move(r));
+   |                                       ^^^^^^^^^ its argument would be moved to another thread
+   |
+   = note: field 'out' is a raw pointer
+   = help: only what no other thread can reach is moved to a thread: owned values, numbers, atomics, Mutexes, and structs of them
+
+error: 'by_pool' takes owned struct pool *, which is not Sendable
+  --> refuse/threads.pc:30
+   |
+17 | int by_pool(owned struct pool *p);
+   |     ------- 'by_pool' is declared here
+...
+30 |     owned Option<Thread *> t5 = spawn(by_pool, move(p));
+   |                                       ^^^^^^^ its argument would be moved to another thread
+   |
+   = note: field 'worker' is a Thread
+   = help: only what no other thread can reach is moved to a thread: owned values, numbers, atomics, Mutexes, and structs of them
+
+error: spawn() starts a function named directly
+  --> refuse/threads.pc:31
+   |
+31 |     owned Option<Thread *> t6 = spawn(fp);
+   |                                       ^^ a function pointer
+   |
+   = help: give spawn() the name of a safe function: a function pointer may point at any function, which is not checked
+
+error: 'rand' is plain C, not declared safe
+  --> refuse/threads.pc:32
+   |
+32 |     owned Option<Thread *> t7 = spawn(rand);
+   |                                       ^^^^ spawn() starts only a safe function
+   |
+note: 'rand' is declared here, as plain C
+  --> <stdlib.h>
+   = help: define it in a .pc, or declare it in a .ph with `safe` and a Personal C signature
+
+error: 'wrong_return' is not a thread's function
+  --> refuse/threads.pc:37
+   |
+19 | long wrong_return(void);
+   |      ------------ 'wrong_return' is declared here
+...
+37 |     owned Option<Thread *> t1 = spawn(wrong_return);
+   |                                       ^^^^^^^^^^^^ a thread's function is int f(void), int f(owned T *x) or int f(shared T *x)
+   |
+   = note: it returns long, not int
+   = help: spawn(f, move(x)) starts int f(owned T *x) or int f(shared T *x), and spawn(f) starts int f(void)
+
+error: 'by_value' is not a thread's function
+  --> refuse/threads.pc:38
+   |
+20 | int by_value(int n);
+   |     -------- 'by_value' is declared here
+...
+38 |     owned Option<Thread *> t2 = spawn(by_value, 3);
+   |                                       ^^^^^^^^ a thread's function is int f(void), int f(owned T *x) or int f(shared T *x)
+   |
+   = help: spawn(f, move(x)) starts int f(owned T *x) or int f(shared T *x), and spawn(f) starts int f(void)
+
+error: 'none' takes no argument
+  --> refuse/threads.pc:39
+   |
+39 |     owned Option<Thread *> t3 = spawn(none, move(j));
+   |                                             ^^^^^^^ given one here
+   |
+   = help: spawn(none) starts it
+
+error: 'by_owned' takes an argument: spawn() gives it one
+  --> refuse/threads.pc:40
+   |
+40 |     owned Option<Thread *> t4 = spawn(by_owned);
+   |                                 ^^^^^^^^^^^^^^^ none given
+   |
+   = help: spawn(by_owned, move(x)) moves x to the thread
+
+error: the owned value this makes is never released
+  --> refuse/threads.pc:41
+   |
+41 |     spawn(none);
+   |     ^^^^^^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: a LockGuard is not moved
+  --> refuse/threads.pc:59
+   |
+59 |     LockGuard<struct counts> h = move(g);
+   |                                  ^^^^^^^ its lock is let go where its scope ends
+   |
+   = help: unlock(g) lets go of it sooner; to give a function the value, lend the guard (a borrow mut)
+
+error: a LockGuard is not moved, copied or stored
+  --> refuse/threads.pc:65
+   |
+65 |     int *raw = v;
+   |                ^ given to 'raw', int *
+   |
+   = help: lend it to a borrow (borrow mut int *); the lock is held while the guard lasts
+
+error: lock() gives a LockGuard, kept in a local variable
+  --> refuse/threads.pc:71
+   |
+71 |     v = lock(*n);
+   |         ^^^^^^^^ its guard is not kept
+   |
+   = help: LockGuard<int> g = lock(*n); the lock is held until g's scope ends, or unlock(g)
+
+error: 'v' is a LockGuard: it is not assigned
+  --> refuse/threads.pc:71
+   |
+71 |     v = lock(*n);
+   |     ^ assigned here
+   |
+   = help: unlock(v) lets go of its lock; another lock() goes in a LockGuard of its own
+
+error: a LockGuard is made by lock()
+  --> refuse/threads.pc:76
+   |
+76 |     LockGuard<int> none;
+   |                    ^^^^ 'none' is declared without one
+   |
+   = help: LockGuard<int> none = lock(m);
+
+error: lock() gives a LockGuard, kept in a local variable
+  --> refuse/threads.pc:77
+   |
+77 |     lock(*m);
+   |     ^^^^^^^^ its guard is not kept
+   |
+   = help: LockGuard<int> g = lock(*m); the lock is held until g's scope ends, or unlock(g)
+
+error: goto out jumps into the scope of the LockGuard 'g'
+  --> refuse/threads.pc:83
+   |
+83 |         goto out;
+   |         ^^^^ jumps from here, past the declaration
+84 |     LockGuard<int> g = lock(*m);
+   |                    - 'g' is declared here
+   |
+   = help: move the label before the declaration, or put the declaration in a block of its own
+
+error: this borrows what the LockGuard 'g' holds
+  --> refuse/threads.pc:92
+   |
+92 |     return &g->hits;
+   |            ^^^^^^^^ returned, it would outlive the lock
+   |
+   = help: return a copy of the value, or lock in the caller
+
+error: 'g' is moved or released while 'hits' borrows it as borrow mut
+   --> refuse/threads.pc:100
+    |
+ 99 |     borrow mut int *hits = &g->hits;
+    |     ------ 'hits' borrows 'g' here
+100 |     unlock(g);
+    |            ^ moved or released here
+101 |     *hits = 1;                      /* after the lock is let go */
+    |      ---- 'hits' is used later here, so the borrow lasts until then
+    |
+    = help: change 'g' after the last use of 'hits'
+
+error: 'g' is used after it was unlocked
+   --> refuse/threads.pc:109
+    |
+108 |     unlock(g);
+    |     ------ 'g' was unlocked here
+109 |     return g->misses;
+    |            ^ used here after it was unlocked
+    |
+    = help: its lock was let go: take it again in a LockGuard of its own, LockGuard<T> g2 = lock(m)
+
+error: 'm' is Mutex<int>: it is used only through lock()
+   --> refuse/threads.pc:116
+    |
+116 |     Mutex<int> copy = m;
+    |                       ^ used as a value here
+    |
+    = help: LockGuard<int> g = lock(m) gives its value; to lend the Mutex, lend &m or what holds it
+
+error: 'm' is Mutex<int>: its value is reached only through lock()
+   --> refuse/threads.pc:117
+    |
+117 |     int n = m.value;
+    |             ^^^^^^^ '.value' here
+    |
+    = help: LockGuard<int> g = lock(m); then g-> (or *g) is the value while the lock is held
+
+error: '*a' is Mutex<int>: it is used only through lock()
+   --> refuse/threads.pc:118
+    |
+118 |     m = *a;
+    |         ^^ used as a value here
+    |
+    = help: LockGuard<int> g = lock(*a) gives its value; to lend the Mutex, lend a or what holds it
+
+error: 'm' is Mutex<int>: it is not assigned
+   --> refuse/threads.pc:118
+    |
+118 |     m = *a;
+    |     ^ assigned here
+    |
+    = help: a Mutex is not copied, its lock with it; change its value under LockGuard<int> g = lock(m)
+
+error: 'changed' is a Condvar: it has no fields
+   --> refuse/threads.pc:119
+    |
+119 |     int c = changed.seq;
+    |             ^^^^^^^^^^^ '.seq' here
+    |
+    = help: wait(), signal() and broadcast() use it
+
+error: a Mutex starts zeroed
+   --> refuse/threads.pc:120
+    |
+120 |     Mutex<int> five = { 5 };
+    |                       ^^^^^ given values here, not under lock()
+    |
+    = help: write = { 0 }, or nothing; give the value its first contents under lock()
+
+error: '*raw' is Mutex<int>: its value is reached only through lock()
+   --> refuse/threads.pc:122
+    |
+122 |         int w = raw->value;
+    |                 ^^^^^^^^^^ '->value' here
+    |
+    = help: LockGuard<int> g = lock(*raw); then g-> (or *g) is the value while the lock is held
+
+error: '*a' is locked while 'g' holds its lock
+   --> refuse/threads.pc:131
+    |
+129 |     LockGuard<struct counts> g = lock(*a);
+    |                              - 'g' holds the lock of '*a' from here
+130 |     LockGuard<struct counts> h = lock(*b);          /* another Mutex: fine */
+131 |     LockGuard<struct counts> again = lock(*a);
+    |                                      ^^^^ waits here for a lock this thread holds
+    |
+    = help: use 'g', which has the value already, or unlock(g) first
+
+error: wait() while 'h' holds another lock
+   --> refuse/threads.pc:139
+    |
+137 |     LockGuard<struct counts> h = lock(*a);
+    |                              - 'h' holds the lock of '*a' from here
+138 |     while (g->hits == 0)
+139 |         wait(changed, g);
+    |         ^^^^ sleeps here with that lock taken
+    |
+    = help: unlock(h) before waiting: no other thread can take that lock while this one sleeps, and the one that would signal may need it
+
+error: 't' is joined while 'g' holds a lock
+   --> refuse/threads.pc:150
+    |
+148 |     LockGuard<struct counts> g = lock(counts);
+    |                              - 'g' holds the lock of 'counts' from here
+149 |     if (t != NULL)
+150 |         join(t);
+    |         ^^^^ waits here for the thread to end
+    |
+    = help: the thread may be waiting for that lock: unlock(g) first, or end 't's scope before the lock is taken
+
+error: 't' is joined where its scope ends, while 'g' holds a lock
+   --> refuse/threads.pc:158
+    |
+155 |     LockGuard<struct counts> g = lock(counts);
+    |                              - 'g' holds the lock of 'counts' from here
+ ...
+158 |     }
+    |     ^ waits here for the thread to end
+    |
+    = help: the thread may be waiting for that lock: unlock(g) first, or end 't's scope before the lock is taken
+
+pecc: 41 errors, nothing written
+exit 1

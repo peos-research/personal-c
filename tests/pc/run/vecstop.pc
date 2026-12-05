@@ -1,0 +1,52 @@
+/* Loops whose index checks the vectorizer keeps (irvector at -O2 with
+ * -march=x86-64-v3, xv_chain; test.rc also builds this so and counts
+ * ymm): the vector loop runs while no check can fail, the loop as it was
+ * from there. Sums and copies over lengths below, at and past a vector's
+ * 8 lanes print the same as at -O1; the last copy runs past d's end in
+ * round 21 (16 in the vector loop, then 5 scalar ones) and stops the
+ * program with the message it has at -O1. */
+#include <stdint.h>
+#include <stdio.h>
+
+static void twice(borrow mut Slice<uint32_t> d, borrow Slice<uint32_t> s, uint64_t n)
+{
+    for (uint64_t i = 0; i < n; i++)
+        d[i] = s[i] * 2 + 1;
+}
+
+static uint32_t sum(borrow Slice<uint32_t> s, uint32_t n)
+{
+    uint32_t t = 0;
+    for (uint32_t i = 0; i < n; i++)
+        t += s[i];
+    return t;
+}
+
+static void diff(borrow mut Slice<uint32_t> d, borrow Slice<uint32_t> s, uint64_t n)
+{
+    for (uint64_t i = 0; i < n; i++)
+        d[i] = s[i + 1] - s[i];
+}
+
+int main(void)
+{
+    uint32_t s[40], d[40], e[21];
+    uint64_t h = 0;
+    for (int k = 0; k < 40; k++)
+        s[k] = (uint32_t)(k * k + 3), d[k] = 0;
+    for (int k = 0; k < 21; k++)
+        e[k] = 0;
+    for (uint64_t n = 0; n < 40; n += 3) {
+        twice(d, s, n);
+        diff(subslice(d, 0, 39), s, n < 39 ? n : 39);
+        for (int k = 0; k < 40; k++)
+            h = h * 31 + d[k];
+        h += sum(s, (uint32_t)n);
+    }
+    unsafe {
+        printf("%llu\n", (unsigned long long)h);
+        fflush(stdout);
+    }
+    twice(e, s, 30);
+    return (int)e[0];
+}

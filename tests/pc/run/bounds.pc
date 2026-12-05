@@ -1,0 +1,18 @@
+/* An index past the end stops the program (PERSONALC.md 4.4, 4.7), with
+ * the file, line and column of the index in the message. */
+#include <stdio.h>
+
+static int at(borrow Slice<int> v, size_t i)
+{
+    return v[i];
+}
+
+int main(void)
+{
+    int a[3] = {7, 8, 9};
+    unsafe {
+        printf("%d\n", at(a, 2));
+        fflush(stdout);
+    }
+    return at(a, 3);
+}

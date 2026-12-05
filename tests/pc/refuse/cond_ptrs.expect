@@ -1,0 +1,101 @@
+error: parameter 'p' needs a borrow mut
+  --> refuse/cond_ptrs.pc:19
+   |
+19 |     bump(c ? w : r);                    /* 1: a read-only borrow lent as borrow mut */
+   |          ^^^^^^^^^ borrow struct s * may only be read
+
+error: this writes through borrow struct s *, which may only be read
+  --> refuse/cond_ptrs.pc:20
+   |
+20 |     (c ? w : r)->v = 1;                 /* 2: written through a read-only borrow */
+   |     ^^^^^^^^^^^^^^ written here
+   |
+   = help: it needs a borrow mut
+
+error: parameter 'p' needs a borrow mut
+  --> refuse/cond_ptrs.pc:27
+   |
+27 |     bump(c ? &a : &k);                  /* 3: a const object lent as borrow mut */
+   |          ^^^^^^^^^^^ borrow const struct s * may only be read
+
+error: ?: of owned struct s * and borrow struct s *
+  --> refuse/cond_ptrs.pc:32
+   |
+32 |     int x = get(c ? o : r);             /* 4: owned and borrow */
+   |                 ^^^^^^^^^ its value is either, and they differ in who releases what they point at
+   |
+   = help: use if and else, each arm with its own call or variable
+
+error: ?: of shared struct s * and borrow struct s *
+  --> refuse/cond_ptrs.pc:33
+   |
+33 |     x += get(c ? sh : r);               /* 5: shared and borrow */
+   |              ^^^^^^^^^^ its value is either, and they differ in who releases what they point at
+   |
+   = help: use if and else, each arm with its own call or variable
+
+error: 'a' is lent twice to one call, once as borrow mut
+  --> refuse/cond_ptrs.pc:40
+   |
+40 |     two(c ? &a : &b, &a);               /* 6: 'a' lent twice, once borrow mut */
+   |         - lent here first
+   |                      ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'a' is written while 'p' borrows it as borrow mut
+  --> refuse/cond_ptrs.pc:47
+   |
+46 |     borrow mut struct s *p = c ? &a : &b;
+   |     ------ 'p' borrows 'a' here
+47 |     a.v = 5;                            /* 7: 'a' changed while p borrows it */
+   |     ^ written here
+48 |     bump(p);
+   |          - 'p' is used later here, so the borrow lasts until then
+   |
+   = help: change 'a' after the last use of 'p'
+
+error: parameter 'v' needs a borrow mut slice
+  --> refuse/cond_ptrs.pc:53
+   |
+53 |     fill(c ? m : r);                    /* 8: a read-only slice lent as borrow mut */
+   |          ^^^^^^^^^ borrow Slice<uint8_t> may only be read
+
+error: parameter 'x' needs 4 elements, this has 3
+  --> refuse/cond_ptrs.pc:58
+   |
+58 |     return sum4(c ? p4 : p3);           /* 9: 3 elements where 4 are read */
+   |                 ^^^^^^^^^^^ 3 elements
+   |
+   = help: give it an array of 4 or more
+
+error: this borrow Option<struct s *> may be NULL
+  --> refuse/cond_ptrs.pc:63
+   |
+63 |     return get(c ? r : o);              /* 10: may be NULL */
+   |                ^^^^^^^^^ used without a NULL check
+   |
+   = help: store it in a variable and compare it with NULL before using it
+
+error: 'a' is lent as borrow mut while 'r' borrows it
+  --> refuse/cond_ptrs.pc:70
+   |
+69 |     borrow struct s *r = &a;
+   |     ------ 'r' borrows 'a' here
+70 |     bump(c ? &a : &b);                  /* 11: 'a' lent as borrow mut while r borrows it */
+   |               ^ lent as borrow mut here
+71 |     return get(r);
+   |                - 'r' is used later here, so the borrow lasts until then
+   |
+   = help: change 'a' after the last use of 'r'
+
+error: a borrow is returned only of the borrowed parameter
+  --> refuse/cond_ptrs.pc:77
+   |
+77 |     return c ? &p->v : &k;              /* 12: one arm is not of the borrowed parameter */
+   |            ^^^^^^^^^^^^^^ this one would outlive what it borrows
+   |
+   = help: return the borrowed parameter (or a part of it), or return an owned value
+
+pecc: 12 errors, nothing written
+exit 1

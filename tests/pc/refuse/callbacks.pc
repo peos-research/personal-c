@@ -1,0 +1,57 @@
+/* Safe functions given to C as callbacks (PERSONALC.md 4.11), refused:
+ * one that takes a pointer as borrow where C passes it to be changed (or
+ * the other way round), one that would release what C passes (owned); a
+ * plain C function put in a table by an initializer (a global's too);
+ * calling through a C table outside unsafe { }. The last function is fine. */
+#include <stddef.h>
+#include <string.h>
+#include "callbacks_c.h"
+
+struct app_ctx { int steps; };
+
+safe int app_run(borrow struct app_ops *ops, borrow mut struct app_ctx *ctx);
+
+static int read_only(borrow struct app_ctx *ctx, borrow mut int *state, borrow int *input)
+{
+    return ctx->steps + *state + *input;
+}
+
+static int keeps(borrow mut struct app_ctx *ctx, owned int *state, borrow int *input)
+{
+    (void)ctx;
+    (void)input;
+    return *state;
+}
+
+static int good(borrow mut struct app_ctx *ctx, borrow mut int *state, borrow int *input)
+{
+    ctx->steps++;
+    *state += *input;
+    return 0;
+}
+
+struct table { void *(*fill)(void *, int, size_t); };
+
+static const struct table everywhere = { .fill = memset };      /* a global's too */
+
+void wrong(void)
+{
+    struct app_ops a = { .step = read_only };
+    struct app_ops b = { .step = keeps };
+    struct table t = { .fill = memset };
+    struct app_ops ok = { .step = good };
+    struct app_ctx c = { 0 };
+    int s = 0, in = 1;
+    ok.step(&c, &s, &in);
+    (void)a;
+    (void)b;
+    (void)t;
+    (void)everywhere;
+}
+
+int allowed(void)
+{
+    struct app_ctx c = { 0 };
+    struct app_ops ops = { .step = good };
+    return app_run(&ops, &c) + c.steps;
+}

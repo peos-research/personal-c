@@ -1,0 +1,40 @@
+/* Globals and static locals that may change are used only in unsafe { }:
+ * any function and any thread may change them, and no borrow rule sees
+ * that. Const ones (and arrays of const) are read anywhere; sizeof reads
+ * nothing. */
+int counter;
+const int limit = 4;
+static const char names[2][4] = {"one", "two"};
+const char *name;                       /* the pointer itself may change */
+char *const fixed = 0;
+
+int reads(void)
+{
+    int r = limit + names[1][0] + (int)sizeof(counter);   /* fine */
+    if (fixed == 0)
+        r++;                                               /* fine: const pointer */
+    r += counter;
+    counter = r;
+    if (name != 0)
+        r++;
+    return r;
+}
+
+int counts(void)
+{
+    static int calls;
+    static const int base = 10;
+    calls++;
+    return base + calls;
+}
+
+int allowed(void)
+{
+    int r;
+    unsafe {
+        static int calls;
+        calls++;
+        r = counter + calls;
+    }
+    return r;
+}
