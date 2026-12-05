@@ -14,6 +14,7 @@
 #   pc         Personal C (tests/pc): run/ through pecc -c, pecc --to-c and
 #              gcc -E + pecc --to-c + gcc (clang too when there is one),
 #              output and exit status against .expect; refuse/ messages;
+#              restrict/ (the parameters marked restrict);
 #              header/ (C calling Personal C); rt/ (the run time)
 #
 # Output is compared with white space runs made one space, as diff -b,
@@ -340,6 +341,12 @@ suite_pc() {
         pc_messages "$o.raw" > "$o-gcc.got"
         exact "pc/refuse/$n (gcc -E, pecc --to-c)" "refuse/$n.expect" "$o-gcc.got"
     done
+    # restrict/: which parameters pecc --to-c marks restrict; the
+    # definitions' lines of the C ("int r_..."), up to their body
+    if "$PECC" --to-c restrict/params.pc -o "$d/restrict-params.c" > "$d/restrict.msg" 2>&1; then
+        grep '^int r_' "$d/restrict-params.c" | sed 's/ {.*//; s/ *$//' > "$d/restrict-params.got"
+    else cp "$d/restrict.msg" "$d/restrict-params.got"; fi
+    exact "pc/restrict/params (pecc --to-c)" "restrict/params.expect" "$d/restrict-params.got"
     # header/: C calling Personal C through the .h written from a .ph
     h=$d/header; mkdir -p "$h"
     if "$PECC" --to-c header/api.ph -o "$h/api.h" > "$h/msg" 2>&1 && cmp -s "$h/api.h" header/api.h.expect; then :; else

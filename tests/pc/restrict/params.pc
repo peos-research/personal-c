@@ -1,0 +1,43 @@
+/* Which parameters pecc --to-c marks restrict (PERSONALC.md 6): borrowed
+ * ones of a definition, what they reach plain data, the function without
+ * unsafe { }. The lines of the C that start "int r_" are params.expect. */
+#include <stddef.h>
+
+struct pt { int x, y; };
+struct node { int v; owned Option<struct node *> next; };
+struct box { Mutex<int> m; };
+struct counted { shared Option<struct pt *> p; };
+struct flag { Atomic<int> on; };
+struct raw { int *p; };
+struct opaque;
+
+/* marked: a borrow mut and borrows, slices, array parameters, a list
+ * through owned pointers, a struct with a borrow mut slice */
+struct writer { borrow mut Slice<char> out; pc_size at; };
+int r_slices(borrow mut Slice<int> out, borrow Slice<const int> a)
+{
+    for (pc_size i = 0; i < len(out) && i < len(a); i++)
+        out[i] = a[i];
+    return 0;
+}
+int r_ptrs(borrow mut struct pt *p, borrow struct pt *d) { p->x += d->x; return p->x; }
+int r_const(borrow mut int *const p) { return *p; }
+int r_arrays(borrow mut int out[4], borrow int in[4]) { out[0] = in[0]; return out[0]; }
+int r_list(borrow struct node *n) { return n->v; }
+int r_writer(borrow mut struct writer *w) { return (int)w->at; }
+int r_fnptr(borrow mut int *p, int (*f)(int)) { return f(*p); }
+
+/* not marked: owned, by value, raw; a Mutex, a shared count, an Atomic or
+ * a raw pointer reached; a struct not defined; unsafe { } in the body */
+int r_owned(owned struct pt *p) { return p->x; }
+int r_value(struct pt p, int n) { return p.x + n; }
+int r_mutex(borrow struct box *b) { LockGuard<int> g = lock(b->m); return *g; }
+int r_shared(borrow struct counted *c) { return c->p != NULL; }
+int r_atomic(borrow struct flag *f) { return load(f->on); }
+int r_raw(borrow struct raw *r) { return r->p != NULL; }
+int r_opaque(borrow struct opaque *o) { return o != NULL; }
+int r_unsafe(borrow mut int *p, borrow int *q)
+{
+    unsafe { *p = *q; }
+    return *p;
+}

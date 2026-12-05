@@ -1237,7 +1237,36 @@ static bool bind_check(const struct type *c, const struct type *pcf, int name_to
     return false;
 }
 
-static const char *lower_params_def(struct type *f)
+/* unsafe { } in the body that starts at the '{' at t: an alias made there
+ * is not one the borrow rules see */
+static bool body_has_unsafe(int t)
+{
+    int depth = 0;
+    for (int i = t; i < ntoks && toks[i].kind != T_EOF; i++) {
+        if (is_kw(tk(i), K_unsafe))
+            return true;
+        if (is_p(tk(i), "{"))
+            depth++;
+        else if (is_p(tk(i), "}") && --depth == 0)
+            break;
+    }
+    return false;
+}
+
+/* A borrowed parameter of a definition marked restrict (PERSONALC.md 6):
+ * while the call lasts a borrow mut is the only way to what it reaches, and
+ * what a borrow reaches is not written (4.3). That is restrict's promise,
+ * so a C compiler may keep values in registers and vectorize without
+ * checking for overlap. Not in a function with unsafe { } (an alias made
+ * there), nor where what it reaches changes behind the rules
+ * (type_restrictable). */
+static bool param_restrict(const struct param *p, bool body_ok)
+{
+    const struct type *t = p->type;
+    return body_ok && type_is_borrow(t) && !t->guard && type_restrictable(t->base);
+}
+
+static const char *lower_params_def(struct type *f, bool body_ok)
 {
     const char *pro = "";
     for (int i = 0; i < f->nparams; i++) {
@@ -1247,7 +1276,8 @@ static const char *lower_params_def(struct type *f)
         const char *n = p->name;
         if (p->type->kind == TY_SLICE) {
             edit_skip(p->first, p->last,
-                      fmt("%s *pc_p_%s, pc_size pc_n_%s", slice_elem_c(p->type), n, n));
+                      fmt("%s *%spc_p_%s, pc_size pc_n_%s", slice_elem_c(p->type),
+                          param_restrict(p, body_ok) ? "restrict " : "", n, n));
             /* an owned slice is a variable again (its release at the end);
              * a borrowed one is used as its two parameters (check.c
              * split_param): a one-line function stays one line, which
@@ -1265,6 +1295,17 @@ static const char *lower_params_def(struct type *f)
             edit_replace(p->name_tok, fmt("pc_a_%s", n));
             pro = fmt("%s __attribute__((cleanup(%s))) %s = pc_a_%s;", pro, release_name(p->type),
                       type_c(p->type, n), n);
+        } else if (p->type->kind == TY_PTR && param_restrict(p, body_ok)) {
+            /* C's text as written: restrict before the name of T *NAME (or
+             * T *const NAME), inside the [ ] of an array parameter T NAME[N] */
+            const struct tok *b = tk(p->name_tok - 1);
+            if (p->type->fixed > 0) {
+                if (is_p(tk(p->name_tok + 1), "["))
+                    edit_post(p->name_tok + 1, "restrict ");
+            } else if (is_p(b, "*") ||
+                       ((is_p(b, "const") || is_p(b, "volatile")) && is_p(tk(p->name_tok - 2), "*"))) {
+                edit_pre(p->name_tok, "restrict ");
+            }
         }
     }
     return pro;
@@ -1656,7 +1697,7 @@ static struct node *parse_declaration(int ctx, bool *was_func)
                 skip_balanced();
                 return done(fn);
             }
-            const char *pro = lower_params_def(f);
+            const char *pro = lower_params_def(f, !body_has_unsafe(pos));
             push_scope();
             for (int i = 0; i < f->nparams; i++) {
                 struct param *p = &f->params[i];

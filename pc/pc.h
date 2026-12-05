@@ -179,6 +179,8 @@ bool type_is_scalar(const struct type *t);
 bool type_is_func_ptr(const struct type *t);
 struct type *type_func_of(struct type *t);  /* FUNC or pointer to FUNC, else NULL */
 bool type_has_vla(const struct type *t);     /* an array of variable length, at any depth */
+/* what a borrowed parameter reaches may be marked restrict in C (6) */
+bool type_restrictable(const struct type *t);
 bool type_same(const struct type *a, const struct type *b);
 struct type *type_unqual(const struct type *t);
 struct field *type_field(const struct type *t, const char *name);

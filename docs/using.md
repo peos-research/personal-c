@@ -87,6 +87,17 @@ your compiler:
 
     gcc -O2 -c rt/pcrt.c rt/pcrt_threads.c && ar rcs pcrt.a pcrt.o pcrt_threads.o
 
+The borrow checker's knowledge goes into that C as `restrict`. A
+`borrow mut` parameter is the only way to what it reaches while the call
+lasts, and nothing writes what a `borrow` reaches, so pecc marks a
+function's borrowed parameters `restrict` (`int *restrict p`, a slice's
+`const uint8_t *restrict buf`). gcc and clang then keep values in
+registers and vectorize loops over slices without testing whether they
+overlap. pecc leaves the mark off where it would not hold: in a function
+with `unsafe { }`, and for data that can change behind a read-only
+borrow (a `Mutex`, an `Atomic`, a `shared` count) or that pecc does not
+follow (raw pointers, a struct it never sees defined).
+
 `pecc --to-c prog.pc -o prog.c`, without gcc's `-E`, writes C for
 pecc's own headers. That C is for pecc to compile.
 
@@ -98,7 +109,11 @@ slice parameter becomes a pointer and a length (`borrow
 Slice<const uint8_t> buf` becomes `const uint8_t *buf, size_t
 buf_len`). A `.ph` that includes another `.ph` gets an `#include` of the
 other's `.h`. Make the `.h` a build step, as you would a generated
-parser.
+parser. C calling Personal C keeps its rules: memory given to a
+`borrow mut` parameter is not also given to another parameter of the
+same call. The definition is compiled with `restrict` on it, so C that
+passes overlapping memory there gets undefined behaviour, not just a
+broken promise.
 
 ## Personal C calling C
 

@@ -622,3 +622,52 @@ bool type_has_vla(const struct type *t)
             return true;
     return false;
 }
+
+/* What a borrowed parameter reaches, as far as it may be marked restrict in
+ * C (PERSONALC.md 6): data the borrow rules (4.3) keep to that one borrow
+ * while the call lasts. Not what changes behind a read-only borrow or
+ * another owner's back (Mutex, Condvar, Atomic, volatile, shared counts, a
+ * Thread), nor what the front does not follow (raw pointers, void, a
+ * struct declared but not defined). A struct reached again inside itself
+ * (a list through owned pointers) is taken as yes while it is worked out. */
+static bool restrictable1(const struct type *t, const struct tagdef **seen, int nseen)
+{
+    if (!t || t->is_volatile || t->atomic || t->guard || nseen >= 64)
+        return false;
+    switch (t->kind) {
+    case TY_INT:
+    case TY_FLOAT:
+    case TY_BOOL:
+    case TY_ENUM:
+        return true;
+    case TY_PTR:
+        if (t->base && t->base->kind == TY_FUNC)
+            return true;                /* code: nothing of it is changed */
+        if (t->own == OWN_OWNED || t->own == OWN_BORROW || t->own == OWN_BORROW_MUT)
+            return restrictable1(t->base, seen, nseen);
+        return false;                   /* shared (a count every owner changes), raw */
+    case TY_SLICE:
+    case TY_ARRAY:
+        return restrictable1(t->base, seen, nseen);
+    case TY_STRUCT:
+    case TY_UNION:
+        if (!t->tag || !t->tag->complete)
+            return false;
+        for (int i = 0; i < nseen; i++)
+            if (seen[i] == t->tag)
+                return true;
+        seen[nseen] = t->tag;
+        for (int i = 0; i < t->tag->nfields; i++)
+            if (!restrictable1(t->tag->fields[i].type, seen, nseen + 1))
+                return false;
+        return true;
+    default:                            /* void, Mutex, Condvar, Thread, a function */
+        return false;
+    }
+}
+
+bool type_restrictable(const struct type *t)
+{
+    const struct tagdef *seen[64];
+    return restrictable1(t, seen, 0);
+}
