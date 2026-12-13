@@ -89,6 +89,7 @@ static const struct {
     { "irsink", 2 }, /* with irregs: v + c made before v's last reading in its block (p + 1 before *p), v read nowhere after: moved down past that reading, the sum in v's register, an add in place (ir_sink; without it lea 1(p), t; ...; mov t, p); gcc: -fforward-propagate, the allocator's coalescing */
     { "irdispatch", 2 }, /* with ir: a computed goto through a table as one jmp *(table, index, 8) (xs_ijmp_mem), and a jump to a small block that ends in a computed goto that block's copy, with a jump of its own (xs_tail_dup); gcc -O2: -freorder-blocks' duplication of computed gotos */
     { "irrange", 2 }, /* with irloops: a comparison decided by ranges and by the guards above it (ir_range: Personal C's index and division checks a guard or the index's making decides, IR.8); gcc -O2: -ftree-vrp, -fipa-vrp */
+    { "irjoin", 0 }, /* with irloops: index checks in a row against one length, x and x plus constants, made one test of the largest before them all where no sum can wrap (ir_check_join, IR.8); its failure pc_oob_chain, which names the first check that fails, as before; gcc: none (the checks are Personal C's) */
 };
 
 /* PECCState's opt_set and opt_val hold a bit per optimization */

@@ -1,0 +1,50 @@
+/* Index checks in a row of one index made one (ir_check_join, -O2
+ * -fopt-irjoin; test.rc builds this with and without it and counts the
+ * checks left): reads of 2 and 4 bytes at a 16-bit place (x + k at 32
+ * bits cannot wrap), at a 64-bit place below 2^40, and out of order (k 2,
+ * 0, 3, 1): each one test, its failure pc_oob_chain's, which reports the
+ * first index that fails in the code's order with its own place. A full
+ * 32-bit place (x + 1 may wrap to 0) keeps its checks. The program ends
+ * stopped by mixed() at p 8: its first read, s[p + 2], the one named. */
+#include <stdint.h>
+#include <stdio.h>
+
+static uint32_t get16(borrow Slice<uint8_t> s, uint16_t p)
+{
+    return (uint32_t)s[p] << 8 | s[p + 1];
+}
+
+static uint32_t get32(borrow Slice<uint8_t> s, uint16_t p)
+{
+    return (uint32_t)s[p] << 24 | (uint32_t)s[p + 1] << 16 | (uint32_t)s[p + 2] << 8 | s[p + 3];
+}
+
+static uint32_t get32m(borrow Slice<uint8_t> s, uint64_t q)
+{
+    uint64_t p = q & 0xffffffffffULL;
+    return (uint32_t)s[p] << 24 | (uint32_t)s[p + 1] << 16 | (uint32_t)s[p + 2] << 8 | s[p + 3];
+}
+
+static uint32_t get16w(borrow Slice<uint8_t> s, uint32_t p)   /* checked twice */
+{
+    return (uint32_t)s[p] << 8 | s[p + 1];
+}
+
+static uint32_t mixed(borrow Slice<uint8_t> s, uint16_t p)
+{
+    return (uint32_t)s[p + 2] << 24 | (uint32_t)s[p] << 16 | (uint32_t)s[p + 3] << 8 | s[p + 1];
+}
+
+int main(void)
+{
+    uint8_t b[10] = { 9, 8, 7, 6, 5, 4, 0, 2, 1, 3 };
+    uint64_t t = 0;
+    for (uint16_t p = 0; p < 7; p++)
+        t = t * 7 + get16(b, p) + get32(b, p) + get32m(b, p) + get16w(b, p) + mixed(b, p);
+    t += get16(b, 8) + get32m(b, 0xff0000000000ULL | 5) + get16w(b, 8);
+    unsafe {
+        printf("%llu\n", (unsigned long long)t);
+        fflush(stdout);
+    }
+    return (int)mixed(b, 8);
+}

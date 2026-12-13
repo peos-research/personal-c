@@ -9,6 +9,7 @@ typedef __SIZE_TYPE__ pc_size;
 /* checks (pcrt.c) */
 _Noreturn void pc_fail(const char *file, unsigned at, const char *what, pc_size a, pc_size b);
 _Noreturn void pc_oob(const char *file, unsigned at, pc_size i, pc_size n);
+_Noreturn void pc_oob_chain(const char *file, const unsigned char *tab, pc_size x, pc_size n);   /* pecc -fopt-irjoin */
 _Noreturn void pc_stop(const char *file, unsigned at, const char *what);
 const char *pc_cstr(const char *p, pc_size n, const char *file, unsigned at);
 int pc_eprintf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

@@ -86,6 +86,29 @@ _Noreturn void pc_oob(const char *file, unsigned at, pc_size i, pc_size n)
     pc_fail(file, at, "index out of range", i, n);
 }
 
+/* Checks of indexes x + k in a row, made one by pecc's optimizer (IR.8,
+ * -fopt-irjoin: one test of x plus the largest k before them all) when
+ * one of them fails: each tested here in the code's order, its sum made
+ * as the code made it, the first that fails stops the program with its
+ * own place, as its own check would have. tab: byte 0 the number of
+ * checks c, then c bytes, each k (7 bits) and 0x80 when the code's sum is
+ * 32-bit, from byte 4 rounded up the places, c 32-bit values. */
+_Noreturn void pc_oob_chain(const char *file, const unsigned char *tab, pc_size x, pc_size n)
+{
+    unsigned c = tab[0], q, at;
+    const unsigned char *ats = tab + ((1 + c + 3) & ~3u);
+    for (q = 0; q < c; q++) {
+        pc_size i = x + (tab[1 + q] & 0x7f);
+        if (tab[1 + q] & 0x80)
+            i = (uint32_t)i;
+        if (i >= n) {
+            memcpy(&at, ats + 4 * q, 4);
+            pc_oob(file, at, i, n);
+        }
+    }
+    pc_fail(file, 0, "pecc: joined checks of which none fails", x, n);
+}
+
 /* n values of size bytes, zeroed; NULL when there is no memory (or n *
  * size does not fit). Zero values are a valid empty allocation, not NULL.
  * Thread-safe: calloc and free are libc's (locked), the count atomic. */

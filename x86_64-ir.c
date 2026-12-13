@@ -2289,6 +2289,8 @@ static int xa_irvex;
 static int xa_irloops;
 /* IR.8, -fopt-irrange: this function's decision (ir_function1) */
 static int xa_irrange;
+/* IR.8, -fopt-irjoin: this function's decision (ir_function1) */
+static int xa_irjoin;
 /* IR.3, -fopt-irjtab: this function's decision (ir_function1) */
 static int xa_irjtab;
 
@@ -12289,6 +12291,29 @@ static int xj_head(IRFunc *f, XJChain *J, int x)
     return t;
 }
 
+/* IR.8's ir_join_is_oob: call in is one of the run time's pc_oob */
+static int xjn_is_oob(IRFunc *f, IRIns *in)
+{
+    (void)f;
+    if (in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+        || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
+        return 0;
+    return !strcmp((char *)symtab_section->link->data + ((ElfW(Sym) *)symtab_section->data)[in->rel.sym].st_name,
+                   "pc_oob");
+}
+
+/* IR.8's ir_join_table: the n bytes of tab in read-only data, their
+   symbol; *callee the run time's pc_oob_chain */
+static int xjn_table(const unsigned char *tab, int n, int *callee)
+{
+    size_t off;
+    Section *s = xj_section();
+    int sym = xj_sym(s, n, 4, &off);
+    memcpy(s->data + off, tab, n);
+    *callee = set_elf_sym(symtab_section, 0, 0, ELFW(ST_INFO)(STB_GLOBAL, STT_NOTYPE), 0, SHN_UNDEF, "pc_oob_chain");
+    return sym;
+}
+
 /* a table of n values in .rodata, entries of the fewest bytes (1, 2, 4,
    8) that hold them all (4 sign-extended from 32 bits: *sx), *ew bits;
    its symbol */
@@ -12733,6 +12758,10 @@ static int xl_passes(IRFunc *f, int k)
         if (xa_irrange && k < 2) {
             n += ir_range(f, pecc_state->range_trap);
             xl_vcheck(f, "ir_range");
+        }
+        if (xa_irjoin) {
+            n += ir_check_join(f);
+            xl_vcheck(f, "ir_check_join");
         }
         n += ir_loops(f);
         xl_vcheck(f, "ir_loops");
@@ -14241,8 +14270,10 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     xj_nmade = 0;
     xa_irloops = pecc_opt(pecc_state, OPTI_IRLOOPS);
     xa_irrange = pecc_opt(pecc_state, OPTI_IRRANGE);
+    xa_irjoin = pecc_opt(pecc_state, OPTI_IRJOIN);
     xa_irjtab = pecc_opt(pecc_state, OPTI_IRJTAB);
     ir_chain_table = xa_irjtab ? xj_in_table : NULL;
+    ir_join_is_oob = xjn_is_oob, ir_join_table = xjn_table;
     xa_irvex = pecc_opt(pecc_state, OPTI_IRVEX) && (vec_isa & ISA_AVX) && !pecc_state->nosse;
     xa_irmemv = pecc_opt(pecc_state, OPTI_IRMEMV) && !pecc_state->nosse;
     xa_irstr = pecc_opt(pecc_state, OPTI_IRSTR);

@@ -4670,6 +4670,266 @@ out:
     return n;
 }
 
+/* IR.8: index i as the code makes it, x + k: *x, *k, *w the width of the
+   sum (x itself: k 0, w 64); a constant not in 1 .. 2^30 - 1 is not taken
+   apart */
+static int ir_join_idx(IRFunc *f, int v, int *x, int64_t *k, int *w)
+{
+    IRIns *d = ir_def(f, ir_res(f, v));
+    int64_t c;
+    *x = ir_res(f, v), *k = 0, *w = 64;
+    if (d && d->op == IR_ADD && d->t == IRT_I64 && (d->w == 32 || d->w == 64)) {
+        if (ir_constv(f, d->b, &c))
+            *x = ir_res(f, d->a);
+        else if (ir_constv(f, d->a, &c))
+            *x = ir_res(f, d->b);
+        else
+            return 1;
+        if (c <= 0 || c >= (int64_t)1 << 30)
+            *x = ir_res(f, v), c = 0;
+        else
+            *w = d->w;
+        *k = c;
+    }
+    return 1;
+}
+
+/* block bi ends in a check: cbr (icmp.uge.64 i, L) taken to a block that
+   stops, no arguments on either way; its comparison */
+static IRIns *ir_join_check(IRFunc *f, int bi)
+{
+    IRBlock *B = &f->b[bi];
+    IRIns *c;
+    if (B->term != IRT_CBR || B->ibr || B->succ[0].to == B->succ[1].to || B->succ[0].nargs
+        || B->succ[1].nargs || f->b[B->succ[0].to].term != IRT_STOP)
+        return NULL;
+    c = ir_def(f, ir_res(f, B->cond));
+    if (!c || c->op != IR_ICMP || c->cc != IRC_UGE || c->w != 64 || c->t != IRT_I64)
+        return NULL;
+    return c;
+}
+
+/* the target's: whether call in is to the run time's pc_oob; a symbol for
+   the n bytes of tab in read-only data, *callee pc_oob_chain's (NULL: no
+   joins) */
+static int (*ir_join_is_oob)(IRFunc *f, IRIns *in);
+static int (*ir_join_table)(const unsigned char *tab, int n, int *callee);
+
+/* the failure of check i of a chain (block fb): a call of pc_oob (file,
+   at, i, L) as the run time's check makes it, i the check's index (iv, or
+   the same sum of x and k made again there); *at the place, *call the
+   call. fa0: the first failure's call, whose file and other arguments it
+   has */
+static int ir_join_fail(IRFunc *f, int fb, int iv, int x, int64_t k, int w, int L, IRIns *fa0, int64_t *at,
+                        IRIns **call)
+{
+    IRBlock *F = &f->b[fb];
+    IRIns *c = NULL, *d0, *d1;
+    int j, q, xi, wi;
+    int64_t ki;
+    if (F->term != IRT_STOP || F->nparam)
+        return 0;
+    for (j = 0; j < F->nins; j++)
+        if (F->ins[j].op == IR_CALL) {
+            if (c)
+                return 0;
+            c = &F->ins[j];
+        }
+    if (!c || c->naux < 4 || c->c || c->conv || !ir_join_is_oob(f, c) || ir_res(f, c->aux[3]) != L
+        || !ir_constv(f, c->aux[1], at) || *at < 0 || *at > 0xffffffffLL)
+        return 0;
+    if (ir_res(f, c->aux[2]) != iv) {
+        ir_join_idx(f, c->aux[2], &xi, &ki, &wi);
+        if (xi != x || ki != k || (k && wi != w))
+            return 0;
+    }
+    d0 = ir_def(f, c->aux[0]);
+    if (!d0 || d0->op != IR_ADDR || d0->m.kind != IRA_SYM)
+        return 0;
+    if (fa0) {
+        if (c->naux != fa0->naux || c->rel.sym != fa0->rel.sym || c->rel.type != fa0->rel.type)
+            return 0;
+        for (q = 0; q < c->naux; q++) {
+            int u = ir_res(f, c->aux[q]), v = ir_res(f, fa0->aux[q]);
+            if (q == 1 || q == 2 || u == v)
+                continue;
+            d0 = ir_def(f, u), d1 = ir_def(f, v);
+            if (q || !d0 || !d1 || d0->op != IR_ADDR || d1->op != IR_ADDR || d0->m.kind != d1->m.kind
+                || d0->m.base != d1->m.base || d0->m.index != d1->m.index || d0->m.scale != d1->m.scale
+                || d0->m.disp != d1->m.disp || d0->m.rel.type != d1->m.rel.type || d0->m.rel.sym != d1->m.rel.sym
+                || d0->m.rel.addend != d1->m.rel.addend)
+                return 0;
+        }
+    }
+    *call = c;
+    return 1;
+}
+
+#define IR_JOIN_MAX 8
+
+/* whether the first m checks of a chain (their k and widths w; ux the
+   most x can be, ir_umax) can be made one (ir_check_join): no sum can
+   wrap, x + K below 2^32 when a sum is 32-bit, below 2^63 */
+static int ir_join_ok(int m, const int64_t *k, const int *w, uint64_t ux)
+{
+    int i, s32 = 0;
+    uint64_t K = 0;
+    for (i = 0; i < m; i++) {
+        if ((uint64_t)k[i] > K)
+            K = (uint64_t)k[i];
+        if (k[i] && w[i] == 32)
+            s32 = 1;
+    }
+    if (ux >= (uint64_t)1 << 63)
+        return 0;
+    return !s32 || ux + K <= 0xffffffffULL;
+}
+
+/* IR.8 (-fopt-irjoin): index checks in a row of the same index made one. A
+   check is a block ending in cbr (icmp.uge.64 i, L), its taken way a block
+   that stops in the run time's pc_oob (file, at, i, L). A chain: a check A
+   (not a cold block), then B1 .. Bm, each the way on of the one before,
+   its only predecessor, holding only loads and operations without effects
+   and ending in a check of the same L and file; each index x + k as the
+   code makes it (x itself k 0; an add of x and a constant below 128 at
+   width w, 32 or 64), no sum able to wrap: x below 2^63, below 2^31 when a
+   sum is 32-bit. K the largest k:
+
+     A:   ...  s = add.64 x, K
+          cbr (icmp.uge.64 s, L), N, B1         (each Bi's check gone: br on)
+     N:   call pc_oob_chain (file, tab, x, L)   (cold; it does not return)
+          stop
+
+   tab: the checks' k, which sums are 32-bit, and their places, in the
+   code's order. Why the program does the same: every index is x + k
+   exactly, at most s. When s < L none fails: the Bs run as before without
+   theirs. When s >= L the check of K fails, so one does: pc_oob_chain
+   tests the indexes in the code's order and stops at the first that fails,
+   with the message and place its own check had (the Bs the code would
+   have passed did only loads of bytes the checks before made valid,
+   nothing anyone sees). The failures' blocks are left to no one. A sum
+   that may wrap at 32 bits (x a full 32-bit value, the tree's every chain
+   in 2026-12) could make none fail and the code go on: a way back from the
+   cold block to B1 for it cost more spills in large functions (stun_parse
+   +44) than the checks it saved, so such chains stay as they are. The
+   number of chains */
+static int ir_check_join(IRFunc *f)
+{
+    int a, j, n = 0, nb0 = f->nblocks;
+    if (!ir_join_is_oob || !ir_join_table)
+        return 0;
+    for (a = 0; a < nb0; a++) {
+        IRIns *c0 = ir_join_check(f, a), *calls[IR_JOIN_MAX], in;
+        int blk[IR_JOIN_MAX], fl[IR_JOIN_MAX], iv[IR_JOIN_MAX], w[IR_JOIN_MAX];
+        int64_t k[IR_JOIN_MAX], at[IR_JOIN_MAX], K;
+        unsigned char tab[4 + 5 * IR_JOIN_MAX];
+        int m = 1, x, L, i, cur, s, cfail, orig, nb, file, tsym, callee, ntab, *aux;
+        uint64_t ux;
+        if (!c0 || f->b[a].unlikely)
+            continue;
+        L = ir_res(f, c0->b);
+        blk[0] = a, fl[0] = f->b[a].succ[0].to, iv[0] = ir_res(f, c0->a);
+        ir_join_idx(f, iv[0], &x, &k[0], &w[0]);
+        ux = ir_umax(f, x, 0);
+        if (k[0] > 127 || ux >= (uint64_t)1 << 63 || !ir_join_fail(f, fl[0], iv[0], x, k[0], w[0], L, NULL, &at[0], &calls[0]))
+            continue;
+        for (cur = a; m < IR_JOIN_MAX;) {
+            int b = f->b[cur].succ[1].to, xb, ok = 1;
+            IRBlock *B = &f->b[b];
+            IRIns *cbi;
+            if (B->npred != 1 || B->nparam || B->unlikely || !(cbi = ir_join_check(f, b))
+                || ir_res(f, cbi->b) != L)
+                break;
+            for (i = 0; i < m; i++)
+                if (blk[i] == b || fl[i] == b)
+                    ok = 0;
+            iv[m] = ir_res(f, cbi->a);
+            ir_join_idx(f, iv[m], &xb, &k[m], &w[m]);
+            if (!ok || xb != x || k[m] > 127
+                || !ir_join_fail(f, B->succ[0].to, iv[m], x, k[m], w[m], L, calls[0], &at[m], &calls[m]))
+                break;
+            for (j = 0; j < B->nins && ok; j++) {
+                IRIns *bi = &B->ins[j];
+                if (bi->op == IR_NOP)
+                    continue;
+                if (bi->op == IR_VOP || bi->op == IR_CALLRES || bi->op == IR_ENTRY || ir_effect(bi))
+                    ok = 0;
+            }
+            if (!ok)
+                break;
+            blk[m] = b, fl[m] = B->succ[0].to;
+            m++;
+            cur = b;
+        }
+        while (m >= 2 && !ir_join_ok(m, k, w, ux))
+            m--;
+        if (m < 2)
+            continue;
+        /* the table: c, the k (0x80: a 32-bit sum), the places from byte 4 */
+        memset(tab, 0, sizeof tab);
+        tab[0] = (unsigned char)m;
+        K = 0;
+        for (i = 0; i < m; i++) {
+            tab[1 + i] = (unsigned char)(k[i] | (k[i] && w[i] == 32 ? 0x80 : 0));
+            if (k[i] > K)
+                K = k[i];
+        }
+        ntab = (1 + m + 3) & ~3;
+        for (i = 0; i < m; i++, ntab += 4) {
+            uint32_t u = (uint32_t)at[i];
+            memcpy(tab + ntab, &u, 4);
+        }
+        tsym = ir_join_table(tab, ntab, &callee);
+        orig = f->b[a].term_orig;
+        /* A: the one test */
+        memset(&in, 0, sizeof in);
+        in.op = IR_CONST, in.t = IRT_I64, in.w = 64, in.imm = K, in.orig = orig;
+        j = ir_emit(f, a, &in);
+        memset(&in, 0, sizeof in);
+        in.op = IR_ADD, in.t = IRT_I64, in.w = 64, in.a = x, in.b = j, in.orig = orig;
+        s = ir_emit(f, a, &in);
+        memset(&in, 0, sizeof in);
+        in.op = IR_ICMP, in.t = IRT_I64, in.w = 64, in.cc = IRC_UGE, in.a = s, in.b = L, in.orig = orig;
+        cfail = ir_emit(f, a, &in);
+        /* N: pc_oob_chain (file, tab, x, L), which stops (the call's other
+           arguments the first failure's: none) */
+        nb = ir_block(f, f->b[fl[0]].start);
+        f->b[nb].sealed = f->b[nb].filled = 1, f->b[nb].unlikely = 1;
+        file = ir_res(f, calls[0]->aux[0]);
+        if (f->v[file].kind == 0 && f->v[file].block == fl[0]) {
+            in = *ir_def(f, file);
+            in.dst = 0, in.naux = 0, in.aux = NULL;
+            file = ir_emit(f, nb, &in);
+        }
+        memset(&in, 0, sizeof in);
+        in.op = IR_ADDR, in.t = IRT_I64, in.w = 64, in.orig = orig;
+        in.m.kind = IRA_SYM, in.m.rel.type = ir_def(f, file)->m.rel.type;
+        in.m.rel.sym = tsym;
+        j = ir_emit(f, nb, &in);
+        in = *calls[0];
+        aux = pecc_mallocz(in.naux * sizeof *aux);
+        aux[0] = file, aux[1] = j, aux[2] = x, aux[3] = L;
+        in.dst = 0, in.aux = aux, in.rel.sym = callee, in.orig = orig;
+        ir_emit(f, nb, &in);
+        f->b[nb].term = IRT_STOP, f->b[nb].term_orig = orig;
+        /* the edges: A to N and B1; each B on, its failure left */
+        ir_pred_drop(f, fl[0], a);
+        f->b[a].cond = cfail;
+        f->b[a].succ[0].to = nb;
+        ir_add_pred(f, nb, a);
+        for (i = 1; i < m; i++) {
+            IRBlock *B = &f->b[blk[i]];
+            ir_pred_drop(f, fl[i], blk[i]);
+            B->term = IRT_BR, B->cond = 0;
+            B->succ[0] = B->succ[1];
+            memset(&B->succ[1], 0, sizeof B->succ[1]);
+        }
+        n++;
+    }
+    if (n)
+        rr_prune(f);
+    return n;
+}
 /* IR.6: a sign extension of a small counter is the counter (it is zero
    above 31 bits already); a signed division or remainder of a small value
    by a constant is the unsigned one (ir_divpow2: a shift, a mask); a
