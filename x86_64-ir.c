@@ -14531,6 +14531,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     xa_irmemv = pecc_opt(pecc_state, OPTI_IRMEMV) && !pecc_state->nosse;
     xa_irstr = pecc_opt(pecc_state, OPTI_IRSTR);
     ir_split_on = pecc_opt(pecc_state, OPTI_IRSPLIT);
+    ir_induct_on = pecc_opt(pecc_state, OPTI_IRINDUCT);
     f->heat = heat;
     if (pecc_opt(pecc_state, OPTI_IRBORROW))
         memcpy(f->borrow, ir_pc_borrow, sizeof f->borrow);

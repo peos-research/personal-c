@@ -92,6 +92,7 @@ static const struct {
     { "irjoin", 0 }, /* with irloops: index checks in a row against one length, x and x plus constants, made one test of the largest before them all where no sum can wrap (ir_check_join, IR.8); its failure pc_oob_chain, which names the first check that fails, as before; gcc: none (the checks are Personal C's) */
     { "irborrow", 0 }, /* with ir: a .pc function's borrowed pointer parameters (the restrict ones its front writes, PERSONALC.md 6) as proven facts: what a borrow reaches no store into anything else writes; what a borrow mut reaches no access through another parameter, a global or the frame meets (ir_borrow_apart, ir_memfwd; IR.8); gcc: restrict, which C may break */
     { "ircallers", 0 }, /* with irrange: a file made twice; what every call of a static function passes (a_i + k <= a_j, a_i <= hi: ir_call_record) taken by its range pass as facts at its entry, every call checked again after (ir_callers_end; IR.8); gcc: -fipa-vrp, -fipa-cp */
+    { "irinduct", 0 }, /* with irrange: a loop's facts by induction: what held on the one way into a loop holds in it (its values do not change), a counter's bounds proven by its way in and its step (ir_range; IR.8); gcc: VRP's loop-carried ranges (scev), LLVM's IndVarSimplify, ConstraintElimination */
 };
 
 /* PECCState's opt_set and opt_val hold a bit per optimization */

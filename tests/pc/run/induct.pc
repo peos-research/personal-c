@@ -1,0 +1,68 @@
+/* Loop facts by induction (-O2 -fopt-irinduct, IR.8; test.rc builds this
+ * with and without it, and with -fopt-range-trap, and counts the checks
+ * left). upto: n <= len(s) tested before the loop holds in it, so
+ * i < n bounds s[i]. squeeze: o steps only when i does, so o <= i <
+ * len(s) <= len(out). back: i from len(s) down, s[i - 1] with i > 0.
+ * shifted: o starts at 1, one ahead of i: its check stays and stops the
+ * program at the last byte. */
+#include <stdint.h>
+#include <stdio.h>
+
+static uint32_t sink;
+
+uint32_t upto(borrow Slice<uint8_t> s, pc_size n)
+{
+    uint32_t h = 0;
+    if (n > len(s))
+        return 0;
+    for (pc_size i = 0; i < n; i++)
+        h = h * 31 + s[i];
+    return h;
+}
+
+pc_size squeeze(borrow Slice<uint8_t> s, borrow mut Slice<uint8_t> out)
+{
+    pc_size o = 0;
+    if (len(out) < len(s))
+        return 0;
+    for (pc_size i = 0; i < len(s); i++)
+        if (s[i] != ' ')
+            out[o++] = s[i];
+    return o;
+}
+
+uint32_t back(borrow Slice<uint8_t> s)
+{
+    uint32_t h = 0;
+    for (pc_size i = len(s); i > 0; i--)
+        h = h * 33 + s[i - 1];
+    return h;
+}
+
+pc_size shifted(borrow Slice<uint8_t> s, borrow mut Slice<uint8_t> out)
+{
+    pc_size o = 1;
+    if (len(out) < len(s))
+        return 0;
+    for (pc_size i = 0; i < len(s); i++) {
+        out[o++] = s[i];
+        unsafe { sink += s[i]; }
+    }
+    return o;
+}
+
+int main(void)
+{
+    uint8_t text[16] = { 'a', ' ', 'b', 'c', ' ', ' ', 'd', 'e', 'f', ' ', 'g', 'h', ' ', 'i', 'j', 'k' };
+    uint8_t out[16] = { 0 };
+    uint8_t wide[17] = { 0 };
+    pc_size n = squeeze(text, out);
+    unsafe {
+        printf("%u %u %u %u\n", upto(text, 3), upto(text, 16), upto(text, 17), back(text));
+        printf("%zu %.*s\n", (size_t)n, (int)n, (char *)out);
+        printf("%zu\n", (size_t)shifted(out, wide));
+        fflush(stdout);
+    }
+    shifted(text, out);
+    return 0;
+}

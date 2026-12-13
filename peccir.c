@@ -589,6 +589,9 @@ typedef struct IRAcc {
 /* IR.24 (-fopt-irsplit): ir_promote cuts overlapping accesses into pieces */
 static int ir_split_on;
 
+/* IR.8 (-fopt-irinduct): ir_range's loop facts by induction */
+static int ir_induct_on;
+
 static int ir_cmp_piece(const void *a, const void *b)
 {
     const IRPiece *x = a, *y = b;
@@ -3594,6 +3597,7 @@ static int64_t ir_small(IRFunc *f, int v, int *idom, unsigned char *busy, int de
    stays and the way it cannot go is a trap (ud2), so that a wrong rule
    stops the program where it was wrong. */
 #define RR_DEPTH 4
+#define RR_NAS 4               /* OPTI_IRINDUCT: claims proven by induction at once (rr_induct) */
 #define RR_STEPS 80            /* rr_rng and rr_le calls for a comparison's ranges, again for its relations */
 #define RR_FSTEPS 2000000L      /* for one function */
 #define RR_KMAX ((int64_t)1 << 62)
@@ -3641,6 +3645,12 @@ typedef struct RCtx {
     int nentry;
     RRng *erng;
     unsigned char *eon;
+    /* OPTI_IRINDUCT: rr_induct's claims being proven, a + k <= b on
+       every way into h, taken as the hypothesis meanwhile (no proof
+       found while there is one is kept in lememo) */
+    struct { int a, b, h; int64_t k; } as[RR_NAS];
+    int nas;
+    unsigned char ind;          /* rule 7 tried (rr_decide's second search) */
 } RCtx;
 
 static struct RMemo *rr_memo(RCtx *c, int v, int b)
@@ -3821,9 +3831,31 @@ static void rr_gather(RCtx *c, int *rpo, int nrpo)
         if (b == 0)
             continue;
         c->fs[b] = c->nfact;
-        if (c->idom[b] < 0 || B->npred != 1)
+        if (c->idom[b] < 0)
             continue;
-        P = &f->b[B->pred[0]];
+        if (B->npred != 1) {
+            /* OPTI_IRINDUCT: a loop's head whose every other way in
+               comes from inside the loop (b dominates it): its one way
+               from outside is the way it was first entered, and what
+               held there of values made before the loop holds while the
+               loop lasts (no value changes; none of b's parameters is
+               named, each made before b) */
+            int p = -1, j;
+            if (!ir_induct_on)
+                continue;
+            for (j = 0; j < B->npred; j++) {
+                int q = B->pred[j];
+                if (c->idom[q] >= 0 && ir_dom_fast(c->pre, c->post, b, q))
+                    continue;
+                if (p >= 0 && q != p)
+                    break;
+                p = q;
+            }
+            if (j < B->npred || p < 0)
+                continue;
+            P = &f->b[p];
+        } else
+            P = &f->b[B->pred[0]];
         if (P->term != IRT_CBR || P->ibr || P->succ[0].to == P->succ[1].to)
             continue;
         c->curg = b;
@@ -4240,6 +4272,7 @@ static int rr_fact_of(IRFunc *f, RFact *F, int a, int b)
 }
 
 static int rr_le(RCtx *c, int a, int64_t k, int b, int blk, int d);
+static int rr_induct(RCtx *c, int a, int64_t k, int b, int h, int d);
 
 /* a + k <= b as integers, proven at block blk (1) or not (0) */
 static int rr_le_go(RCtx *c, int a, int64_t k, int b, int blk, int d)
@@ -4255,6 +4288,14 @@ static int rr_le_go(RCtx *c, int a, int64_t k, int b, int blk, int d)
     /* 1: a + k <= a when k <= 0 */
     if (a == b && k <= 0)
         return 1;
+    /* 7's hypothesis: a + K <= b of a loop's head h, being proven for its
+       every way in, holds of the values a and b had when h was last
+       entered (the way in it is proven for comes after), and so at a
+       block h dominates */
+    for (i = 0; i < c->nas; i++)
+        if (c->as[i].a == a && c->as[i].b == b && k <= c->as[i].k
+            && ir_dom_fast(c->pre, c->post, c->as[i].h, blk))
+            return 1;
     if (d > RR_DEPTH || !rr_step(c))
         return 0;
     if (f->v[a].t != IRT_I64 || f->v[b].t != IRT_I64)
@@ -4441,7 +4482,77 @@ static int rr_le_go(RCtx *c, int a, int64_t k, int b, int blk, int d)
                 }
             }
         }
+    /* 7 (OPTI_IRINDUCT): a a block's parameter. b made before the block
+       (the same number on every way in) or another of its parameters:
+       each way in passes a + k <= b, proven where it leaves. At a loop's
+       head a way from inside the loop may take the claim itself as
+       proven for the values the head was last entered with (induction
+       on how often it was entered). Else b is one of the block's other
+       parameters q that the way in to blk proves q + k <= b of, and a <=
+       q by the induction (a second counter that steps when the first
+       does, or not) */
+    if (c->ind && f->v[a].kind == 1 && c->nas < RR_NAS) {
+        int h = f->v[a].block;
+        IRBlock *H = &f->b[h];
+        if (rr_induct(c, a, k, b, h, d))
+            return 1;
+        if (f->v[b].kind != 1 || f->v[b].block != h)
+            for (j = 0; j < H->nparam && j < 8; j++) {
+                int q = H->param[j];
+                if (q == a || !q || f->v[q].t != IRT_I64 || f->v[q].replaced)
+                    continue;
+                if (rr_le(c, q, k, b, blk, d + 1) && rr_induct(c, a, 0, q, h, d))
+                    return 1;
+            }
+    }
     return 0;
+}
+
+/* rule 7 of rr_le_go: a + k <= b on every way into block h, a one of
+   h's parameters, b made in a block that dominates h or another of its
+   parameters */
+static int rr_induct(RCtx *c, int a, int64_t k, int b, int h, int d)
+{
+    IRFunc *f = c->f;
+    IRBlock *H = &f->b[h];
+    int ia, ib = -1, i, e, ok = 1, any = 0;
+    for (ia = 0; ia < H->nparam && H->param[ia] != a; ia++)
+        ;
+    if (ia == H->nparam)
+        return 0;
+    if (f->v[b].kind == 1 && f->v[b].block == h) {
+        for (ib = 0; ib < H->nparam && H->param[ib] != b; ib++)
+            ;
+        if (ib == H->nparam)
+            return 0;
+    } else if (f->v[b].block == h || !ir_dom_fast(c->pre, c->post, f->v[b].block, h))
+        return 0;
+    c->as[c->nas].a = a, c->as[c->nas].b = b, c->as[c->nas].k = k, c->as[c->nas].h = h;
+    c->nas++;
+    for (i = 0; i < H->npred && ok; i++) {
+        int p = H->pred[i];
+        IRBlock *P = &f->b[p];
+        if (i > 0 && H->pred[i - 1] == p)
+            continue;
+        if (c->idom[p] < 0)
+            continue;  /* (no way reaches it) */
+        for (e = 0; e < (P->term == IRT_CBR ? 2 : P->term == IRT_BR ? 1 : 0) && ok; e++) {
+            IREdge *E = &P->succ[e];
+            if (E->to != h)
+                continue;
+            if (ia >= E->nargs || (ib >= 0 && ib >= E->nargs)) {
+                ok = 0;
+                break;
+            }
+            any = 1;
+            ok = rr_le(c, E->args[ia], k, ib >= 0 ? E->args[ib] : b, p, d + 1);
+        }
+        /* (a way in by another kind of jump: its arguments unknown) */
+        if (P->term != IRT_CBR && P->term != IRT_BR)
+            ok = 0;
+    }
+    c->nas--;
+    return ok && any;
 }
 
 /* rr_le_go with what was found before: a proof holds for the whole pass
@@ -4462,7 +4573,8 @@ static int rr_le(RCtx *c, int a, int64_t k, int b, int blk, int d)
     if (e->a == a && e->b == b && e->blk == blk && e->k == k && (e->res || (e->gen == c->lgen && e->rem >= rem)))
         return e->res;
     r = rr_le_go(c, a, k, b, blk, d);
-    if (c->steps <= c->maxsteps && c->fsteps <= RR_FSTEPS) {
+    /* (a proof made with a hypothesis holds only if it is proven) */
+    if (c->steps <= c->maxsteps && c->fsteps <= RR_FSTEPS && !(r && c->nas)) {
         e = &c->lememo[h];
         e->gen = c->lgen, e->a = a, e->b = b, e->blk = blk, e->k = k;
         e->rem = rem, e->res = (char)r;
@@ -4490,6 +4602,56 @@ static int rr_related(RCtx *c, int v)
         return (p && p < c->nv && c->cnt[p]) || (q && q < c->nv && c->cnt[q])
                || (x->op == IR_SELECT && r && r < c->nv && c->cnt[r]);
     }
+    }
+    return 0;
+}
+
+/* the relations' search of rr_decide (cc ULT, ULE, EQ, NE), with a budget
+   of its own: 1 true, 0 false, -1 not known */
+static int rr_relate(RCtx *c, int cc, int a, int b, int blk)
+{
+    c->steps = 0;
+    switch (cc) {
+    case IRC_EQ: case IRC_NE:
+        if (rr_le(c, a, 1, b, blk, 0) || rr_le(c, b, 1, a, blk, 0))
+            return cc == IRC_NE;
+        return -1;
+    case IRC_ULT:
+        if (rr_le(c, a, 1, b, blk, 0))
+            return 1;
+        if (rr_le(c, b, 0, a, blk, 0))
+            return 0;
+        return -1;
+    case IRC_ULE:
+        if (rr_le(c, a, 0, b, blk, 0))
+            return 1;
+        if (rr_le(c, b, 1, a, blk, 0))
+            return 0;
+        return -1;
+    }
+    return -1;
+}
+
+/* whether v is a block's parameter or made from one in a step or two
+   (zext, sext, add or sub of it): rule 7's */
+static int rr_param_near(RCtx *c, int v)
+{
+    IRFunc *f = c->f;
+    IRIns *x;
+    int i, q;
+    for (i = 0; i < 3; i++) {
+        v = ir_res(f, v);
+        if (!v || v >= c->nv)
+            return 0;
+        if (f->v[v].kind == 1)
+            return 1;
+        x = ir_def(f, v);
+        if (!x || (x->op != IR_ZEXT && x->op != IR_SEXT && x->op != IR_ADD && x->op != IR_SUB))
+            return 0;
+        q = ir_res(f, x->b);
+        if (x->op == IR_ADD && q && q < c->nv && f->v[q].kind == 1)
+            return 1;
+        v = x->a;
     }
     return 0;
 }
@@ -4550,29 +4712,17 @@ static int rr_decide(RCtx *c, int cc, int a, int b, int w, int blk)
         return -1;
     }
     rel = rr_related(c, a) || rr_related(c, b);
-    if (!rel)
-        return -1;
-    /* (the relations' search with a budget of its own) */
-    c->steps = 0;
-    switch (cc) {
-    case IRC_EQ: case IRC_NE:
-        if (rr_le(c, a, 1, b, blk, 0) || rr_le(c, b, 1, a, blk, 0))
-            return cc == IRC_NE;
-        return -1;
-    case IRC_ULT:
-        if (rr_le(c, a, 1, b, blk, 0))
-            return 1;
-        if (rr_le(c, b, 0, a, blk, 0))
-            return 0;
-        return -1;
-    case IRC_ULE:
-        if (rr_le(c, a, 0, b, blk, 0))
-            return 1;
-        if (rr_le(c, b, 1, a, blk, 0))
-            return 0;
-        return -1;
+    s = rel ? rr_relate(c, cc, a, b, blk) : -1;
+    /* OPTI_IRINDUCT: then again with rule 7, a search of its own (the
+       ones found before keep their budget; what the first found not to
+       hold may hold by induction) when a block's parameter is in it */
+    if (s < 0 && ir_induct_on && (rr_param_near(c, a) || rr_param_near(c, b))) {
+        c->ind = 1;
+        c->lgen++;
+        s = rr_relate(c, cc, a, b, blk);
+        c->ind = 0;
     }
-    return -1;
+    return s;
 }
 
 /* whether block t is a trap made here (-fopt-range-trap) */
