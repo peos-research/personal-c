@@ -1,0 +1,61 @@
+/* What every call of a static function passes, as facts at its entry
+ * (-O2 -fopt-ircallers, IR.8; test.rc builds this with and without it,
+ * and with -fopt-range-trap, and counts the checks left): mix's every
+ * caller passes p + 4 <= len(s), so its four reads need no check; mixn
+ * is also called with a place no caller bounds (from the arguments' count),
+ * so its checks stay. The file is made twice: the first making records
+ * the calls, the second uses them and records them again. */
+#include <stdint.h>
+#include <stdio.h>
+
+static uint32_t sink;
+
+static uint32_t mix(borrow Slice<uint8_t> s, pc_size p, uint32_t salt)
+{
+    uint32_t h = salt;
+    for (int r = 0; r < 3; r++) {
+        h = h * 31 + s[p];
+        h ^= (uint32_t)s[p + 1] << (r + 3);
+        h = h * 17 + s[p + 2];
+        h ^= (uint32_t)s[p + 3] >> (r + 1);
+        h = (h << 7 | h >> 25) + (uint32_t)r * 0x9e3779b9u;
+        unsafe { sink += h; }
+    }
+    return h;
+}
+
+static uint32_t mixn(borrow Slice<uint8_t> s, pc_size p, uint32_t salt)
+{
+    uint32_t h = salt;
+    for (int r = 0; r < 3; r++) {
+        h = h * 29 + s[p];
+        h ^= (uint32_t)s[p + 1] << (r + 2);
+        h = h * 13 + s[p + 2];
+        h ^= (uint32_t)s[p + 3] >> (r + 2);
+        h = (h << 5 | h >> 27) + (uint32_t)r * 0x7f4a7c15u;
+        unsafe { sink += h; }
+    }
+    return h;
+}
+
+static uint32_t at(borrow Slice<uint8_t> s, uint16_t q)
+{
+    if ((pc_size)q + 4 > len(s))
+        return 0;
+    return mix(s, q, 7) + mix(s, q, 9) + mixn(s, q, 3);
+}
+
+int main(int argc, char **argv)
+{
+    uint8_t b[12] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+    uint32_t t = 0;
+    (void)argv;
+    for (uint16_t q = 0; q < 12; q++)
+        t = t * 3 + at(b, q);
+    t += mixn(b, (pc_size)argc + 5, 1);     /* (6: s[6] to s[9]) */
+    unsafe {
+        printf("%u %u\n", t, sink);
+        fflush(stdout);
+    }
+    return 0;
+}

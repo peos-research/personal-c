@@ -7893,6 +7893,253 @@ static const char *xk_frame_fits(IRFunc *f, int frame)
     return NULL;
 }
 
+/* ---- OPTI_IRCALLERS (PECC-IR.md 8): what every call of a static
+   function passes ----
+   A file is made more than once (pecc.c). Each making records, for each
+   static function, what holds of the arguments at every call of it the
+   IR writes (ir_call_record before the lowering) and at every call the
+   inliner puts the function's kept IR in place of (xk_inline: those are
+   calls too, though no call is left), and counts the relocations against
+   the function's symbol in the sections that are loaded. A function
+   whose every relocation is a call so recorded (its address taken
+   nowhere, every caller written by the IR) gets, in the next making,
+   what all of them gave as facts at its entry (f->callf): ir_range takes
+   a_i + k <= a_j and a_i <= hi of its parameters' registers. After that
+   making every call is recorded again under those facts; a function some
+   call (a new one: a call inlined in the first making is a call in this
+   one) no longer gives its facts to loses them, and the file is made
+   again. When none does, each call gave what its callee assumed, by
+   induction on how deep the calls are, a function calling itself too */
+typedef struct XCallee {
+    char *name;
+    int calls, recs, relocs, bad, given;
+    IRCallFacts k;
+} XCallee;
+static int xc_pass;
+static XCallee *xc_old, *xc_new;        /* the making before's; this one's */
+static int xc_nold, xc_nnew, xc_anew;
+static struct XCPend { char *name; int call; IRCallFacts k; } *xc_pend;    /* the function being made's */
+static int xc_npend, xc_apend;
+
+static XCallee *xc_find(XCallee *t, int n, const char *name)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (!strcmp(t[i].name, name))
+            return &t[i];
+    return NULL;
+}
+
+static XCallee *xc_new_entry(const char *name)
+{
+    XCallee *e = xc_find(xc_new, xc_nnew, name);
+    if (e)
+        return e;
+    IR_GROW(xc_new, xc_nnew, xc_anew);
+    e = &xc_new[xc_nnew++];
+    memset(e, 0, sizeof *e);
+    e->name = pecc_strdup(name);
+    return e;
+}
+
+/* the static function call in calls by name (its symbol's), or NULL */
+static const char *xc_callee(IRIns *in)
+{
+    ElfW(Sym) *es;
+    if (in->op != IR_CALL || in->c || in->rel.type < 0 || in->rel.sym <= 0
+        || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
+        return NULL;
+    es = &((ElfW(Sym) *)symtab_section->data)[in->rel.sym];
+    if (ELFW(ST_BIND)(es->st_info) != STB_LOCAL || ELFW(ST_TYPE)(es->st_info) == STT_SECTION || !es->st_name)
+        return NULL;
+    return (char *)symtab_section->link->data + es->st_name;
+}
+
+static int xc_want(IRFunc *f, IRIns *in)
+{
+    (void)f;
+    return xc_pass && xc_callee(in) != NULL;
+}
+
+/* (a call the IR writes: xc_record_call 1; one the inliner takes: 0) */
+static int xc_record_call;
+
+static void xc_put(IRFunc *f, IRIns *in, const IRCallFacts *k)
+{
+    struct XCPend *p;
+    (void)f;
+    IR_GROW(xc_pend, xc_npend, xc_apend);
+    p = &xc_pend[xc_npend++];
+    p->name = pecc_strdup(xc_callee(in));
+    p->call = xc_record_call;
+    p->k = *k;
+}
+
+static void xc_pend_drop(void)
+{
+    int i;
+    for (i = 0; i < xc_npend; i++)
+        pecc_free(xc_pend[i].name);
+    xc_npend = 0;
+}
+
+/* the function's calls into this making's table (it was written again) */
+static void xc_pend_commit(void)
+{
+    int i, a, b;
+    for (i = 0; i < xc_npend; i++) {
+        struct XCPend *p = &xc_pend[i];
+        XCallee *e = xc_new_entry(p->name);
+        if (pecc_state->ir_dump) {
+            /* (-fopt-ir-dump: each call's, a_i the i-th argument register) */
+            fprintf(stderr, "ir: making %d: %s %s:", xc_pass, p->call ? "call of" : "inlined", p->name);
+            for (a = 0; a < IR_CALL_ARGS; a++) {
+                if (p->k.lo[a])
+                    fprintf(stderr, " a%d>=%llu", a, (unsigned long long)p->k.lo[a]);
+                if (p->k.hi[a] != ~(uint64_t)0)
+                    fprintf(stderr, " a%d<=%llu", a, (unsigned long long)p->k.hi[a]);
+                for (b = 0; b < IR_CALL_ARGS; b++)
+                    if (p->k.k[a][b])
+                        fprintf(stderr, " a%d+%d<=a%d", a, p->k.k[a][b], b);
+            }
+            fprintf(stderr, "\n");
+        }
+        if (!e->recs)
+            e->k = p->k;
+        else
+            for (a = 0; a < IR_CALL_ARGS; a++) {
+                if (p->k.lo[a] < e->k.lo[a])
+                    e->k.lo[a] = p->k.lo[a];
+                if (p->k.hi[a] > e->k.hi[a])
+                    e->k.hi[a] = p->k.hi[a];
+                for (b = 0; b < IR_CALL_ARGS; b++)
+                    if (p->k.k[a][b] < e->k.k[a][b])
+                        e->k.k[a][b] = p->k.k[a][b];
+            }
+        e->recs++;
+        e->calls += p->call;
+    }
+    xc_pend_drop();
+}
+
+/* f's facts, of function name, from the making before: every relocation
+   against it a call recorded, and some call recorded */
+static const IRCallFacts *xc_facts(const char *name)
+{
+    XCallee *e;
+    e = xc_find(xc_old, xc_nold, name);
+    if (pecc_state->ir_dump && xc_pass >= 2)
+        fprintf(stderr, "ir: %s: callers' facts %s (%d relocations, %d calls, %d recorded%s)\n", name,
+                e && !e->bad && e->relocs == e->calls && e->recs ? "taken" : "none", e ? e->relocs : 0,
+                e ? e->calls : 0, e ? e->recs : 0, e && e->bad ? ", bad" : "");
+    if (xc_pass < 2 || !e || e->bad || e->relocs != e->calls || !e->recs)
+        return NULL;
+    e->given = 1;
+    return &e->k;
+}
+
+ST_FUNC void ir_callers_begin(int pass)
+{
+    int i;
+    xc_pass = pass;
+    for (i = 0; i < xc_nnew; i++)
+        pecc_free(xc_new[i].name);
+    xc_nnew = 0;
+    for (i = 0; i < xc_nold; i++)
+        xc_old[i].given = 0;
+    xc_pend_drop();
+    if (!pass) {
+        for (i = 0; i < xc_nold; i++)
+            pecc_free(xc_old[i].name);
+        pecc_free(xc_old), pecc_free(xc_new), pecc_free(xc_pend);
+        xc_old = xc_new = NULL, xc_pend = NULL;
+        xc_nold = xc_anew = xc_apend = 0;
+    }
+}
+
+/* every relocation, in the sections that are loaded, against a static
+   function's symbol counted for it; one against the section a static
+   function is in, at its first byte (or 4 before it, a call's), makes
+   it bad (its address taken another way) */
+static void xc_count_relocs(PECCState *s1)
+{
+    Section *st = symtab_section;        /* (s1's: ir_callers_end) */
+    ElfW(Sym) *syms = (ElfW(Sym) *)st->data;
+    const char *names = (const char *)st->link->data;
+    int nsyms = (int)(st->data_offset / sizeof(ElfW(Sym))), i, j;
+    for (i = 1; i < s1->nb_sections; i++) {
+        Section *s = s1->sections[i];
+        ElfW_Rel *r, *end;
+        /* (the unwind tables name each function's first byte: not a use) */
+        if (!s || !s->reloc || !(s->sh_flags & SHF_ALLOC) || !strncmp(s->name, ".eh_frame", 9))
+            continue;
+        r = (ElfW_Rel *)s->reloc->data;
+        end = (ElfW_Rel *)(s->reloc->data + s->reloc->data_offset);
+        for (; r < end; r++) {
+            int si = (int)ELFW(R_SYM)(r->r_info);
+            ElfW(Sym) *es;
+            if (si <= 0 || si >= nsyms)
+                continue;
+            es = &syms[si];
+            if (ELFW(ST_BIND)(es->st_info) != STB_LOCAL)
+                continue;
+            if (ELFW(ST_TYPE)(es->st_info) == STT_SECTION) {
+                for (j = 1; j < nsyms; j++) {
+                    ElfW(Sym) *fs = &syms[j];
+                    if (ELFW(ST_BIND)(fs->st_info) == STB_LOCAL && ELFW(ST_TYPE)(fs->st_info) == STT_FUNC
+                        && fs->st_shndx == es->st_shndx && fs->st_name
+                        && ((int64_t)fs->st_value == r->r_addend || (int64_t)fs->st_value == r->r_addend + 4))
+                        xc_new_entry(names + fs->st_name)->bad = 1;
+                }
+                continue;
+            }
+            if (!es->st_name)
+                continue;
+            xc_new_entry(names + es->st_name)->relocs++;
+        }
+    }
+}
+
+ST_FUNC int ir_callers_end(PECCState *s1)
+{
+    int i, a, b, fails = 0;
+    PECCState *was = pecc_state;
+    if (!xc_pass)
+        return 0;
+    /* (the making is over: pecc_state is no state now) */
+    pecc_state = s1;
+    xc_count_relocs(s1);
+    pecc_state = was;
+    if (xc_pass == 1) {
+        for (i = 0; i < xc_nold; i++)
+            pecc_free(xc_old[i].name);
+        pecc_free(xc_old);
+        xc_old = xc_new, xc_nold = xc_nnew;
+        xc_new = NULL, xc_nnew = xc_anew = 0;
+        return 1;
+    }
+    for (i = 0; i < xc_nold; i++) {
+        XCallee *o = &xc_old[i], *e;
+        int ok = 1;
+        if (!o->given)
+            continue;
+        e = xc_find(xc_new, xc_nnew, o->name);
+        if (e) {
+            ok = !e->bad && e->relocs == e->calls;
+            for (a = 0; ok && a < IR_CALL_ARGS; a++) {
+                if (e->recs && (e->k.hi[a] > o->k.hi[a] || e->k.lo[a] < o->k.lo[a]))
+                    ok = 0;
+                for (b = 0; e->recs && b < IR_CALL_ARGS; b++)
+                    if (e->k.k[a][b] < o->k.k[a][b])
+                        ok = 0;
+            }
+        }
+        if (!ok)
+            o->bad = 1, fails++;
+    }
+    return fails;
+}
+
 /* keep f, the function sym just written again, for inlining: static, or
    global and not weak (a library linked at a fixed place, no PLT: nothing
    takes its place); with dump, why not to stderr */
@@ -8455,6 +8702,12 @@ static int xk_inline(IRFunc *f, int *grown, int *frame)
                 continue;
             if (!pecc_opt(pecc_state, OPTI_IRINLINE))
                 continue;
+            /* (OPTI_IRCALLERS: a call of the function, its kept IR made
+               with what its calls give) */
+            if (xc_pass) {
+                xc_record_call = 0;
+                ir_call_record(f, &f->b[i].ins[j]);
+            }
             xk_inline_call(f, i, j, k, stackv, from, after, frame);
             grown[once ? 3 : k->asked != 0] += k->size;
             grown[2] += k->frame;
@@ -14283,6 +14536,12 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
         memcpy(f->borrow, ir_pc_borrow, sizeof f->borrow);
     for (i = 0; i < 16; i++)
         f->borrows |= f->borrow[i] == 1 || f->borrow[i] == 2;
+    /* OPTI_IRCALLERS: what its calls give (a static function), and the
+       calls this making records (none yet) */
+    xc_pend_drop();
+    ir_call_want = xc_want, ir_call_put = xc_put;
+    if (xc_pass >= 2 && (sym->type.t & VT_STATIC))
+        f->callf = xc_facts(get_tok_str(sym->v, NULL));
     L.base = func_ind, L.end = ind, L.code = copy;
     ir_vars(f, 33);
     for (i = 0; i < 16; i++)
@@ -14744,6 +15003,12 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
         ir_verify_ex(f, 1);
         if (f->fail)
             goto out;
+    }
+
+    /* OPTI_IRCALLERS: the calls of static functions as they are written */
+    if (xc_pass) {
+        xc_record_call = 1;
+        ir_call_record(f, NULL);
     }
 
     /* ---- lowering ---- */
@@ -15668,6 +15933,12 @@ ST_FUNC int ir_function(Sym *sym, int rel_start, int dump)
         ir_heat_free(heat);
     }
     pecc_free(reg), pecc_free(keep);
+    /* (OPTI_IRCALLERS: its calls are those recorded only when the IR
+       wrote it; else the code as it was calls, unrecorded) */
+    if (r == 1)
+        xc_pend_commit();
+    else
+        xc_pend_drop();
     /* IR.11: a function the IR left as it was (inline asm, intrinsics'
        VEX code, ...) placed at 32 bytes in its own section, so that where
        its loops fall does not move with the functions before it */

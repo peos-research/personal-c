@@ -241,10 +241,29 @@ static unsigned getclock_ms(void)
     return ts.tv_sec*1000 + (ts.tv_nsec+500000)/1000000;
 }
 
+#ifdef PECC_TARGET_X86_64
+/* OPTI_IRCALLERS: a file compiled here (C or Personal C, by its type or
+   its name), not an object, archive or assembly */
+static int callers_source(struct filespec *f)
+{
+    int ty = f->type & AFF_TYPE_MASK;
+    const char *e = strrchr(f->name, '.');
+    if (f->type & AFF_TYPE_LIB)
+        return 0;
+    if (ty == AFF_TYPE_C || ty == AFF_TYPE_PC)
+        return 1;
+    return ty == AFF_TYPE_NONE && e && (!strcmp(e, ".c") || !strcmp(e, ".pc") || !strcmp(e, ".ph"));
+}
+#endif
+
 int main(int argc, char **argv)
 {
     PECCState *s, *s1;
     int ret, opt, n = 0, t = 0, done;
+    /* OPTI_IRCALLERS: the making of the file (0: one making; 1 the first,
+       2 a later one, 3 the last, without the facts: they did not hold),
+       the file it makes */
+    int callers = 0, callers_n = 0, callers_round = 0;
     unsigned start_time = 0, end_time = 0;
     const char *first_file;
     int argc0 = argc;
@@ -328,6 +347,27 @@ redo:
             --n;
     }
 
+#ifdef PECC_TARGET_X86_64
+    /* OPTI_IRCALLERS: one file made more than once, into an object, or
+       linked when it is the only one (static functions are known by
+       name: two files' would be one); the first making quiet (its
+       warnings are the later one's) */
+    if (!callers && (s->output_type == PECC_OUTPUT_OBJ || s->output_type == PECC_OUTPUT_EXE
+                     || s->output_type == PECC_OUTPUT_DLL)
+        && !s->to_c && !s->option_r && !s->just_deps && s->nb_files > n
+        && pecc_opt(s, OPTI_IR) && pecc_opt(s, OPTI_IRRANGE) && pecc_opt(s, OPTI_IRCALLERS)
+        && callers_source(s->files[n])) {
+        int i, srcs = 0;
+        for (i = 0; i < s->nb_files; i++)
+            srcs += callers_source(s->files[i]);
+        if (s->output_type == PECC_OUTPUT_OBJ || srcs == 1)
+            callers = 1, callers_n = n, callers_round = 0;
+    }
+    if (callers == 1)
+        s->warn_none = 1;
+    ir_callers_begin(callers == 3 ? 0 : callers);
+#endif
+
     /* compile or add each files or library */
     first_file = NULL;
     while (0 == ret) {
@@ -362,6 +402,24 @@ redo:
             gen_makedeps(s, s->outfile && strcmp(s->outfile, "-") ? s->outfile
                             : to_c_outputfile(first_file), s->deps_outfile);
     } else if (0 == ret) {
+#ifdef PECC_TARGET_X86_64
+        /* OPTI_IRCALLERS: another making when the first is done, or when
+           a function's facts did not hold (dropped: at most 8 times, then
+           once without any) */
+        if (callers == 1 || callers == 2) {
+            int more = ir_callers_end(s);
+            if (more) {
+                callers = callers == 1 || ++callers_round < 8 ? 2 : 3;
+                pecc_delete(s);
+                n = callers_n;
+                goto redo;
+            }
+        }
+        if (callers) {
+            ir_callers_begin(0);
+            callers = 0;
+        }
+#endif
         if (!s->outfile)
             s->outfile = default_outputfile(s, first_file);
         if (!s->just_deps)
@@ -370,6 +428,12 @@ redo:
             gen_makedeps(s, s->outfile, s->deps_outfile);
     }
 
+#ifdef PECC_TARGET_X86_64
+    if (callers) { /* (the making failed) */
+        ir_callers_begin(0);
+        callers = 0;
+    }
+#endif
     done = 1;
     if (t)
         done = 0; /* more tests with -dt -E */

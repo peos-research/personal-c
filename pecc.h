@@ -1721,7 +1721,7 @@ enum { OPTI_REGS, OPTI_ADDR, OPTI_LOOPS, OPTI_REGVARS, OPTI_INLINE, OPTI_STACKSH
        OPTI_MERGE, OPTI_FPREGS, OPTI_INLLOCALS, OPTI_VECTOR, OPTI_IR, OPTI_IRINLINE, OPTI_IRVECTOR, OPTI_IRSPEC,
        OPTI_IRPROFILE, OPTI_IRSHORT, OPTI_IRLAYOUT, OPTI_IRREGS, OPTI_IRSEL, OPTI_IRVEX, OPTI_IRLOOPS,
        OPTI_IRSLP, OPTI_IRLEAF, OPTI_IRMEMV, OPTI_IRJTAB, OPTI_IRSTR, OPTI_IRSPLIT, OPTI_IRHINT, OPTI_IRGUESS, OPTI_IRRET, OPTI_IRORDER, OPTI_IRWRAP,
-       OPTI_IRSINK, OPTI_IRDISPATCH, OPTI_IRRANGE, OPTI_IRJOIN, OPTI_IRBORROW, OPTI_COUNT };
+       OPTI_IRSINK, OPTI_IRDISPATCH, OPTI_IRRANGE, OPTI_IRJOIN, OPTI_IRBORROW, OPTI_IRCALLERS, OPTI_COUNT };
 /* OPTI_IRJTAB: a switch made a table (x86_64-ir.c's xj_chain, peccgen.c's
    gcase_flat): this many values at least, this many of each 100 from the
    lowest to the highest, at most this far apart */
@@ -1764,6 +1764,13 @@ ST_FUNC int pecc_opt_twice_name(int v);
 #ifdef PECC_TARGET_X86_64
 ST_FUNC int ir_function(Sym *sym, int rel_start, int dump);
 ST_FUNC void ir_end_file(void);
+/* OPTI_IRCALLERS (PECC-IR.md 8): a file made more than once. Making
+   pass 1 records what every call of a static function passes; pass 2
+   (and on) uses it in the callee and records again; 0 neither.
+   ir_callers_end, after a making: whether another is needed (pass 1, or
+   a fact some call no longer gives, its function's facts dropped) */
+ST_FUNC void ir_callers_begin(int pass);
+ST_FUNC int ir_callers_end(PECCState *s1);
 #endif
 ST_DATA int ir_bad, ir_rewritten, ir_alloca, ir_noframe, ir_wrap_pro, ir_wrap_r0, ir_wrap_r1;
 /* OPTI_IR: the function's labels whose address is taken (an ELF symbol,
