@@ -1387,6 +1387,75 @@ static bool union_read_ok(struct node *m)
 /* whether the tree n assigns, moves or takes the address of sym */
 static struct node *change_ok;  /* an index x++ asked about: its own change does not count */
 
+/* v of v.f.g (only '.', at least one): a local variable, else NULL */
+static struct sym *dot_root(const struct node *e)
+{
+    e = unparen((struct node *)e);
+    if (!e || e->kind != N_MEMBER || !e->op || strcmp(e->op, "."))
+        return NULL;
+    while (e && e->kind == N_MEMBER && e->op && !strcmp(e->op, "."))
+        e = unparen(e->a);
+    return is_local_var(e) ? e->sym : NULL;
+}
+
+/* a struct with no union in it at any depth (through fields and arrays):
+ * one field's bytes are no other's */
+static bool struct_plain(const struct type *t, int depth)
+{
+    while (t && t->kind == TY_ARRAY)
+        t = t->base;
+    if (!t || t->kind == TY_UNION)
+        return false;
+    if (t->kind != TY_STRUCT)
+        return true;
+    if (!t->tag || !t->tag->complete || depth > 8)
+        return false;
+    for (int i = 0; i < t->tag->nfields; i++)
+        if (!struct_plain(t->tag->fields[i].type, depth + 1))
+            return false;
+    return true;
+}
+
+/* before a function is checked: each local variable whose address (of it
+ * or of a part, &v, &v.f, &v.a[i]) is taken other than as an argument of
+ * a call, by name, of a function of Personal C's types to a borrow pointer
+ * parameter, whose borrow ends with the call (4.3), addr_escapes; what
+ * such an address reaches may change behind the variable's name (a borrow
+ * kept, a raw pointer). Its known checks of fields (index_key) need it
+ * for the whole function, a loop's later statements running before its
+ * earlier ones */
+static void escapes_scan(struct node *n, bool lent)
+{
+    if (!n)
+        return;
+    if (n->kind == N_UNARY && n->op && !strcmp(n->op, "&") && !lent) {
+        struct sym *r[4];
+        int k = expr_roots(n->a, r, 4);
+        for (int i = 0; i < k; i++)
+            r[i]->addr_escapes = true;
+    }
+    if (n->kind == N_CALL) {
+        struct node *uc = unparen(n->a);
+        struct type *f = uc && uc->kind == N_IDENT && uc->sym && uc->sym->kind == S_FUNC ? type_func_of(uc->sym->type)
+                                                                                           : NULL;
+        escapes_scan(n->a, false);
+        for (int i = 0; i < n->nlist; i++) {
+            struct type *pt = f && f->safe && i < f->nparams ? f->params[i].type : NULL;
+            struct node *a = unparen(n->list[i]);
+            bool l = pt && pt->kind == TY_PTR && (pt->own == OWN_BORROW || pt->own == OWN_BORROW_MUT) &&
+                     a->kind == N_UNARY && a->op && !strcmp(a->op, "&");
+            escapes_scan(a, l);
+        }
+        return;
+    }
+    escapes_scan(n->a, false);
+    escapes_scan(n->b, false);
+    escapes_scan(n->c, false);
+    escapes_scan(n->d, false);
+    for (int i = 0; i < n->nlist; i++)
+        escapes_scan(n->list[i], false);
+}
+
 static bool changes(struct node *n, struct sym *sym)
 {
     if (!n || n == change_ok)
@@ -1398,6 +1467,10 @@ static bool changes(struct node *n, struct sym *sym)
     case N_POSTINC:
     case N_POSTDEC:
         if (expr_root(n->a) == sym && unparen(n->a)->kind == N_IDENT)
+            return true;
+        /* a field of it, at any depth through '.': the whole of it (a
+           known check of v.f names v) */
+        if (dot_root(n->a) == sym)
             return true;
         break;
     case N_UNARY:
@@ -1517,6 +1590,23 @@ static const char *index_key(const struct node *e, struct made *m)
             return NULL;
         m->deps[m->ndeps++] = e->sym;
         return fmt("#%p", (void *)e->sym);
+    case N_MEMBER: {
+        /* v.f of a local struct whose address is only lent to calls,
+           with no union in it: only an assignment to v or its fields, a
+           move of it or its address changes v.f (changes) */
+        struct sym *r = dot_root(e);
+        const struct node *v = e;
+        while (v->kind == N_MEMBER)
+            v = unparen(v->a);
+        if (!r || r->addr_escapes || m->ndeps == 8 || !narrow_int(e->type) || e->type->atomic ||
+            e->type->is_volatile || !v->type || v->type->kind != TY_STRUCT || !struct_plain(v->type, 0))
+            return NULL;
+        m->deps[m->ndeps++] = r;
+        const char *path = "";
+        for (v = e; v->kind == N_MEMBER; v = unparen(v->a))
+            path = fmt(".%s%s", v->name, path);
+        return fmt("#%p%s", (void *)r, path);
+    }
     case N_NUM:
     case N_CHAR:
         return toks[e->first].text;
@@ -4448,6 +4538,7 @@ void check_unit(void)
                     slice_use(p->type, n->first);
             }
             if (n->body) {
+                escapes_scan(n->body, false);
                 stmt(n->body);
                 goto_rule(n);
                 case_rule(n->body);

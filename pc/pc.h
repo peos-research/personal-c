@@ -242,6 +242,7 @@ struct sym {
     int scope_end;              /* last token of its scope (locals) */
     int id;                     /* flow.c's index (locals of one function), -1 */
     bool addr_taken;
+    bool addr_escapes;          /* &v or &v.f... other than as a call's borrow argument (check.c) */
     struct sym *borrows_from;   /* a borrow variable: what its value borrows (check.c) */
     struct node *guard_lock;    /* a LockGuard variable: the lock() that made it (check.c) */
 };

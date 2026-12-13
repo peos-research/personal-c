@@ -1,0 +1,124 @@
+/* A check known of a local struct's field (PERSONALC.md 6, "a check made
+ * once"): r.p + 1 < len(d) tested, d[r.p + 1] after it has no check of
+ * its own while nothing can change r.p. test.rc counts the checks of
+ * --to-c's C per function: guarded none; each of the others one, r.p
+ * changed between the test and the read (by an assignment, a call given
+ * &r, a borrow of r kept and written, a whole-struct assignment) or a
+ * field of a union. */
+#include <stdint.h>
+#include <stdio.h>
+
+struct rd {
+    pc_size p;
+    uint32_t n;
+};
+
+union both {
+    pc_size p;
+    uint32_t w[2];
+};
+
+struct holder {
+    pc_size p;
+    union both u;
+};
+
+static void step(borrow mut struct rd *r)
+{
+    r->p += 1;
+}
+
+static uint32_t guarded(borrow Slice<const uint8_t> d)
+{
+    struct rd r;
+    uint32_t h = 0;
+    r.p = 0;
+    r.n = 0;
+    while (r.p + 1 < len(d)) {
+        h = h * 31 + d[r.p + 1];
+        step(&r);
+    }
+    return h;
+}
+
+static uint32_t assigned(borrow Slice<const uint8_t> d)
+{
+    struct rd r;
+    r.p = 0;
+    r.n = 0;
+    if (r.p + 1 < len(d)) {
+        r.p += 3;
+        return d[r.p + 1];
+    }
+    return 0;
+}
+
+static uint32_t called(borrow Slice<const uint8_t> d)
+{
+    struct rd r;
+    r.p = len(d) - 3;
+    r.n = 0;
+    if (r.p + 1 < len(d)) {
+        step(&r);
+        return d[r.p + 1];
+    }
+    return 0;
+}
+
+static uint32_t kept(borrow Slice<const uint8_t> d)
+{
+    struct rd r;
+    r.p = 0;
+    r.n = 0;
+    struct rd *q;
+    unsafe { q = (struct rd *)&r; }
+    if (r.p + 1 < len(d)) {
+        unsafe { q->p = 4; }
+        return d[r.p + 1];
+    }
+    return 0;
+}
+
+static uint32_t whole(borrow Slice<const uint8_t> d)
+{
+    struct rd r, o;
+    r.p = 0;
+    r.n = 0;
+    o.p = 5;
+    o.n = 0;
+    if (r.p + 1 < len(d)) {
+        r = o;
+        return d[r.p + 1];
+    }
+    return 0;
+}
+
+static uint32_t unioned(borrow Slice<const uint8_t> d)
+{
+    struct holder h;
+    pc_size ok = 0;
+    h.p = 0;
+    unsafe {
+        h.u.p = 0;
+        ok = h.u.p + 1 < len(d);
+    }
+    if (ok) {
+        unsafe {
+            if (h.u.p + 1 < len(d)) {
+                h.u.w[0] = 2;
+                return d[h.u.p + 1];
+            }
+        }
+    }
+    return 0;
+}
+
+int main(void)
+{
+    uint8_t b[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    unsafe {
+        printf("%u %u\n", guarded(b), called(b));
+        fflush(stdout);
+    }
+    return (int)(assigned(b) + kept(b) + whole(b) + unioned(b));
+}
