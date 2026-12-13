@@ -355,7 +355,7 @@ redo:
     if (!callers && (s->output_type == PECC_OUTPUT_OBJ || s->output_type == PECC_OUTPUT_EXE
                      || s->output_type == PECC_OUTPUT_DLL)
         && !s->to_c && !s->option_r && !s->just_deps && s->nb_files > n
-        && pecc_opt(s, OPTI_IR) && pecc_opt(s, OPTI_IRRANGE) && pecc_opt(s, OPTI_IRCALLERS)
+        && pecc_opt(s, OPTI_IR) && pecc_opt(s, OPTI_IRRANGE) && (pecc_opt(s, OPTI_IRCALLERS) || pecc_opt(s, OPTI_IRRETURNS))
         && callers_source(s->files[n])) {
         int i, srcs = 0;
         for (i = 0; i < s->nb_files; i++)

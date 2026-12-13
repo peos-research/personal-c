@@ -199,6 +199,16 @@ typedef struct IRCallFacts {
 /* the general register argument i arrives in */
 static const unsigned char ir_call_reg[IR_CALL_ARGS] = { 7, 6, 2, 1, 8, 9 };
 
+/* IR.8 (OPTI_IRRETURNS): what holds of a function's result (rax, a
+   64-bit integer) at every return: lo <= r <= hi; k[j] >= 0, r + k[j] <=
+   a_j, the j-th argument register as the function was entered */
+typedef struct IRRetFacts {
+    uint64_t lo, hi;
+    signed char k[IR_CALL_ARGS];
+} IRRetFacts;
+/* the target's: what the callee of call in returns, or NULL */
+static const IRRetFacts *(*ir_ret_get)(IRFunc *f, IRIns *in);
+
 /* IR.9 (PECC-IR.md 9): a branch profile's counts, kept by the
    lifted code's offsets, which every pass's instructions carry (orig) and
    which are the same with a profile and without one. The target fills it
@@ -3793,6 +3803,9 @@ static void rr_cond(RCtx *c, int v, int t, int depth)
     }
 }
 
+static IRBlock *rr_way_in(RCtx *c, int b);
+static void rr_ret_facts(RCtx *c, int b);
+
 /* every reachable block's own facts (its one way in, when that is one way
    of a conditional branch), each linked under the values it names. A
    fact of block g holds in every block g dominates (rr_holds). Found
@@ -3826,43 +3839,29 @@ static void rr_gather(RCtx *c, int *rpo, int nrpo)
                 }
         c->nentry = c->fn[0] = c->nfact;
     }
+    if (ir_ret_get) {
+        c->curg = 0;
+        rr_ret_facts(c, 0);
+        c->fn[0] = c->nfact;
+    }
     for (b = 0; b < c->nb; b++) {
-        IRBlock *B = &f->b[b], *P;
+        IRBlock *P;
         if (b == 0)
             continue;
         c->fs[b] = c->nfact;
         if (c->idom[b] < 0)
             continue;
-        if (B->npred != 1) {
-            /* OPTI_IRINDUCT: a loop's head whose every other way in
-               comes from inside the loop (b dominates it): its one way
-               from outside is the way it was first entered, and what
-               held there of values made before the loop holds while the
-               loop lasts (no value changes; none of b's parameters is
-               named, each made before b) */
-            int p = -1, j;
-            if (!ir_induct_on)
-                continue;
-            for (j = 0; j < B->npred; j++) {
-                int q = B->pred[j];
-                if (c->idom[q] >= 0 && ir_dom_fast(c->pre, c->post, b, q))
-                    continue;
-                if (p >= 0 && q != p)
-                    break;
-                p = q;
-            }
-            if (j < B->npred || p < 0)
-                continue;
-            P = &f->b[p];
-        } else
-            P = &f->b[B->pred[0]];
-        if (P->term != IRT_CBR || P->ibr || P->succ[0].to == P->succ[1].to)
-            continue;
+        P = rr_way_in(c, b);
+        if (P && P->term == IRT_CBR && !P->ibr && P->succ[0].to != P->succ[1].to) {
+            c->curg = b;
+            if (P->succ[0].to == b)
+                rr_cond(c, P->cond, 1, 0);
+            else if (P->succ[1].to == b)
+                rr_cond(c, P->cond, 0, 0);
+        }
         c->curg = b;
-        if (P->succ[0].to == b)
-            rr_cond(c, P->cond, 1, 0);
-        else if (P->succ[1].to == b)
-            rr_cond(c, P->cond, 0, 0);
+        if (ir_ret_get)
+            rr_ret_facts(c, b);
         c->fn[b] = c->nfact - c->fs[b];
     }
     for (i = 0; i < nrpo; i++) {
@@ -3885,6 +3884,68 @@ static void rr_gather(RCtx *c, int *rpo, int nrpo)
             rr_link(c, c->fact[i].sa, i);
             rr_link(c, c->fact[i].sb, i);
         }
+    }
+}
+
+/* the block whose conditional branch block b's facts come from: its one
+   way in, or (OPTI_IRINDUCT) a loop's head's one way from outside; else
+   NULL */
+static IRBlock *rr_way_in(RCtx *c, int b)
+{
+    IRFunc *f = c->f;
+    IRBlock *B = &f->b[b];
+    int p = -1, j;
+    if (B->npred == 1)
+        return &f->b[B->pred[0]];
+    /* OPTI_IRINDUCT: a loop's head whose every other way in comes from
+       inside the loop (b dominates it): its one way from outside is the
+       way it was first entered, and what held there of values made before
+       the loop holds while the loop lasts (no value changes; none of b's
+       parameters is named, each made before b) */
+    if (!ir_induct_on || B->npred < 1)
+        return NULL;
+    for (j = 0; j < B->npred; j++) {
+        int q = B->pred[j];
+        if (c->idom[q] >= 0 && ir_dom_fast(c->pre, c->post, b, q))
+            continue;
+        if (p >= 0 && q != p)
+            return NULL;
+        p = q;
+    }
+    return p >= 0 ? &f->b[p] : NULL;
+}
+
+/* OPTI_IRCALLERS (irreturns): what a call's callee returns, facts of
+   block b (the call's: its result is made there, read only where the
+   call has been): its range and result + k <= the value of argument j */
+static void rr_ret_facts(RCtx *c, int b)
+{
+    IRFunc *f = c->f;
+    IRBlock *B = &f->b[b];
+    int j, a, res;
+    for (j = 0; j < B->nins; j++) {
+        IRIns *in = &f->b[b].ins[j];
+        const IRRetFacts *rf;
+        if (in->op != IR_CALL || !in->dst || !(rf = ir_ret_get(f, in)))
+            continue;
+        /* its result in rax: the CALLRES 0 after it */
+        res = 0;
+        for (a = j + 1; a < B->nins && a <= j + 4; a++)
+            if (B->ins[a].op == IR_CALLRES && B->ins[a].a == in->dst && B->ins[a].imm == 0 && B->ins[a].dst)
+                res = B->ins[a].dst;
+        if (!res || res >= c->nv)
+            continue;
+        if ((rf->lo || rf->hi != ~(uint64_t)0) && c->eon)
+            c->eon[res] = 1, c->erng[res] = rr_mk(rf->lo, rf->hi);
+        for (a = 0; a < IR_CALL_ARGS && a < in->naux; a++) {
+            int v = in->aux[a] ? ir_res(f, in->aux[a]) : 0;
+            if (rf->k[a] < 0 || !v || v >= c->nv || f->v[v].t != IRT_I64)
+                continue;
+            rr_add_fact(c, IRC_ULE, 64, res, v);
+            if (c->nfact && c->fact[c->nfact - 1].a == res && c->fact[c->nfact - 1].b == v)
+                c->fact[c->nfact - 1].k = rf->k[a];
+        }
+        in = &f->b[b].ins[j];
     }
 }
 
@@ -4804,7 +4865,7 @@ static int rr_open(RCtx *c, IRFunc *f, int trap, int **rpo, int *nrpo, int **ord
     c->sbusy = pecc_mallocz(nv + 1);
     c->lememo = pecc_mallocz(RR_LEMEMO * sizeof *c->lememo);
     c->small = pecc_malloc((nv + 1) * sizeof *c->small);
-    if (f->callf)
+    if (f->callf || ir_ret_get)
         c->erng = pecc_malloc((nv + 1) * sizeof *c->erng), c->eon = pecc_mallocz(nv + 1);
     for (i = 0; i <= nv; i++)
         c->small[i] = -2, c->head[i] = -1;
@@ -4968,6 +5029,7 @@ static void ir_call_record(IRFunc *f, IRIns *only)
     return;
 any:
     ok = rr_open(&C, f, 0, &rpo, &nrpo, &order);
+    C.ind = ir_induct_on;   /* (rule 7 too: no search before it to keep the budget of) */
     for (b = 0; b < f->nblocks; b++)
         for (j = 0; j < f->b[b].nins; j++) {
             IRIns *in = &f->b[b].ins[j];
@@ -4977,6 +5039,70 @@ any:
             ir_call_put(f, in, &k);
         }
     rr_close(&C, rpo, order);
+}
+
+/* OPTI_IRRETURNS: what holds of f's result (rax) at every return, into
+   *out: 0 when nothing is known (a return without rax's value, a jump to
+   another function in a return's place, the dominators not found) */
+static int ir_ret_record(IRFunc *f, IRRetFacts *out)
+{
+    static const signed char ks[] = { 0, 1, 2, 4, 8 };
+    RCtx C;
+    int *rpo, *order, nrpo, b, j, a, q, ev[IR_CALL_ARGS] = { 0 }, any = 0, ok;
+    out->lo = ~(uint64_t)0, out->hi = 0;
+    for (a = 0; a < IR_CALL_ARGS; a++)
+        out->k[a] = 32;
+    for (b = 0; b < f->nblocks; b++)
+        for (j = 0; j < f->b[b].nins; j++)
+            if (f->b[b].ins[j].op == IR_CALL && (f->b[b].ins[j].conv & IR_CONV_TAIL))
+                return 0;
+    for (j = 0; j < f->b[0].nins; j++) {
+        IRIns *in = &f->b[0].ins[j];
+        if (in->op == IR_ENTRY && in->dst)
+            for (a = 0; a < IR_CALL_ARGS; a++)
+                if (in->imm == ir_call_reg[a] && !ev[a])
+                    ev[a] = in->dst;
+    }
+    ok = rr_open(&C, f, 0, &rpo, &nrpo, &order);
+    C.ind = ir_induct_on;   /* (rule 7 too: no search before it to keep the budget of) */
+    for (b = 0; ok && b < f->nblocks; b++) {
+        IRBlock *B = &f->b[b];
+        int v;
+        RRng r;
+        if (B->term != IRT_RET || C.idom[b] < 0)
+            continue;
+        v = B->nret > 0 && B->ret[0] ? ir_res(f, B->ret[0]) : 0;
+        if (!v || v >= C.nv || f->v[v].t != IRT_I64) {
+            ok = 0;
+            break;
+        }
+        any = 1;
+        C.steps = 0, C.lgen++;
+        r = rr_rng(&C, v, b, 0);
+        if (r.lo < out->lo)
+            out->lo = r.lo;
+        if (r.hi > out->hi)
+            out->hi = r.hi;
+        for (a = 0; a < IR_CALL_ARGS; a++) {
+            int best = -1;
+            if (!ev[a] || out->k[a] < 0)
+                continue;
+            for (q = 0; q < (int)sizeof ks && ks[q] <= out->k[a]; q++) {
+                C.steps = 0, C.lgen++;
+                if (!rr_le(&C, v, ks[q], ev[a], b, 0))
+                    break;
+                best = ks[q];
+            }
+            out->k[a] = (signed char)best;
+        }
+    }
+    rr_close(&C, rpo, order);
+    if (!ok || !any)
+        return 0;
+    for (a = 0; a < IR_CALL_ARGS; a++)
+        if (out->k[a] == 32 || !ev[a])
+            out->k[a] = -1;
+    return 1;
 }
 
 /* IR.8: index i as the code makes it, x + k: *x, *k, *w the width of the

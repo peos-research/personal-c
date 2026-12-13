@@ -1,0 +1,57 @@
+/* What a static function returns, as facts after each call of it (-O2
+ * -fopt-irreturns, IR.8; test.rc builds this with and without it, and
+ * with -fopt-range-trap, and counts the checks left): text_end returns at
+ * most len(s), so count_at's loop to it reads url[i] with no check;
+ * past_end may return len(s) + 1, so count_past keeps its check, and
+ * stops the program at the end. The file is made twice: the first making
+ * records what each function returns, the second uses it and records it
+ * again. */
+#include <stdint.h>
+#include <stdio.h>
+
+static pc_size text_end(borrow Slice<const char> s)
+{
+    pc_size n = 0;
+    while (n < len(s) && s[n] != 0)
+        n++;
+    return n;
+}
+
+static pc_size past_end(borrow Slice<const char> s)
+{
+    pc_size n = 0;
+    while (n < len(s) && s[n] != 0)
+        n++;
+    return n + 1;
+}
+
+uint32_t count_at(borrow Slice<const char> url)
+{
+    pc_size b = text_end(url);
+    uint32_t h = 0;
+    for (pc_size i = 0; i < b; i++)
+        if (url[i] == '@')
+            h++;
+    return h;
+}
+
+uint32_t count_past(borrow Slice<const char> url)
+{
+    pc_size b = past_end(url);
+    uint32_t h = 0;
+    for (pc_size i = 0; i < b; i++)
+        if (url[i] == '@')
+            h++;
+    return h;
+}
+
+int main(void)
+{
+    char a[12] = { 'u', '@', 'h', '@', 0, '@', 'x', 0, 0, 0, 0, 0 };
+    char full[4] = { '@', '@', 'b', '@' };
+    unsafe {
+        printf("%u %u %u\n", count_at(a), count_at(full), count_past(a));
+        fflush(stdout);
+    }
+    return (int)count_past(full);
+}

@@ -7914,7 +7914,16 @@ typedef struct XCallee {
     char *name;
     int calls, recs, relocs, bad, given;
     IRCallFacts k;
+    /* OPTI_IRRETURNS: what it returns (rrecs: its makings recorded,
+       rnone: one of them knew nothing), given to its callers (rgiven) */
+    int rrecs, rnone, rbad, rgiven;
+    IRRetFacts r;
 } XCallee;
+/* OPTI_IRRETURNS: the function being made's own returns (xc_pret_on 1:
+   r; 2: nothing known), into the table when it is written */
+static int xc_pret_on;
+static char *xc_pret_name;
+static IRRetFacts xc_pret;
 static int xc_pass;
 static XCallee *xc_old, *xc_new;        /* the making before's; this one's */
 static int xc_nold, xc_nnew, xc_anew;
@@ -7981,6 +7990,21 @@ static void xc_pend_drop(void)
     for (i = 0; i < xc_npend; i++)
         pecc_free(xc_pend[i].name);
     xc_npend = 0;
+    pecc_free(xc_pret_name);
+    xc_pret_name = NULL, xc_pret_on = 0;
+}
+
+/* OPTI_IRRETURNS: what the static function call in calls returns, from
+   the making before: some making of it recorded, none knowing nothing */
+static const IRRetFacts *xc_ret_get(IRFunc *f, IRIns *in)
+{
+    const char *name = xc_callee(in);
+    XCallee *e;
+    (void)f;
+    if (xc_pass < 2 || !name || !(e = xc_find(xc_old, xc_nold, name)) || !e->rrecs || e->rnone || e->rbad)
+        return NULL;
+    e->rgiven = 1;
+    return &e->r;
 }
 
 /* the function's calls into this making's table (it was written again) */
@@ -8019,6 +8043,35 @@ static void xc_pend_commit(void)
         e->recs++;
         e->calls += p->call;
     }
+    if (xc_pret_on && xc_pret_name) {
+        XCallee *e = xc_new_entry(xc_pret_name);
+        if (pecc_state->ir_dump) {
+            fprintf(stderr, "ir: making %d: %s returns", xc_pass, xc_pret_name);
+            if (xc_pret_on == 2)
+                fprintf(stderr, " (nothing known)");
+            else {
+                fprintf(stderr, " %llu..%llu", (unsigned long long)xc_pret.lo, (unsigned long long)xc_pret.hi);
+                for (a = 0; a < IR_CALL_ARGS; a++)
+                    if (xc_pret.k[a] >= 0)
+                        fprintf(stderr, " r+%d<=a%d", xc_pret.k[a], a);
+            }
+            fprintf(stderr, "\n");
+        }
+        if (xc_pret_on == 2)
+            e->rnone = 1;
+        else if (!e->rrecs)
+            e->r = xc_pret;
+        else {
+            if (xc_pret.lo < e->r.lo)
+                e->r.lo = xc_pret.lo;
+            if (xc_pret.hi > e->r.hi)
+                e->r.hi = xc_pret.hi;
+            for (a = 0; a < IR_CALL_ARGS; a++)
+                if (xc_pret.k[a] < e->r.k[a])
+                    e->r.k[a] = xc_pret.k[a];
+        }
+        e->rrecs++;
+    }
     xc_pend_drop();
 }
 
@@ -8046,7 +8099,7 @@ ST_FUNC void ir_callers_begin(int pass)
         pecc_free(xc_new[i].name);
     xc_nnew = 0;
     for (i = 0; i < xc_nold; i++)
-        xc_old[i].given = 0;
+        xc_old[i].given = xc_old[i].rgiven = 0;
     xc_pend_drop();
     if (!pass) {
         for (i = 0; i < xc_nold; i++)
@@ -8117,6 +8170,21 @@ ST_FUNC int ir_callers_end(PECCState *s1)
         xc_old = xc_new, xc_nold = xc_nnew;
         xc_new = NULL, xc_nnew = xc_anew = 0;
         return 1;
+    }
+    /* OPTI_IRRETURNS: a function whose returns were given, recorded again
+       knowing at least as much at every return */
+    for (i = 0; i < xc_nold; i++) {
+        XCallee *o = &xc_old[i], *e;
+        int ok;
+        if (!o->rgiven)
+            continue;
+        e = xc_find(xc_new, xc_nnew, o->name);
+        ok = e && e->rrecs && !e->rnone && e->r.lo >= o->r.lo && e->r.hi <= o->r.hi;
+        for (a = 0; ok && a < IR_CALL_ARGS; a++)
+            if (o->r.k[a] >= 0 && e->r.k[a] < o->r.k[a])
+                ok = 0;
+        if (!ok)
+            o->rbad = 1, fails++;
     }
     for (i = 0; i < xc_nold; i++) {
         XCallee *o = &xc_old[i], *e;
@@ -14541,7 +14609,8 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
        calls this making records (none yet) */
     xc_pend_drop();
     ir_call_want = xc_want, ir_call_put = xc_put;
-    if (xc_pass >= 2 && (sym->type.t & VT_STATIC))
+    ir_ret_get = xc_pass >= 2 && pecc_opt(pecc_state, OPTI_IRRETURNS) ? xc_ret_get : NULL;
+    if (xc_pass >= 2 && (sym->type.t & VT_STATIC) && pecc_opt(pecc_state, OPTI_IRCALLERS))
         f->callf = xc_facts(get_tok_str(sym->v, NULL));
     L.base = func_ind, L.end = ind, L.code = copy;
     ir_vars(f, 33);
@@ -15010,6 +15079,13 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     if (xc_pass) {
         xc_record_call = 1;
         ir_call_record(f, NULL);
+        /* OPTI_IRRETURNS: what a static function returning a 64-bit
+           integer returns (as written: its kept IR, inlined, needs none) */
+        if (pecc_opt(pecc_state, OPTI_IRRETURNS) && (sym->type.t & VT_STATIC)
+            && (sym->type.ref->type.t & VT_BTYPE) == VT_LLONG) {
+            xc_pret_name = pecc_strdup(get_tok_str(sym->v, NULL));
+            xc_pret_on = ir_ret_record(f, &xc_pret) ? 1 : 2;
+        }
     }
 
     /* ---- lowering ---- */

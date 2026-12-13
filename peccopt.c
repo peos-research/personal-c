@@ -93,6 +93,7 @@ static const struct {
     { "irborrow", 0 }, /* with ir: a .pc function's borrowed pointer parameters (the restrict ones its front writes, PERSONALC.md 6) as proven facts: what a borrow reaches no store into anything else writes; what a borrow mut reaches no access through another parameter, a global or the frame meets (ir_borrow_apart, ir_memfwd; IR.8); gcc: restrict, which C may break */
     { "ircallers", 0 }, /* with irrange: a file made twice; what every call of a static function passes (a_i + k <= a_j, a_i <= hi: ir_call_record) taken by its range pass as facts at its entry, every call checked again after (ir_callers_end; IR.8); gcc: -fipa-vrp, -fipa-cp */
     { "irinduct", 0 }, /* with irrange: a loop's facts by induction: what held on the one way into a loop holds in it (its values do not change), a counter's bounds proven by its way in and its step (ir_range; IR.8); gcc: VRP's loop-carried ranges (scev), LLVM's IndVarSimplify, ConstraintElimination */
+    { "irreturns", 0 }, /* with irrange: a file made twice (as ircallers); what a static function returning a 64-bit integer gives at every return (its range, r + k <= an argument: ir_ret_record) taken by its callers' range pass as facts after each call, every function's returns checked again after (ir_callers_end; IR.8); gcc: IPA value ranges of returns (-fipa-vrp) */
 };
 
 /* PECCState's opt_set and opt_val hold a bit per optimization */
