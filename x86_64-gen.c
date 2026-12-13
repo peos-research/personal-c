@@ -1893,7 +1893,7 @@ void gfunc_prolog(Sym *func_sym)
 {
     CType *func_type = &func_sym->type;
     X86_64_Mode mode, ret_mode;
-    int i, addr, align, size, reg_count;
+    int i, addr, align, size, reg_count, pc_def;
     PNState pst = { 0, 6, 8, 0 };
     int param_addr = 0, reg_param_index, sse_param_index;
     int pin = 0, pr[2] = { -1, -1 };
@@ -2010,6 +2010,14 @@ void gfunc_prolog(Sym *func_sym)
 
     sym = func_type->ref;
     reg_param_index = 0;
+    /* (OPTI_IRBORROW: a function of Personal C, its definition's lines a
+       .pc's or .ph's, not a C header's whose restrict is only a promise) */
+    memset(ir_pc_borrow, 0, sizeof ir_pc_borrow);
+    {
+        const char *fn = file ? file->filename : "";
+        size_t fl = strlen(fn);
+        pc_def = fl > 3 && (!strcmp(fn + fl - 3, ".pc") || !strcmp(fn + fl - 3, ".ph"));
+    }
     sse_param_index = 0;
 
     /* if the function returns a structure, then add an
@@ -2079,6 +2087,10 @@ void gfunc_prolog(Sym *func_sym)
                 if (reg_count == 1) /* pecc: where it arrives (OPTI_LEAFREGS) */
                     rv_arrive(param_addr, gfunc_pn ? pr[0] : arg_regs[reg_param_index]);
 #endif
+                if (pc_def && reg_count == 1 && !gfunc_pn && (type->t & VT_BTYPE) == VT_PTR
+                    && arg_regs[reg_param_index] < 16)
+                    ir_pc_borrow[arg_regs[reg_param_index]] = !(type->t & VT_RESTRICT) ? 3
+                        : (pointed_type(type)->t & VT_CONSTANT) ? 1 : 2;
                 for (i = 0; i < reg_count; ++i) {
                     gen_modrm64(0x89, gfunc_pn ? pr[i] : arg_regs[reg_param_index], VT_LOCAL, NULL, param_addr + i*8);
                     ++reg_param_index;

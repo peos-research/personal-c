@@ -1721,7 +1721,7 @@ enum { OPTI_REGS, OPTI_ADDR, OPTI_LOOPS, OPTI_REGVARS, OPTI_INLINE, OPTI_STACKSH
        OPTI_MERGE, OPTI_FPREGS, OPTI_INLLOCALS, OPTI_VECTOR, OPTI_IR, OPTI_IRINLINE, OPTI_IRVECTOR, OPTI_IRSPEC,
        OPTI_IRPROFILE, OPTI_IRSHORT, OPTI_IRLAYOUT, OPTI_IRREGS, OPTI_IRSEL, OPTI_IRVEX, OPTI_IRLOOPS,
        OPTI_IRSLP, OPTI_IRLEAF, OPTI_IRMEMV, OPTI_IRJTAB, OPTI_IRSTR, OPTI_IRSPLIT, OPTI_IRHINT, OPTI_IRGUESS, OPTI_IRRET, OPTI_IRORDER, OPTI_IRWRAP,
-       OPTI_IRSINK, OPTI_IRDISPATCH, OPTI_IRRANGE, OPTI_IRJOIN, OPTI_COUNT };
+       OPTI_IRSINK, OPTI_IRDISPATCH, OPTI_IRRANGE, OPTI_IRJOIN, OPTI_IRBORROW, OPTI_COUNT };
 /* OPTI_IRJTAB: a switch made a table (x86_64-ir.c's xj_chain, peccgen.c's
    gcase_flat): this many values at least, this many of each 100 from the
    lowest to the highest, at most this far apart */
@@ -1801,6 +1801,11 @@ struct ir_obj { int lo, hi, off, size; Section *sec; };
 ST_DATA struct ir_obj *ir_objs;
 ST_DATA int ir_nobjs, ir_aobjs;
 ST_FUNC void ir_obj_load(SValue *sv, int lo, int hi);
+/* OPTI_IRBORROW: the function being made, of a .pc or .ph file: per
+   general register, the restrict pointer parameter that arrives in it, as
+   Personal C made it (PERSONALC.md 6: a borrow, 1, a const T *restrict;
+   a borrow mut, 2, a T *restrict; 3 another pointer), 0 none (gfunc_prolog) */
+ST_DATA unsigned char ir_pc_borrow[16];
 /* OPTI_IR: the code [lo, hi) of a for loop under '#pragma omp simd
    reduction(+: ...)': the vectorizer may add its floating sums in any
    order (ir_simd_note) */

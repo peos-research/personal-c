@@ -182,6 +182,8 @@ typedef struct IRFunc {
     void **vprog;                    /* IR_VLOOP's programs (the target's) */
     int nvprog;
     const struct IRHeat *heat;       /* IR.9: a branch profile's counts (ir_heat_block), or NULL */
+    unsigned char borrows;           /* IR.8: some borrow[] is 1 or 2 */
+    unsigned char borrow[16];        /* IR.8 (OPTI_IRBORROW): per general register, the .pc pointer parameter whose entry value it is: 1 borrow, 2 borrow mut, 3 another (pecc.h's ir_pc_borrow) */
 } IRFunc;
 
 /* IR.9 (PECC-IR.md 9): a branch profile's counts, kept by the
@@ -4570,6 +4572,9 @@ static int ir_range(IRFunc *f, int trap)
     RCtx C;
     if (nb < 2)
         return 0;
+    /* a block no way reaches that still jumps into one would bring that
+       block's parameters its own unknown values */
+    rr_prune(f);
     memset(&C, 0, sizeof C);
     C.f = f, C.nb = nb, C.nv = nv, C.maxsteps = trap ? 8 * RR_STEPS : RR_STEPS;
     C.idom = pecc_malloc(nb * sizeof *C.idom);
@@ -6873,14 +6878,115 @@ static int ir_shift_remask(IRFunc *f)
     return n;
 }
 
+/* IR.8 (OPTI_IRBORROW): the pointer parameters (f->borrow: their
+   registers, a bit each) whose entry values value v is made from, through
+   additions, subtractions and addresses */
+static unsigned ir_ptr_params(IRFunc *f, int v, int depth)
+{
+    IRIns *d;
+    v = ir_res(f, v);
+    if (!v || depth > 8 || f->v[v].kind != 0)
+        return 0;
+    d = ir_def(f, v);
+    if (!d)
+        return 0;
+    switch (d->op) {
+    case IR_ENTRY:
+        return d->imm >= 0 && d->imm < 16 && f->borrow[d->imm] ? 1u << d->imm : 0;
+    case IR_ADD: case IR_SUB:
+        return ir_ptr_params(f, d->a, depth + 1) | ir_ptr_params(f, d->b, depth + 1);
+    case IR_ADDR:
+        return d->m.kind == IRA_VAL ? ir_ptr_params(f, d->m.base, depth + 1) | ir_ptr_params(f, d->m.index, depth + 1)
+                                    : 0;
+    }
+    return 0;
+}
+
+/* the borrow parameter (f->borrow 1 or 2) value v points into what it
+   reaches: its register, through additions of what is made of no pointer
+   parameter and addresses of it; -1 none. (Safe Personal C makes a
+   pointer into an object only from that object's, and reads and writes
+   through it only within it: its checks) */
+static int ir_borrow_addr(IRFunc *f, IRAddr *m, int depth);
+static int ir_borrow_root(IRFunc *f, int v, int depth)
+{
+    IRIns *d;
+    v = ir_res(f, v);
+    if (!v || depth > 8 || f->v[v].kind != 0)
+        return -1;
+    d = ir_def(f, v);
+    if (!d)
+        return -1;
+    switch (d->op) {
+    case IR_ENTRY:
+        return d->imm >= 0 && d->imm < 16 && (f->borrow[d->imm] == 1 || f->borrow[d->imm] == 2) ? (int)d->imm : -1;
+    case IR_ADD:
+        if (d->w != 64)
+            return -1;
+        if (!ir_ptr_params(f, d->b, 0))
+            return ir_borrow_root(f, d->a, depth + 1);
+        if (!ir_ptr_params(f, d->a, 0))
+            return ir_borrow_root(f, d->b, depth + 1);
+        return -1;
+    case IR_SUB:
+        if (d->w != 64 || ir_ptr_params(f, d->b, 0))
+            return -1;
+        return ir_borrow_root(f, d->a, depth + 1);
+    case IR_ADDR:
+        return ir_borrow_addr(f, &d->m, depth + 1);
+    }
+    return -1;
+}
+
+/* the borrow parameter an address is into (ir_borrow_root), -1 none */
+static int ir_borrow_addr(IRFunc *f, IRAddr *m, int depth)
+{
+    if (m->kind != IRA_VAL)
+        return -1;
+    if (!m->index || !ir_ptr_params(f, m->index, 0))
+        return ir_borrow_root(f, m->base, depth);
+    if (m->scale == 1 && !ir_ptr_params(f, m->base, 0))
+        return ir_borrow_root(f, m->index, depth);
+    return -1;
+}
+
+/* accesses x and y apart by a borrow (IR.8): one into what a borrow
+   reaches and the other a store (nothing writes it while the call lasts),
+   or one into what a borrow mut reaches and the other into a global, the
+   frame, or made only of other pointer parameters (nothing else reaches
+   it) */
+static int ir_borrow_apart1(IRFunc *f, IRIns *x, IRIns *y)
+{
+    int r = ir_borrow_addr(f, &x->m, 0);
+    unsigned py;
+    if (r < 0)
+        return 0;
+    if (f->borrow[r] == 1)
+        return y->op == IR_STORE && ir_borrow_addr(f, &y->m, 0) != r;
+    if (y->m.kind == IRA_SYM || y->m.kind == IRA_FP || y->m.kind == IRA_SP)
+        return 1;
+    if (y->m.kind != IRA_VAL)
+        return 0;
+    py = ir_ptr_params(f, y->m.base, 0) | ir_ptr_params(f, y->m.index, 0);
+    return py && !(py & (1u << r));
+}
+
+static int ir_borrow_apart(IRFunc *f, IRIns *x, IRIns *y)
+{
+    return ir_borrow_apart1(f, x, y) || ir_borrow_apart1(f, y, x);
+}
+
 /* memory within a block. Two accesses are apart (IR.D6) only when the IR
    proves it: the same base and index (the same values, scale and kind)
-   at displacements whose bytes do not meet, or two different symbols.
-   0 apart, 1 maybe the same bytes, 2 exactly the same address and width */
+   at displacements whose bytes do not meet, two different symbols, or a
+   Personal C borrow (ir_borrow_apart). 0 apart, 1 maybe the same bytes, 2
+   exactly the same address and width */
 static int ir_mem_meet(IRFunc *f, IRIns *x, IRIns *y)
 {
     IRAddr *a = &x->m, *b = &y->m;
     int wa = x->w / 8, wb = y->w / 8;
+    if (f->borrows && ir_borrow_apart(f, x, y))
+        return 0;
     if (a->kind == IRA_SYM && b->kind == IRA_SYM
         && (a->rel.sym != b->rel.sym || a->rel.type != b->rel.type))
         return 0;
@@ -6994,6 +7100,52 @@ static int ir_call_nowrite(IRFunc *f, IRIns *in)
     return bsearch(&name, names, sizeof names / sizeof *names, sizeof *names, ir_call_noread_cmp) != NULL;
 }
 
+/* IR.8: whether known load h stays known past in, a store, by a borrow
+   fact alone (ir_mem_meet without the facts says they may meet) */
+static int ir_borrow_kept(IRFunc *f, IRIns *h, IRIns *in)
+{
+    int m;
+    if (!f->borrows || h->op != IR_LOAD || !h->dst || !ir_borrow_apart(f, h, in))
+        return 0;
+    f->borrows = 0;
+    m = ir_mem_meet(f, h, in);
+    f->borrows = 1;
+    return m != 0;
+}
+
+/* load j of block b read once, by the next instruction (constants
+   aside), an add, sub (its first operand), and, or or xor read once, by
+   the next instruction, a store of the load's width to the load's
+   address: what the lowering makes one instruction on the memory
+   (xs_mfuse_find) */
+static int ir_rmw_load(IRFunc *f, IRBlock *b, int j, const int *uses)
+{
+    IRIns *x = &b->ins[j], *y = NULL, *z = NULL;
+    int k = j + 1;
+    if (!x->dst || x->t != IRT_I64 || uses[x->dst] != 1)
+        return 0;
+    for (; k < b->nins && (b->ins[k].op == IR_NOP || b->ins[k].op == IR_CONST); k++)
+        ;
+    if (k < b->nins)
+        y = &b->ins[k++];
+    for (; k < b->nins && (b->ins[k].op == IR_NOP || b->ins[k].op == IR_CONST); k++)
+        ;
+    if (k < b->nins)
+        z = &b->ins[k];
+    if (!y || !z || !y->dst || uses[y->dst] != 1 || y->t != IRT_I64 || y->w < x->w
+        || (y->op != IR_ADD && y->op != IR_SUB && y->op != IR_AND && y->op != IR_OR && y->op != IR_XOR))
+        return 0;
+    if ((ir_res(f, y->a) == x->dst) == (ir_res(f, y->b) == x->dst) || (y->op == IR_SUB && ir_res(f, y->a) != x->dst))
+        return 0;
+    return z->op == IR_STORE && !z->vol && z->w == x->w && ir_res(f, z->a) == y->dst
+        && z->m.kind == x->m.kind && z->m.disp == x->m.disp && z->m.rel.sym == x->m.rel.sym
+        && z->m.rel.addend == x->m.rel.addend && z->m.rel.type == x->m.rel.type
+        && ir_res(f, z->m.base) == ir_res(f, x->m.base) && ir_res(f, z->m.index) == ir_res(f, x->m.index)
+        && (!x->m.index || x->m.scale == z->m.scale);
+}
+
+static void ir_count_uses(IRFunc *f, int *uses);
+
 /* within a block, and on into a block whose one predecessor it is: a load
    of what a store before it wrote (the same address and width, nothing
    that may write those bytes between) is the stored value, zero-extended
@@ -7003,7 +7155,10 @@ static int ir_call_nowrite(IRFunc *f, IRIns *in)
    may read those bytes, goes. Volatile accesses, calls, string moves and
    stack moves end everything known; a call that writes nothing the caller
    sees (ir_call_nowrite: strlen, memcmp ...) only the stores pending, which
-   it may read. The number of changes */
+   it may read. A load known past a store by a borrow fact alone (IR.8)
+   is not the value of a later load of the one-instruction read, change
+   and write back (ir_rmw_load): that instruction is shorter than the
+   value's own. The number of changes */
 static int ir_memfwd(IRFunc *f)
 {
     int i, j, k, n = 0, nk, ak = 0, *pend = NULL, np, ap = 0, nb = f->nblocks, nrpo, ri;
@@ -7011,6 +7166,14 @@ static int ir_memfwd(IRFunc *f)
     int *nout = pecc_mallocz(nb * sizeof *nout);
     int *idom = pecc_malloc(nb * sizeof *idom), *rpo = pecc_malloc(nb * sizeof *rpo);
     int *order = pecc_malloc(nb * sizeof *order);
+    /* (IR.8: the loads known by a borrow fact alone; how many times each
+       value is read) */
+    unsigned char *bk = f->borrows ? pecc_mallocz(f->nvals + 1) : NULL;
+    int *uses = NULL;
+    if (bk) {
+        uses = pecc_malloc((f->nvals + 1) * sizeof *uses);
+        ir_count_uses(f, uses);
+    }
     /* blocks in reverse postorder: one whose only predecessor is done
        starts with what that one knew at its end (no memory between) */
     ir_doms(f, idom, rpo, &nrpo, order);
@@ -7036,6 +7199,9 @@ static int ir_memfwd(IRFunc *f)
                 continue;
             } else if (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VLOOP
                        || in->op == IR_SPADJ) {
+                /* (IR.8: a load through a borrow known past a call was
+                   measured: the value kept in a register across it cost
+                   more spills than the load) */
                 nk = np = 0;
                 continue;
             } else
@@ -7085,7 +7251,8 @@ static int ir_memfwd(IRFunc *f)
                 }
                 if (h && in->dst) {
                     /* (no longer a load: the pending stores stay pending) */
-                    if (h->op == IR_LOAD && h->t == in->t) {
+                    if (h->op == IR_LOAD && h->t == in->t
+                        && !(bk && bk[h->dst] && ir_rmw_load(f, b, j, uses))) {
                         ir_alias(f, in, h->dst);
                         n++;
                         continue;
@@ -7113,6 +7280,8 @@ static int ir_memfwd(IRFunc *f)
                         pend[k] = pend[--np];
                     else
                         k++;
+                if (h && h->op == IR_LOAD && bk && bk[h->dst])
+                    h = NULL; /* (it stays a load: ir_rmw_load) */
                 if (h)
                     continue;
                 IR_GROW(known, nk, ak);
@@ -7123,8 +7292,11 @@ static int ir_memfwd(IRFunc *f)
                 for (k = 0; k < nk;)
                     if (ir_mem_meet(f, known[k], in))
                         known[k] = known[--nk];
-                    else
+                    else {
+                        if (bk && ir_borrow_kept(f, known[k], in))
+                            bk[known[k]->dst] = 1;
                         k++;
+                    }
                 for (k = 0; k < np;) {
                     int m = ir_mem_meet(f, &b->ins[pend[k]], in);
                     if (m == 2) {
@@ -7157,6 +7329,8 @@ static int ir_memfwd(IRFunc *f)
     pecc_free(idom);
     pecc_free(rpo);
     pecc_free(order);
+    pecc_free(bk);
+    pecc_free(uses);
     pecc_free(known);
     pecc_free(pend);
     return n;

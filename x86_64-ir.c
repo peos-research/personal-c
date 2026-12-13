@@ -14279,6 +14279,10 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     xa_irstr = pecc_opt(pecc_state, OPTI_IRSTR);
     ir_split_on = pecc_opt(pecc_state, OPTI_IRSPLIT);
     f->heat = heat;
+    if (pecc_opt(pecc_state, OPTI_IRBORROW))
+        memcpy(f->borrow, ir_pc_borrow, sizeof f->borrow);
+    for (i = 0; i < 16; i++)
+        f->borrows |= f->borrow[i] == 1 || f->borrow[i] == 2;
     L.base = func_ind, L.end = ind, L.code = copy;
     ir_vars(f, 33);
     for (i = 0; i < 16; i++)

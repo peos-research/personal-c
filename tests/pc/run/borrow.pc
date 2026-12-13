@@ -1,0 +1,61 @@
+/* Borrowed parameters' facts in pecc's IR (-O2 -fopt-irborrow, IR.8;
+ * test.rc builds this with and without it, -fno-inline, and counts the
+ * loads): a store through a borrow mut does not change what another
+ * borrow mut or a borrow reaches, so what was read through those is read
+ * once (twice: s->scale; scaled: c->scale). In a function with
+ * unsafe { } (twice_u) no parameter is a borrow to pecc: both reads
+ * stay. The count's read, change and write back (put: *n += 1) stays one
+ * instruction on the memory. */
+#include <stdint.h>
+#include <stdio.h>
+
+struct conf { int scale; int bias; };
+
+static int sink;
+
+static int twice(borrow mut struct conf *d, borrow mut struct conf *s)
+{
+    int a = s->scale;
+    d->scale = 7;
+    return a + s->scale;
+}
+
+static int twice_u(borrow mut struct conf *d, borrow mut struct conf *s)
+{
+    int a = s->scale;
+    d->scale = 7;
+    unsafe { sink += 1; }
+    return a + s->scale;
+}
+
+static void scaled(borrow struct conf *c, borrow mut int *x, borrow mut int *y)
+{
+    *x = *x * c->scale;
+    *y = *y * c->scale;
+}
+
+static int put(borrow mut Slice<char> out, borrow mut pc_size *n, uint32_t b)
+{
+    if (*n + 1 >= len(out))
+        return 0;
+    out[*n] = (char)b;
+    *n += 1;
+    return 1;
+}
+
+int main(void)
+{
+    struct conf c = { 3, 1 }, e = { 5, 0 };
+    int x = 2, y = 5;
+    char buf[4];
+    pc_size n = 0;
+    int t = twice(&e, &c) + twice_u(&c, &e);
+    scaled(&c, &x, &y);
+    while (put(buf, &n, 'a' + (uint32_t)n))
+        ;
+    buf[n] = 0;
+    unsafe {
+        printf("%d %d %d %d %d %d %s %d\n", t, e.scale, c.scale, x, y, (int)n, buf, sink);
+    }
+    return 0;
+}

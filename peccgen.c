@@ -1307,6 +1307,7 @@ static void vsetc(CType *type, int r, CValue *vc)
    it, the object the load lies in (an SValue built elsewhere, or whose
    address changed, has none) */
 ST_DATA struct ir_obj *ir_objs;
+ST_DATA unsigned char ir_pc_borrow[16];
 ST_DATA int ir_nobjs, ir_aobjs;
 
 ST_FUNC void ir_obj_load(SValue *sv, int lo, int hi)
