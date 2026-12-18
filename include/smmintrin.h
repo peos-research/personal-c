@@ -2,7 +2,9 @@
    "TV. Vectors in C"). Usable in a function with target("sse4.1") (or a
    wider target, or -msse4.1); pecc refuses them elsewhere, but for those
    written as vector operations (_mm_mullo_epi32, _mm_cmpeq_epi64), which
-   are SSE2 sequences outside such a function. */
+   are SSE2 sequences outside such a function. SSE4.2's are here too, as
+   in gcc's header: the string compares (_mm_cmpistri ..., target
+   "sse4.2"). */
 #ifndef _PECC_SMMINTRIN_H
 #define _PECC_SMMINTRIN_H
 
@@ -69,6 +71,10 @@
 #define _mm_insert_epi32(a, x, i) ((__m128i)__builtin_ia32_vec_set_v4si(a, x, i))
 #define _mm_insert_epi64(a, x, i) ((__m128i)__builtin_ia32_vec_set_v2di(a, x, i))
 #define _mm_insert_ps(a, b, i) ((__m128)__builtin_ia32_insertps128(a, b, i))
+#define _MM_MK_INSERTPS_NDX(s, d, m) (((s) << 6) | ((d) << 4) | (m))
+/* the float of element n assigned to d; element n alone in element 0 */
+#define _MM_EXTRACT_FLOAT(d, s, n) { (d) = ((__v4sf)(__m128)(s))[(n) & 3]; }
+#define _MM_PICK_OUT_PS(x, n) _mm_insert_ps(_mm_setzero_ps(), x, _MM_MK_INSERTPS_NDX((n), 0, 0x0e))
 
 /* tests */
 #define _mm_testz_si128(a, b) __builtin_ia32_ptestz128(a, b)
@@ -95,5 +101,40 @@
 #define _mm_dp_pd(a, b, i) ((__m128d)__builtin_ia32_dppd(a, b, i))
 
 #define _mm_stream_load_si128(p) _mm_loadu_si128(p)
+
+/* SSE4.2's string compares (target("sse4.2")): of a and b, 16 bytes or 8
+   words, up to the first zero element (cmpistr*) or the length given
+   (cmpestr*, la and lb); the index (ecx), the mask (xmm0) or a flag of
+   one pcmpistri or pcmpestri */
+#define _SIDD_UBYTE_OPS 0x00
+#define _SIDD_UWORD_OPS 0x01
+#define _SIDD_SBYTE_OPS 0x02
+#define _SIDD_SWORD_OPS 0x03
+#define _SIDD_CMP_EQUAL_ANY 0x00
+#define _SIDD_CMP_RANGES 0x04
+#define _SIDD_CMP_EQUAL_EACH 0x08
+#define _SIDD_CMP_EQUAL_ORDERED 0x0c
+#define _SIDD_POSITIVE_POLARITY 0x00
+#define _SIDD_NEGATIVE_POLARITY 0x10
+#define _SIDD_MASKED_POSITIVE_POLARITY 0x20
+#define _SIDD_MASKED_NEGATIVE_POLARITY 0x30
+#define _SIDD_LEAST_SIGNIFICANT 0x00
+#define _SIDD_MOST_SIGNIFICANT 0x40
+#define _SIDD_BIT_MASK 0x00
+#define _SIDD_UNIT_MASK 0x40
+#define _mm_cmpistri(a, b, m) __builtin_ia32_pcmpistri128(a, b, m)
+#define _mm_cmpistrm(a, b, m) ((__m128i)__builtin_ia32_pcmpistrm128(a, b, m))
+#define _mm_cmpistra(a, b, m) __builtin_ia32_pcmpistria128(a, b, m)
+#define _mm_cmpistrc(a, b, m) __builtin_ia32_pcmpistric128(a, b, m)
+#define _mm_cmpistro(a, b, m) __builtin_ia32_pcmpistrio128(a, b, m)
+#define _mm_cmpistrs(a, b, m) __builtin_ia32_pcmpistris128(a, b, m)
+#define _mm_cmpistrz(a, b, m) __builtin_ia32_pcmpistriz128(a, b, m)
+#define _mm_cmpestri(a, la, b, lb, m) __builtin_ia32_pcmpestri128(a, la, b, lb, m)
+#define _mm_cmpestrm(a, la, b, lb, m) ((__m128i)__builtin_ia32_pcmpestrm128(a, la, b, lb, m))
+#define _mm_cmpestra(a, la, b, lb, m) __builtin_ia32_pcmpestria128(a, la, b, lb, m)
+#define _mm_cmpestrc(a, la, b, lb, m) __builtin_ia32_pcmpestric128(a, la, b, lb, m)
+#define _mm_cmpestro(a, la, b, lb, m) __builtin_ia32_pcmpestrio128(a, la, b, lb, m)
+#define _mm_cmpestrs(a, la, b, lb, m) __builtin_ia32_pcmpestris128(a, la, b, lb, m)
+#define _mm_cmpestrz(a, la, b, lb, m) __builtin_ia32_pcmpestriz128(a, la, b, lb, m)
 
 #endif

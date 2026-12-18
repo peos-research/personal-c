@@ -878,6 +878,23 @@ ST_FUNC void pecc_eh_frame_start(PECCState *s1)
 	      eh_frame_section->data_offset - s1->eh_start - 4);
 }
 
+#if defined PECC_TARGET_X86_64
+/* Whether the function's code ends with leave, ret, where the last row of
+   its FDE (the CFA rsp + 8 at the ret) belongs. The one-pass code's does;
+   the IR's ends where its last block does: a call that does not return
+   (abort, pthread_exit, the stack protector's failure) or a jump, and the
+   frame's rules then hold to the end. The row there gave the unwinder no
+   frame for such a call (it reads the row of the call's last byte):
+   pthread_exit through one crashed, a debugger's backtrace from abort
+   stopped. The last two bytes say it: no other instruction a function
+   ends with (a call, a jump, ud2) ends in c9 c3 */
+static int cfi_ends_ret(PECCState *s1, int size)
+{
+    unsigned char *p = cur_text_section->data + func_ind + size;
+    return !ir_rewritten || (size >= 2 && p[-1] == 0xc3 && p[-2] == 0xc9);
+}
+#endif
+
 static void pecc_debug_frame_end(PECCState *s1, int size)
 {
     int eh_section_sym;
@@ -932,7 +949,7 @@ static void pecc_debug_frame_end(PECCState *s1, int size)
         dwarf_data1(eh_frame_section, DW_CFA_advance_loc4);
         dwarf_data4(eh_frame_section, ir_wrap_r1 - ir_wrap_r0);
         dwarf_data1(eh_frame_section, DW_CFA_restore_state);
-        if (ir_wrap_r1 + 1 >= size)
+        if (ir_wrap_r1 + 1 >= size || !cfi_ends_ret(s1, size))
             goto cfa_done;
         dwarf_data1(eh_frame_section, DW_CFA_advance_loc4);
         dwarf_data4(eh_frame_section, size - 1 - ir_wrap_r1);
@@ -964,6 +981,8 @@ static void pecc_debug_frame_end(PECCState *s1, int size)
         }
     }
 #endif
+    if (!cfi_ends_ret(s1, size))
+        goto cfa_done; /* (the frame's rules to the end) */
     dwarf_data1(eh_frame_section, DW_CFA_advance_loc4);
     dwarf_data4(eh_frame_section, size - 5);
 #ifdef PECC_REGVARS

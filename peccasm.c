@@ -1105,6 +1105,9 @@ static int pecc_assemble_internal(PECCState *s1, int do_preprocess, int global)
             expect("end of line");
         parse_flags &= ~PARSE_FLAG_LINEFEED; /* XXX: suppress that hack */
     }
+#if defined(PECC_TARGET_X86_64)
+    asm_short_fixups(); /* loop, jrcxz to labels defined later */
+#endif
 
     parse_flags = saved_parse_flags;
     return 0;

@@ -12,13 +12,18 @@
 #error "xmmintrin.h: x86_64 only"
 #endif
 
+#include <mmintrin.h>
+/* _mm_malloc and _mm_free, as gcc's xmmintrin.h brings them (where there
+   is a C library: a freestanding build has no stdlib.h) */
+#if __has_include(<stdlib.h>)
+#include <mm_malloc.h>
+#endif
+
 typedef float __m128 __attribute__((__vector_size__(16), __may_alias__));
 typedef float __m128_u __attribute__((__vector_size__(16), __may_alias__, __aligned__(1)));
 typedef float __v4sf __attribute__((__vector_size__(16)));
 typedef int __v4si __attribute__((__vector_size__(16)));
 typedef unsigned int __v4su __attribute__((__vector_size__(16)));
-/* MMX's 8 bytes, for what names them (the pointer of _mm_loadh_pi and its kind; no MMX operations) */
-typedef long long __m64 __attribute__((__may_alias__));
 
 #define _MM_SHUFFLE(z, y, x, w) (((z) << 6) | ((y) << 4) | ((x) << 2) | (w))
 
@@ -37,6 +42,12 @@ typedef long long __m64 __attribute__((__may_alias__));
 #define _MM_EXCEPT_UNDERFLOW 0x0010
 #define _MM_EXCEPT_INEXACT 0x0020
 #define _MM_MASK_MASK 0x1f80
+#define _MM_MASK_INVALID 0x0080
+#define _MM_MASK_DENORM 0x0100
+#define _MM_MASK_DIV_ZERO 0x0200
+#define _MM_MASK_OVERFLOW 0x0400
+#define _MM_MASK_UNDERFLOW 0x0800
+#define _MM_MASK_INEXACT 0x1000
 #define _MM_ROUND_MASK 0x6000
 #define _MM_ROUND_NEAREST 0x0000
 #define _MM_ROUND_DOWN 0x2000
@@ -127,6 +138,8 @@ typedef long long __m64 __attribute__((__may_alias__));
 #define _mm_cmpord_ss(a, b) ((__m128)__builtin_ia32_cmpss(a, b, 7))
 #define _mm_cmpgt_ss(a, b) ((__m128)__builtin_ia32_movss(a, __builtin_ia32_cmpss(b, a, 1)))
 #define _mm_cmpge_ss(a, b) ((__m128)__builtin_ia32_movss(a, __builtin_ia32_cmpss(b, a, 2)))
+#define _mm_cmpngt_ss(a, b) ((__m128)__builtin_ia32_movss(a, __builtin_ia32_cmpss(b, a, 5)))
+#define _mm_cmpnge_ss(a, b) ((__m128)__builtin_ia32_movss(a, __builtin_ia32_cmpss(b, a, 6)))
 #define _mm_comieq_ss(a, b) (__PECC_PS(a)[0] == __PECC_PS(b)[0])
 #define _mm_comilt_ss(a, b) (__PECC_PS(a)[0] < __PECC_PS(b)[0])
 #define _mm_comile_ss(a, b) (__PECC_PS(a)[0] <= __PECC_PS(b)[0])
@@ -160,6 +173,66 @@ typedef long long __m64 __attribute__((__may_alias__));
 #define _mm_cvtsi32_ss(a, b) ((__m128)__builtin_ia32_cvtsi2ss(a, b))
 #define _mm_cvt_si2ss(a, b) _mm_cvtsi32_ss(a, b)
 #define _mm_cvtsi64_ss(a, b) ((__m128)__builtin_ia32_cvtsi642ss(a, b))
+#define _mm_cvtss_si64x(a) _mm_cvtss_si64(a)
+#define _mm_cvttss_si64x(a) _mm_cvttss_si64(a)
+#define _mm_cvtsi64x_ss(a, b) _mm_cvtsi64_ss(a, b)
+
+/* MMX (mmintrin.h): conversions between __m64 and floats */
+#define _mm_cvtpi32_ps(a, b) ((__m128)__builtin_ia32_shufps(__builtin_ia32_cvtdq2ps(__PECC_Z64(b)), a, 0xe4))
+#define _mm_cvt_pi2ps(a, b) _mm_cvtpi32_ps(a, b)
+#define _mm_cvtps_pi32(a) __PECC_M64(__builtin_ia32_cvtps2dq(a))
+#define _mm_cvt_ps2pi(a) _mm_cvtps_pi32(a)
+#define _mm_cvttps_pi32(a) __PECC_M64(__builtin_ia32_cvttps2dq(a))
+#define _mm_cvtt_ps2pi(a) _mm_cvttps_pi32(a)
+#define _mm_cvtpi32x2_ps(a, b) ((__m128)__builtin_ia32_cvtdq2ps(__PECC_AB64(a, b)))
+#define _mm_cvtpi16_ps(a) ((__m128)__builtin_ia32_cvtdq2ps((__v4si) \
+    __builtin_ia32_punpcklwd128(__PECC_W64(a), __PECC_W64(a)) >> 16))
+#define _mm_cvtpu16_ps(a) ((__m128)__builtin_ia32_cvtdq2ps( \
+    __builtin_ia32_punpcklwd128(__PECC_W64(a), __builtin_ia32_pecc_zero128())))
+#define _mm_cvtpi8_ps(a) ((__m128)__builtin_ia32_cvtdq2ps((__v4si)__builtin_ia32_punpcklwd128( \
+    __builtin_ia32_punpcklbw128(__PECC_W64(a), __PECC_W64(a)), \
+    __builtin_ia32_punpcklbw128(__PECC_W64(a), __PECC_W64(a))) >> 24))
+#define _mm_cvtpu8_ps(a) ((__m128)__builtin_ia32_cvtdq2ps(__builtin_ia32_punpcklwd128( \
+    __builtin_ia32_punpcklbw128(__PECC_W64(a), __builtin_ia32_pecc_zero128()), \
+    __builtin_ia32_pecc_zero128())))
+/* (saturated: 4 words, 4 bytes and 4 zeros) */
+#define _mm_cvtps_pi16(a) __PECC_M64(__builtin_ia32_packssdw128(__builtin_ia32_cvtps2dq(a), \
+    __builtin_ia32_cvtps2dq(a)))
+#define _mm_cvtps_pi8(a) __PECC_M64(__builtin_ia32_packsswb128(__builtin_ia32_packssdw128( \
+    __builtin_ia32_cvtps2dq(a), __builtin_ia32_pecc_zero128()), __builtin_ia32_pecc_zero128()))
+
+/* MMX (mmintrin.h): SSE's integer operations on __m64 */
+#define _mm_avg_pu8(a, b) __PECC_M64(__builtin_ia32_pavgb128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pavgb(a, b) _mm_avg_pu8(a, b)
+#define _mm_avg_pu16(a, b) __PECC_M64(__builtin_ia32_pavgw128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pavgw(a, b) _mm_avg_pu16(a, b)
+#define _mm_max_pi16(a, b) __PECC_M64(__builtin_ia32_pmaxsw128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pmaxsw(a, b) _mm_max_pi16(a, b)
+#define _mm_max_pu8(a, b) __PECC_M64(__builtin_ia32_pmaxub128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pmaxub(a, b) _mm_max_pu8(a, b)
+#define _mm_min_pi16(a, b) __PECC_M64(__builtin_ia32_pminsw128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pminsw(a, b) _mm_min_pi16(a, b)
+#define _mm_min_pu8(a, b) __PECC_M64(__builtin_ia32_pminub128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pminub(a, b) _mm_min_pu8(a, b)
+#define _mm_mulhi_pu16(a, b) __PECC_M64(__builtin_ia32_pmulhuw128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_pmulhuw(a, b) _mm_mulhi_pu16(a, b)
+#define _mm_sad_pu8(a, b) __PECC_M64(__builtin_ia32_psadbw128(__PECC_W64(a), __PECC_W64(b)))
+#define _m_psadbw(a, b) _mm_sad_pu8(a, b)
+#define _mm_shuffle_pi16(a, i) __PECC_M64(__builtin_ia32_pshuflw(__PECC_W64(a), i))
+#define _m_pshufw(a, i) _mm_shuffle_pi16(a, i)
+#define _mm_extract_pi16(a, i) __builtin_ia32_vec_ext_v8hi(__PECC_W64(a), (i) & 3)
+#define _m_pextrw(a, i) _mm_extract_pi16(a, i)
+#define _mm_insert_pi16(a, x, i) __PECC_M64(__builtin_ia32_vec_set_v8hi(__PECC_W64(a), x, (i) & 3))
+#define _m_pinsrw(a, x, i) _mm_insert_pi16(a, x, i)
+#define _mm_movemask_pi8(a) (__builtin_ia32_pmovmskb128(__PECC_W64(a)) & 0xff)
+#define _m_pmovmskb(a) _mm_movemask_pi8(a)
+/* maskmovq: the bytes of a whose byte of n has its top bit set, stored at
+   p (byte by byte: no byte outside the 8 is touched) */
+#define _mm_maskmove_si64(a, n, p) __extension__ ({ __pecc_v8qu __a = __PECC_QU64(a); \
+    __pecc_v8qs __n = __PECC_QS64(n); char *__p = (char *)(p); int __i; \
+    for (__i = 0; __i < 8; __i++) if (__n[__i] < 0) __p[__i] = (char)__a[__i]; (void)0; })
+#define _m_maskmovq(a, n, p) _mm_maskmove_si64(a, n, p)
+#define _mm_stream_pi(p, a) ((void)(*(__m64 *)(p) = (__m64)(a)))
 
 /* the control and status register */
 #define _mm_getcsr() __extension__ ({ unsigned int __c; \

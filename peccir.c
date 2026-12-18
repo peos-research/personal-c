@@ -40,6 +40,12 @@ enum {
     IR_UMULH,       /* the high 64 bits of the unsigned product a * b (w 64) */
     IR_CRC32,       /* the CRC-32C a (its low 32 bits) taken on by b's low imm bits (8, 16, 32;
                        64 with w 64): 32 bits, zero above (SSE4.2's crc32) */
+    IR_BZHI,        /* a with its bits from b's low 8 bits on cleared (b's low 8 bits w or more: a) */
+    IR_BEXTR,       /* a's bits from b's bits 0-7 on (w or more: none), as many as b's bits 8-15
+                       say (w or more: all) */
+    IR_PDEP,        /* a's low bits deposited at the set bits of mask b */
+    IR_PEXT,        /* the bits of a at the set bits of mask b, packed low */
+    IR_PREFETCH,    /* a hint: the line at address a (imm: prefetchnta, t0, t1, t2), no result */
     IR_SEXT,        /* a's low w bits sign-extended to 64 */
     IR_ZEXT,        /* a's low w bits */
     IR_INSERT,      /* a with its low w bits replaced by b's */
@@ -58,6 +64,8 @@ enum {
     IR_STORE,       /* a's low w bits (or its floating bits) */
     IR_ADDR,        /* the address itself */
     IR_SPADJ,       /* the stack pointer moves by imm */
+    IR_SPSET,       /* the stack pointer becomes a (a VLA, an over-aligned call's
+                       arguments: PECC-IR.md 4); no result */
     IR_MEMCPY,      /* a: dst, b: src, c: count; imm: element size */
     IR_MEMSET,      /* a: dst, b: value, c: count; imm: element size */
     IR_CALL,        /* callee: c (a value) or the rel's symbol; args: the
@@ -70,6 +78,12 @@ enum {
                        encoding in imm; a, b, c its operands, x86_64-ir.c's xv_vop) */
     IR_TRAP,        /* IR.8: the program stops here (ud2); -fopt-range-trap's check that
                        a way ir_range decided is not taken (its block ends in IRT_STOP) */
+    IR_VMASK,       /* IR.15: a masked load or store of vectors (vmaskmovps/pd, vpmaskmovd/q,
+                       maskmovdqu; the target's encoding in imm): a the mask, b the value
+                       stored (none for a load), c the address (a value); a load's value
+                       its result, w bits. Only the lanes the mask selects are read or
+                       written (the others fault nowhere): no pass takes it for a load or
+                       a store; every one takes it as reading and writing any memory */
     IR_OPCOUNT
 };
 
@@ -316,12 +330,12 @@ static const char *const ir_opname[IR_OPCOUNT] = {
     "add", "sub", "mul", "and", "or", "xor",
     "shl", "lshr", "ashr", "rol", "ror",
     "sdiv", "udiv", "srem", "urem",
-    "neg", "not", "bswap", "popcnt", "lzcnt", "tzcnt", "umulh", "crc32",
+    "neg", "not", "bswap", "popcnt", "lzcnt", "tzcnt", "umulh", "crc32", "bzhi", "bextr", "pdep", "pext", "prefetch",
     "sext", "zext", "insert", "icmp", "select",
     "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fcmp", "fround",
     "bitcast", "sitof", "ftosi", "fcvt",
-    "load", "store", "addr", "spadj", "memcpy", "memset",
-    "call", "callres", "line", "vloop", "vop", "trap",
+    "load", "store", "addr", "spadj", "spset", "memcpy", "memset",
+    "call", "callres", "line", "vloop", "vop", "trap", "vmask",
 };
 static const char *const ir_icc[IRC_COUNT] = {
     "eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge" };
@@ -1545,6 +1559,7 @@ static int ir_zbits(IRFunc *f, int v)
     case IR_ADD: case IR_SUB: case IR_MUL: case IR_AND: case IR_OR: case IR_XOR:
     case IR_SHL: case IR_LSHR: case IR_ASHR: case IR_ROL: case IR_ROR:
     case IR_SDIV: case IR_UDIV: case IR_SREM: case IR_UREM:
+    case IR_BZHI: case IR_BEXTR: case IR_PDEP: case IR_PEXT:
     case IR_NEG: case IR_NOT: case IR_BSWAP: case IR_POPCNT: case IR_LZCNT: case IR_TZCNT: case IR_UMULH:
     case IR_ZEXT: case IR_SELECT: case IR_LOAD: case IR_FTOSI:
         return d->w ? d->w : 64;
@@ -2243,9 +2258,10 @@ static int ir_sp_pairs(IRFunc *f)
             if (b->ins[j].op != IR_SPADJ || b->ins[j].imm >= 0)
                 continue;
             k = -b->ins[j].imm;
-            for (e = j + 1; e < b->nins && b->ins[e].op != IR_SPADJ; e++) {
+            for (e = j + 1; e < b->nins && b->ins[e].op != IR_SPADJ && b->ins[e].op != IR_SPSET; e++) {
                 IRIns *in = &b->ins[e];
-                if (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VLOOP)
+                if (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VLOOP
+                    || in->op == IR_VMASK)
                     ok = 0;
                 else if (in->m.kind == IRA_SP && (in->op != IR_LOAD && in->op != IR_STORE))
                     ok = 0;
@@ -2253,7 +2269,7 @@ static int ir_sp_pairs(IRFunc *f)
                                                   || in->m.disp + in->w / 8 > k))
                     ok = 0;
             }
-            if (!ok || e == b->nins || b->ins[e].imm != k)
+            if (!ok || e == b->nins || b->ins[e].op != IR_SPADJ || b->ins[e].imm != k)
                 continue;
             /* (each load's store: the last one before it that meets it) */
             for (q = j + 1; q < e && ok; q++) {
@@ -2343,8 +2359,9 @@ static int ir_trivial_params(IRFunc *f)
 static int ir_effect(IRIns *in)
 {
     switch (in->op) {
-    case IR_STORE: case IR_CALL: case IR_MEMCPY: case IR_MEMSET: case IR_SPADJ: case IR_VLOOP:
+    case IR_STORE: case IR_CALL: case IR_MEMCPY: case IR_MEMSET: case IR_SPADJ: case IR_SPSET: case IR_VLOOP:
     case IR_TRAP:
+    case IR_VMASK:  /* (memory: a masked load stays, as a store does) */
     case IR_SDIV: case IR_UDIV: case IR_SREM: case IR_UREM: /* may trap */
         return 1;
     case IR_LOAD:
@@ -2831,6 +2848,33 @@ static int ir_fold_consts(IRFunc *f)
                 continue;
             }
             if (ir_ident_op(in->op) && !in->rel.sym && ir_fold_ident(f, in)) {
+                n++;
+                continue;
+            }
+            if (in->op == IR_SELECT && in->t == IRT_I64 && in->dst) {
+                /* x == 0 ? w : tzcnt.w x (lzcnt): the count, which is w
+                   for 0 (BMI1's tzcnt, LZCNT's lzcnt: the IR's only
+                   counts; bsf and bsr are not lifted as these) */
+                IRIns *c = ir_def(f, ir_res(f, in->a)), *d;
+                int eq = c && c->op == IR_ICMP && c->cc == IRC_EQ;
+                int64_t z, k;
+                if (c && c->op == IR_ICMP && (c->cc == IRC_EQ || c->cc == IRC_NE) && ir_constv(f, c->b, &z) && !z
+                    && (d = ir_def(f, ir_res(f, eq ? in->c : in->b))) && (d->op == IR_TZCNT || d->op == IR_LZCNT)
+                    && d->w == c->w && ir_res(f, d->a) == ir_res(f, c->a) && d->dst
+                    && ir_constv(f, eq ? in->b : in->c, &k) && k == d->w) {
+                    ir_alias(f, in, d->dst);
+                    n++;
+                    continue;
+                }
+            }
+            if (in->op == IR_ICMP && in->b && ir_res(f, in->a) == ir_res(f, in->b)) {
+                /* a value against itself (the overflow builtins' low
+                   halves: (W)(T)P != P of a 128-bit P) */
+                in->op = IR_CONST;
+                in->imm = in->cc == IRC_EQ || in->cc == IRC_SLE || in->cc == IRC_SGE || in->cc == IRC_ULE
+                    || in->cc == IRC_UGE;
+                in->a = in->b = in->c = 0;
+                in->w = 0, in->cc = 0;
                 n++;
                 continue;
             }
@@ -5788,6 +5832,7 @@ static int ir_pure(IRIns *in)
     case IR_SHL: case IR_LSHR: case IR_ASHR: case IR_ROL: case IR_ROR:
     case IR_NEG: case IR_NOT: case IR_BSWAP: case IR_POPCNT: case IR_LZCNT: case IR_TZCNT: case IR_UMULH:
     case IR_CRC32:
+    case IR_BZHI: case IR_BEXTR: case IR_PDEP: case IR_PEXT:
     case IR_SEXT: case IR_ZEXT: case IR_INSERT: case IR_ICMP: case IR_SELECT:
     case IR_FADD: case IR_FSUB: case IR_FMUL: case IR_FDIV: case IR_FSQRT: case IR_FCMP:
     case IR_FROUND: case IR_BITCAST: case IR_SITOF: case IR_FTOSI: case IR_FCVT: case IR_VOP:
@@ -6019,7 +6064,8 @@ static int ir_licm(IRFunc *f)
                     IRIns *in = &f->b[i].ins[j];
                     if (in->op == IR_STORE || (in->op == IR_CALL && !ir_call_nowrite(f, in))
                         || in->op == IR_MEMCPY || in->op == IR_MEMSET
-                        || in->op == IR_VLOOP || in->op == IR_VOP || in->op == IR_SPADJ
+                        || in->op == IR_VLOOP || in->op == IR_VOP || in->op == IR_SPADJ || in->op == IR_SPSET
+                        || in->op == IR_VMASK
                         || (in->op == IR_LOAD && in->vol) || f->b[i].ibr)
                         nowrite = 0;
                 }
@@ -6102,8 +6148,8 @@ static int ir_spec_load(IRFunc *f, int a, IRIns *x)
     for (j = b->nins - 1; j >= 0; j--) {
         IRIns *in = &b->ins[j];
         int64_t d, lo, hi;
-        if (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_SPADJ
-            || in->op == IR_VLOOP)
+        if (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_SPADJ || in->op == IR_SPSET
+            || in->op == IR_VLOOP || in->op == IR_VMASK)
             return 0;
         if ((in->op != IR_LOAD && in->op != IR_STORE) || in->vol || in->m.kind != x->m.kind
             || in->m.scale != x->m.scale || ir_res(f, in->m.base) != ir_res(f, x->m.base)
@@ -6877,11 +6923,12 @@ static int ir_cse(IRFunc *f)
             switch (in->op) {
             case IR_NOP: case IR_ENTRY: case IR_UNDEF: case IR_CALLRES:
                 continue;
-            case IR_STORE: case IR_CALL: case IR_MEMCPY: case IR_MEMSET: case IR_SPADJ: case IR_VLOOP:
+            case IR_STORE: case IR_CALL: case IR_MEMCPY: case IR_MEMSET: case IR_SPADJ: case IR_SPSET: case IR_VLOOP:
+            case IR_VMASK:
                 /* memory changes: loads seen so far no longer hold */
                 for (k = 0; k < nseen;)
                     if (b->ins[seen[k]].op == IR_LOAD
-                        || (in->op == IR_SPADJ && b->ins[seen[k]].m.kind == IRA_SP))
+                        || ((in->op == IR_SPADJ || in->op == IR_SPSET) && b->ins[seen[k]].m.kind == IRA_SP))
                         seen[k] = seen[--nseen];
                     else
                         k++;
@@ -7004,7 +7051,7 @@ static int ir_combine_loads(IRFunc *f)
             for (k = first; k < j && ok; k++) {
                 IRIns *x = &f->b[i].ins[k];
                 if (x->op == IR_STORE || x->op == IR_CALL || x->op == IR_MEMCPY || x->op == IR_MEMSET
-                    || x->op == IR_SPADJ || (x->op == IR_LOAD && x->vol))
+                    || x->op == IR_SPADJ || x->op == IR_SPSET || (x->op == IR_LOAD && x->vol) || x->op == IR_VMASK)
                     ok = 0;
             }
             if (!ok || !(le || be))
@@ -7463,7 +7510,8 @@ static int ir_store_widen(IRFunc *f)
                 IRIns *x = &f->b[i].ins[q];
                 int m;
                 if (x->op == IR_CALL || x->op == IR_MEMCPY || x->op == IR_MEMSET || x->op == IR_VLOOP
-                    || x->op == IR_SPADJ || ((x->op == IR_LOAD || x->op == IR_STORE) && x->vol))
+                    || x->op == IR_SPADJ || x->op == IR_SPSET || ((x->op == IR_LOAD || x->op == IR_STORE) && x->vol)
+                    || x->op == IR_VMASK)
                     break;
                 if (x->op != IR_STORE)
                     continue;
@@ -7628,7 +7676,7 @@ static int ir_memfwd(IRFunc *f)
                 np = 0;
                 continue;
             } else if (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VLOOP
-                       || in->op == IR_SPADJ) {
+                       || in->op == IR_SPADJ || in->op == IR_SPSET || in->op == IR_VMASK) {
                 /* (IR.8: a load through a borrow known past a call was
                    measured: the value kept in a register across it cost
                    more spills than the load) */
@@ -7890,6 +7938,92 @@ static int ir_fcmp_join(IRFunc *f)
         b->succ[0].nargs = b->succ[1].nargs = 0;
         n++;
         pecc_free(uses), uses = NULL;    /* (counted again for the next) */
+    }
+    pecc_free(uses);
+    return n;
+}
+
+/* IR.12: pecc's setcc of a floating comparison: 0 or 1 in the register
+   first (insert.8 x, K), jp past the setcc when a, b are unordered (the
+   lifter's block a with "a, b unordered" its condition), then the setcc
+   of p (block b, entered from a alone: a comparison of the same a and b,
+   insert.8 of it into that register, a branch to a's taken successor
+   with the same arguments but that one). One comparison instead, the
+   predicate p on ordered values and K on unordered ones, and no branch
+   (a goes on to b, which ir_merge_blocks joins): `d[i] = a[i] < b[i]` a
+   block of the loop as the vectorizer wants it. The number made so */
+static int ir_fcmp_set(IRFunc *f)
+{
+    int *uses = NULL, i, j, n = 0;
+    for (i = 0; i < f->nblocks; i++) {
+        IRBlock *a = &f->b[i], *b;
+        IRIns *c, *d = NULL, *r = NULL, *k0;
+        IREdge *t, *e;
+        int bi, q, at = -1, cc;
+        int64_t K;
+        if (a->term != IRT_CBR || a->npred == 0)
+            continue;
+        c = ir_def(f, ir_res(f, a->cond));
+        bi = a->succ[1].to;
+        t = &a->succ[0];
+        if (!c || c->op != IR_FCMP || c->cc != IRF_UNO || bi == i || bi == t->to)
+            continue;
+        b = &f->b[bi];
+        if (b->term != IRT_BR || b->npred != 1 || b->pred[0] != i || b->nparam || b->succ[0].to != t->to
+            || b->succ[0].nargs != t->nargs)
+            continue;
+        for (j = 0; j < b->nins; j++) {
+            IRIns *x = &b->ins[j];
+            if (x->op == IR_NOP)
+                continue;
+            if (!d && x->op == IR_FCMP)
+                d = x;
+            else if (d && !r && x->op == IR_INSERT && x->w == 8 && ir_res(f, x->b) == d->dst)
+                r = x;
+            else
+                break;
+        }
+        if (j < b->nins || !r || d->w != c->w || d->imm != c->imm
+            || !((ir_res(f, d->a) == ir_res(f, c->a) && ir_res(f, d->b) == ir_res(f, c->b))
+                 || (ir_res(f, d->a) == ir_res(f, c->b) && ir_res(f, d->b) == ir_res(f, c->a))))
+            continue;
+        e = &b->succ[0];
+        for (q = 0; q < t->nargs; q++)
+            if (ir_res(f, e->args[q]) != ir_res(f, t->args[q])) {
+                if (at >= 0 || ir_res(f, e->args[q]) != r->dst)
+                    break;
+                at = q;
+            }
+        /* a's argument there: the register r inserts into, K in its low byte */
+        if (q < t->nargs || at < 0 || ir_res(f, r->a) != ir_res(f, t->args[at])
+            || !(k0 = ir_def(f, ir_res(f, t->args[at]))) || k0->op != IR_INSERT || k0->w != 8
+            || !ir_constv(f, k0->b, &K) || (K & 0xff) > 1)
+            continue;
+        /* p on ordered values, K on unordered ones (ord and uno against
+           K: a constant, left as it is) */
+        cc = d->cc;
+        if (cc < IRF_UEQ)
+            cc += (K & 1) * (IRF_UEQ - IRF_OEQ);
+        else if (cc < IRF_ORD)
+            cc -= !(K & 1) * (IRF_UEQ - IRF_OEQ);
+        else if ((cc == IRF_ORD) == (int)(K & 1))
+            continue;
+        if (!uses) {
+            uses = pecc_malloc(f->nvals * sizeof *uses);
+            ir_count_uses(f, uses);
+        }
+        if (uses[c->dst] != 1 || uses[d->dst] != 1 || uses[r->dst] != 1)
+            continue;
+        d->cc = cc;
+        /* a goes to b alone */
+        ir_pred_drop(f, t->to, i);
+        pecc_free(t->args);
+        a->succ[0] = a->succ[1];
+        a->succ[1].args = NULL, a->succ[1].nargs = 0, a->succ[1].to = 0;
+        a->term = IRT_BR;
+        a->cond = 0;
+        n++;
+        pecc_free(uses), uses = NULL;
     }
     pecc_free(uses);
     return n;
@@ -8280,7 +8414,7 @@ static void ir_print(FILE *o, IRFunc *f, const char *name)
             }
             if (in->op == IR_CONST || in->op == IR_ENTRY || in->op == IR_SPADJ
                 || in->op == IR_CALLRES || in->op == IR_FROUND || in->op == IR_FTOSI
-                || in->op == IR_MEMCPY || in->op == IR_MEMSET)
+                || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VMASK)
                 fprintf(o, " %lld", (long long)in->imm);
             if (in->rel.sym)
                 fprintf(o, " @sym%d%+lld/r%d", in->rel.sym, (long long)in->rel.addend, in->rel.type);

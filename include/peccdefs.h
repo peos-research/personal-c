@@ -108,6 +108,21 @@
     long long __builtin_llrint(double) __asm__("llrint");
     long long __builtin_llrintf(float) __asm__("llrintf");
     #define __builtin_extract_return_addr(x) x
+    /* __builtin_prefetch(addr[, rw[, locality]]): rw 0 or 1 and locality
+       0 to 3, constants (default 0 and 3); x86_64: prefetchnta, t2, t1,
+       t0 by the locality (math_call), elsewhere the address evaluated */
+    #define __builtin_prefetch(...) \
+        __PECC_PF_N(__VA_ARGS__, __PECC_PF_3, __PECC_PF_2, __PECC_PF_1, )(__VA_ARGS__)
+    #define __PECC_PF_N(a, b, c, f, ...) f
+    #define __PECC_PF_1(a) __PECC_PF_3(a, 0, 3)
+    #define __PECC_PF_2(a, rw) __PECC_PF_3(a, rw, 3)
+#if defined __x86_64__
+    void __builtin_pecc_prefetch(const void *, int, int);
+    #define __PECC_PF_3(a, rw, l) __builtin_pecc_prefetch((a), (rw), (l))
+#else
+    #define __PECC_PF_3(a, rw, l) ((void)(a), (void)sizeof(char[(rw) == 0 || (rw) == 1 ? 1 : -1]), \
+                                   (void)sizeof(char[(l) >= 0 && (l) <= 3 ? 1 : -1]))
+#endif
 
     /* gcc's __atomic_*_n builtins and fences on pecc's generic __atomic_*
        ones (a call of libpecc1 each): pointer and value worked out once,
@@ -137,10 +152,38 @@
         do { if ((order) != __ATOMIC_RELAXED) __asm__ __volatile__("dmb ish" ::: "memory"); } while (0)
 #endif
     #define __atomic_signal_fence(order) __asm__ __volatile__("" ::: "memory")
+    /* gcc's older __sync builtins on the __atomic ones: each a full
+       barrier (__ATOMIC_SEQ_CST), __sync_lock_test_and_set an acquire
+       one, __sync_lock_release a release one (it stores 0); the pointer
+       and the values worked out once */
+    #define __sync_fetch_and_add(ptr, val) __atomic_fetch_add((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_fetch_and_sub(ptr, val) __atomic_fetch_sub((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_fetch_and_or(ptr, val) __atomic_fetch_or((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_fetch_and_and(ptr, val) __atomic_fetch_and((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_fetch_and_xor(ptr, val) __atomic_fetch_xor((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_fetch_and_nand(ptr, val) __atomic_fetch_nand((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_add_and_fetch(ptr, val) __atomic_add_fetch((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_sub_and_fetch(ptr, val) __atomic_sub_fetch((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_or_and_fetch(ptr, val) __atomic_or_fetch((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_and_and_fetch(ptr, val) __atomic_and_fetch((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_xor_and_fetch(ptr, val) __atomic_xor_fetch((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_nand_and_fetch(ptr, val) __atomic_nand_fetch((ptr), (val), __ATOMIC_SEQ_CST)
+    #define __sync_bool_compare_and_swap(ptr, old, new) \
+        ({ __typeof__(ptr) __pecc_bp = (ptr); \
+           __typeof__((void)0, *__pecc_bp) __pecc_bo = (old); \
+           __atomic_compare_exchange_n(__pecc_bp, &__pecc_bo, (new), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); })
+    #define __sync_val_compare_and_swap(ptr, old, new) \
+        ({ __typeof__(ptr) __pecc_vp = (ptr); \
+           __typeof__((void)0, *__pecc_vp) __pecc_vo = (old); \
+           __atomic_compare_exchange_n(__pecc_vp, &__pecc_vo, (new), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); \
+           __pecc_vo; })
+    #define __sync_lock_test_and_set(ptr, val) __atomic_exchange_n((ptr), (val), __ATOMIC_ACQUIRE)
+    #define __sync_lock_release(ptr) __atomic_store_n((ptr), 0, __ATOMIC_RELEASE)
+    #define __sync_synchronize() __atomic_thread_fence(__ATOMIC_SEQ_CST)
 
 #if defined __x86_64__
-    /* __int128 (a pair of 64-bit registers, peccgen.c's gen_opq) */
-    #define __SIZEOF_INT128__ 16
+    /* __int128 (a pair of 64-bit registers, peccgen.c's gen_opq;
+       __SIZEOF_INT128__ is peccpp.c's) */
     typedef __int128 __int128_t;
     typedef unsigned __int128 __uint128_t;
 #else
@@ -149,6 +192,63 @@
     struct __uint128__ { char x[16]; } __attribute((__aligned__(16)));
     #define __int128_t struct __uint128__
     #define __uint128_t struct __uint128__
+#endif
+
+#if defined __x86_64__
+    /* pecc's builtins of the general registers (x86gprintrin.h's
+       intrinsics, nmmintrin.h's crc32; clang's rotates): declared for
+       every unit, as __has_builtin says they are there */
+    int __builtin_popcnt_u32(unsigned int);
+    long long __builtin_popcnt_u64(unsigned long long);
+    unsigned int __builtin_lzcnt_u32(unsigned int);
+    unsigned long long __builtin_lzcnt_u64(unsigned long long);
+    unsigned int __builtin_tzcnt_u32(unsigned int);
+    unsigned long long __builtin_tzcnt_u64(unsigned long long);
+    unsigned int __builtin_andn_u32(unsigned int, unsigned int);
+    unsigned long long __builtin_andn_u64(unsigned long long, unsigned long long);
+    unsigned int __builtin_blsr_u32(unsigned int);
+    unsigned long long __builtin_blsr_u64(unsigned long long);
+    unsigned int __builtin_blsmsk_u32(unsigned int);
+    unsigned long long __builtin_blsmsk_u64(unsigned long long);
+    unsigned int __builtin_blsi_u32(unsigned int);
+    unsigned long long __builtin_blsi_u64(unsigned long long);
+    unsigned int __builtin_bextr_u32(unsigned int, unsigned int);
+    unsigned long long __builtin_bextr_u64(unsigned long long, unsigned long long);
+    unsigned int __builtin_bzhi_u32(unsigned int, unsigned int);
+    unsigned long long __builtin_bzhi_u64(unsigned long long, unsigned long long);
+    unsigned int __builtin_pdep_u32(unsigned int, unsigned int);
+    unsigned long long __builtin_pdep_u64(unsigned long long, unsigned long long);
+    unsigned int __builtin_pext_u32(unsigned int, unsigned int);
+    unsigned long long __builtin_pext_u64(unsigned long long, unsigned long long);
+    unsigned long long __builtin_mulx_u64(unsigned long long, unsigned long long, unsigned long long *);
+    unsigned char __builtin_rotateleft8(unsigned char, unsigned char);
+    unsigned short __builtin_rotateleft16(unsigned short, unsigned short);
+    unsigned int __builtin_rotateleft32(unsigned int, unsigned int);
+    unsigned long long __builtin_rotateleft64(unsigned long long, unsigned long long);
+    unsigned char __builtin_rotateright8(unsigned char, unsigned char);
+    unsigned short __builtin_rotateright16(unsigned short, unsigned short);
+    unsigned int __builtin_rotateright32(unsigned int, unsigned int);
+    unsigned long long __builtin_rotateright64(unsigned long long, unsigned long long);
+    unsigned long long __builtin_pecc_rdtsc(void);
+    unsigned long long __builtin_pecc_rdtscp(unsigned int *);
+    unsigned long long __builtin_pecc_rdpmc(int);
+    void __builtin_pecc_pause(void);
+    unsigned long long __builtin_pecc_readeflags(void);
+    void __builtin_pecc_writeeflags(unsigned long long);
+    unsigned long long __builtin_pecc_xgetbv(unsigned int);
+    void __builtin_pecc_xsetbv(unsigned int, unsigned long long);
+    void __builtin_pecc_xsave(void *, unsigned long long);
+    void __builtin_pecc_xrstor(void *, unsigned long long);
+    void __builtin_pecc_xsave64(void *, unsigned long long);
+    void __builtin_pecc_xrstor64(void *, unsigned long long);
+    void __builtin_pecc_fxsave(void *);
+    void __builtin_pecc_fxrstor(void *);
+    void __builtin_pecc_fxsave64(void *);
+    void __builtin_pecc_fxrstor64(void *);
+    unsigned int __builtin_crc32c_u8(unsigned int, unsigned char);
+    unsigned int __builtin_crc32c_u16(unsigned int, unsigned short);
+    unsigned int __builtin_crc32c_u32(unsigned int, unsigned int);
+    unsigned long long __builtin_crc32c_u64(unsigned long long, unsigned long long);
 #endif
 
     /* __builtin_va_list */

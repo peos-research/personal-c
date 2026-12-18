@@ -199,6 +199,7 @@
  DEF_BWLX(shl)
  DEF_BWLX(shr)
  DEF_BWLX(sar)
+ DEF_BWLX(sal) /* shl: after the seven shifts */
 
  DEF_WLX(shld)
  DEF_WLX(shrd)
@@ -225,6 +226,8 @@
  DEF_ASM(movswq)
  DEF_ASM(movzwq)
  DEF_ASM(movslq)
+ DEF_ASM(movzx)
+ DEF_ASM(movsx)
 
  DEF_WLX(lea)
 

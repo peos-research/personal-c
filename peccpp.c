@@ -4462,13 +4462,29 @@ static void pecc_predefs(PECCState *s1, CString *cs, int is_asm)
             "__SSE4_1__", "__SSE4_2__", "__AVX__", "__AVX2__", "__FMA__",
             "__AVX512F__", "__AVX512BW__", "__AVX512VL__", "__AVX512DQ__",
             "__POPCNT__", "__BMI__", "__BMI2__", "__LZCNT__", "__MOVBE__", "__F16C__",
-            "__PCLMUL__" };
+            "__PCLMUL__", "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16", "__XSAVE__", "__CRC32__", "__LAHF_SAHF__" };
         int i, isa = s1->isa & (s1->nosse ? ISA_SCALAR : -1);
         for (i = 0; i < ISA_NBITS; i++)
             if (isa & (1 << i))
                 putdef(cs, isa_defs[i]);
+        /* every level's (gcc's but __SSE__ and __SSE2__, PECC.md TV.4):
+           fxsave and fxrstor; MMX's intrinsics made of SSE's, float
+           arithmetic in xmm registers, fma when FMA has it, but under
+           -mgeneral-regs-only (-mno-sse) */
+        putdef(cs, "__FXSR__");
+        putdef(cs, "__SIZEOF_INT128__ 16");
+        if (!s1->nosse) {
+            putdefs(cs, "__MMX__\0__MMX_WITH_SSE__\0__SSE_MATH__\0__SSE2_MATH__\0");
+            if (isa & ISA_FMA)
+                putdefs(cs, "__FP_FAST_FMA\0__FP_FAST_FMAF\0");
+        }
     }
 #endif
+    /* pecc: __sync_bool_compare_and_swap and the others of 1, 2, 4
+       and 8 bytes (peccdefs.h; 16: __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
+       with CX16) */
+    putdefs(cs, "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_1\0__GCC_HAVE_SYNC_COMPARE_AND_SWAP_2\0"
+                "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4\0__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8\0");
     /* pecc: -fstack-protector, gcc's macro for each */
     if (s1->ssp == SSP_DEFAULT)
       putdef(cs, "__SSP__");

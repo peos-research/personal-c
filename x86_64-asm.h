@@ -39,6 +39,12 @@
      DEF_ASM_OP0(nop, 0x90)
      DEF_ASM_OP0(pause, 0xf390)
      DEF_ASM_OP0(xlat, 0xd7)
+     DEF_ASM_OP0(xlatb, 0xd7)
+     DEF_ASM_OP0(cltq, 0x4898)
+     DEF_ASM_OP0(cdqe, 0x4898)
+     DEF_ASM_OP0(cqo, 0x4899)
+     DEF_ASM_OP0(sysenter, 0x0f34)
+     DEF_ASM_OP0(sysexit, 0x0f35)
 
     DEF_ASM_OP0L(vmcall, 0xc1, 0, OPC_0F01)
     DEF_ASM_OP0L(vmlaunch, 0xc2, 0, OPC_0F01)
@@ -254,10 +260,12 @@ ALT(DEF_ASM_OP1(jo, 0x70, 0, OPC_TEST, OPT_DISP8))
     DEF_ASM_OP1(loopz, 0xe1, 0, 0, OPT_DISP8)
     DEF_ASM_OP1(loop, 0xe2, 0, 0, OPT_DISP8)
     DEF_ASM_OP1(jecxz, 0x67e3, 0, 0, OPT_DISP8)
+    DEF_ASM_OP1(jrcxz, 0xe3, 0, 0, OPT_DISP8)
 
      /* float */
      /* specific fcomp handling */
 ALT(DEF_ASM_OP0L(fcomp, 0xd8d9, 0, 0))
+ALT(DEF_ASM_OP0L(fcom, 0xd8d1, 0, 0))
 
 ALT(DEF_ASM_OP1(fadd, 0xd8c0, 0, OPC_FARITH | OPC_REG, OPT_ST))
 ALT(DEF_ASM_OP2(fadd, 0xd8c0, 0, OPC_FARITH | OPC_REG, OPT_ST, OPT_ST0))
@@ -317,6 +325,7 @@ ALT(DEF_ASM_OP1(fldl, 0xdd, 0, OPC_MODRM, OPT_EA))
     DEF_ASM_OP1(fildll, 0xdf, 5, OPC_MODRM,OPT_EA)
     DEF_ASM_OP1(fldt, 0xdb, 5, OPC_MODRM, OPT_EA)
     DEF_ASM_OP1(fbld, 0xdf, 4, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(filds, 0xdf, 0, OPC_MODRM, OPT_EA)
 
     /* fp store */
     DEF_ASM_OP1(fst, 0xddd0, 0, OPC_REG, OPT_ST)
@@ -329,6 +338,12 @@ ALT(DEF_ASM_OP1(fstl, 0xdd, 2, OPC_MODRM, OPT_EA))
     DEF_ASM_OP1(fistp, 0xdf, 3, OPC_MODRM, OPT_EA)
     DEF_ASM_OP1(fistl, 0xdb, 2, OPC_MODRM, OPT_EA)
     DEF_ASM_OP1(fistpl, 0xdb, 3, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(fists, 0xdf, 2, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(fistps, 0xdf, 3, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(fisttps, 0xdf, 1, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(fisttpl, 0xdb, 1, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(fisttpll, 0xdd, 1, OPC_MODRM, OPT_EA)
+    DEF_ASM_OP1(fisttpq, 0xdd, 1, OPC_MODRM, OPT_EA)
 
     DEF_ASM_OP1(fstp, 0xddd8, 0, OPC_REG, OPT_ST)
     DEF_ASM_OP1(fistpq, 0xdf, 7, OPC_MODRM, OPT_EA)
@@ -343,6 +358,8 @@ ALT(DEF_ASM_OP1(fxch, 0xd9c8, 0, OPC_REG, OPT_ST))
     /* misc FPU */
     DEF_ASM_OP1(fucom, 0xdde0, 0, OPC_REG, OPT_ST )
     DEF_ASM_OP1(fucomp, 0xdde8, 0, OPC_REG, OPT_ST )
+ALT(DEF_ASM_OP0L(fucom, 0xdde1, 0, 0))
+ALT(DEF_ASM_OP0L(fucomp, 0xdde9, 0, 0))
 
     DEF_ASM_OP0L(finit, 0xdbe3, 0, OPC_FWAIT)
     DEF_ASM_OP1(fldcw, 0xd9, 5, OPC_MODRM, OPT_EA )
@@ -387,20 +404,26 @@ ALT(DEF_ASM_OP2(lslw, 0x0f03, 0, OPC_MODRM | OPC_WLX, OPT_EA | OPT_REG, OPT_REG)
     DEF_ASM_OP1(sgdtq, 0x0f01, 0, OPC_MODRM, OPT_EA)
     DEF_ASM_OP1(sidt, 0x0f01, 1, OPC_MODRM, OPT_EA)
     DEF_ASM_OP1(sidtq, 0x0f01, 1, OPC_MODRM, OPT_EA)
+ALT(DEF_ASM_OP1(sldt, 0x660f00, 0, OPC_MODRM, OPT_REG16))
     DEF_ASM_OP1(sldt, 0x0f00, 0, OPC_MODRM, OPT_REG | OPT_EA)
+ALT(DEF_ASM_OP1(smsw, 0x660f01, 4, OPC_MODRM, OPT_REG16))
     DEF_ASM_OP1(smsw, 0x0f01, 4, OPC_MODRM, OPT_REG | OPT_EA)
     DEF_ASM_OP1(str, 0x0f00, 1, OPC_MODRM, OPT_REG32 | OPT_EA)
 ALT(DEF_ASM_OP1(str, 0x660f00, 1, OPC_MODRM, OPT_REG16))
 ALT(DEF_ASM_OP1(str, 0x0f00, 1, OPC_MODRM | OPC_48, OPT_REG64))
     DEF_ASM_OP1(verr, 0x0f00, 4, OPC_MODRM, OPT_REG | OPT_EA)
     DEF_ASM_OP1(verw, 0x0f00, 5, OPC_MODRM, OPT_REG | OPT_EA)
-    DEF_ASM_OP0L(swapgs, 0x0f01, 7, OPC_MODRM)
+    DEF_ASM_OP0L(swapgs, 0xf8, 0, OPC_0F01)
+    DEF_ASM_OP0L(rdtscp, 0xf9, 0, OPC_0F01)
+    DEF_ASM_OP0L(xgetbv, 0xd0, 0, OPC_0F01)
+    DEF_ASM_OP0L(xsetbv, 0xd1, 0, OPC_0F01)
 
     /* 486 */
     /* bswap can't be applied to 16bit regs */
     DEF_ASM_OP1(bswap, 0x0fc8, 0, OPC_REG, OPT_REG32 )
     DEF_ASM_OP1(bswapl, 0x0fc8, 0, OPC_REG, OPT_REG32 )
     DEF_ASM_OP1(bswapq, 0x0fc8, 0, OPC_REG | OPC_48, OPT_REG64 )
+ALT(DEF_ASM_OP1(bswap, 0x0fc8, 0, OPC_REG | OPC_48, OPT_REG64 ))
 
 ALT(DEF_ASM_OP2(xaddb, 0x0fc0, 0, OPC_MODRM | OPC_BWLX, OPT_REG, OPT_REG | OPT_EA ))
 ALT(DEF_ASM_OP2(cmpxchgb, 0x0fb0, 0, OPC_MODRM | OPC_BWLX, OPT_REG, OPT_REG | OPT_EA ))
@@ -440,100 +463,14 @@ ALT(DEF_ASM_OP2(movq, 0x0f6f, 0, OPC_MODRM, OPT_EA | OPT_MMX, OPT_MMX ))
 ALT(DEF_ASM_OP2(movd, 0x0f7e, 0, OPC_MODRM, OPT_MMXSSE, OPT_EA | OPT_REG32 ))
 ALT(DEF_ASM_OP2(movd, 0x0f7e, 0, OPC_MODRM, OPT_MMXSSE, OPT_EA | OPT_REG64 ))
 ALT(DEF_ASM_OP2(movq, 0x0f7f, 0, OPC_MODRM, OPT_MMX, OPT_EA | OPT_MMX ))
-ALT(DEF_ASM_OP2(movq, 0x660fd6, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_SSE ))
-ALT(DEF_ASM_OP2(movq, 0xf30f7e, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE ))
 ALT(DEF_ASM_OP2(movq, 0x0f7e, 0, OPC_MODRM, OPT_MMXSSE, OPT_EA | OPT_REG64 ))
-
-    DEF_ASM_OP2(packssdw, 0x0f6b, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(packsswb, 0x0f63, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(packuswb, 0x0f67, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddb, 0x0ffc, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddw, 0x0ffd, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddd, 0x0ffe, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddsb, 0x0fec, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddsw, 0x0fed, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddusb, 0x0fdc, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(paddusw, 0x0fdd, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pand, 0x0fdb, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pandn, 0x0fdf, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pcmpeqb, 0x0f74, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pcmpeqw, 0x0f75, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pcmpeqd, 0x0f76, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pcmpgtb, 0x0f64, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pcmpgtw, 0x0f65, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pcmpgtd, 0x0f66, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pmaddwd, 0x0ff5, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pmulhw, 0x0fe5, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pmullw, 0x0fd5, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(por, 0x0feb, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psllw, 0x0ff1, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psllw, 0x0f71, 6, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(pslld, 0x0ff2, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(pslld, 0x0f72, 6, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psllq, 0x0ff3, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psllq, 0x0f73, 6, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psraw, 0x0fe1, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psraw, 0x0f71, 4, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psrad, 0x0fe2, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psrad, 0x0f72, 4, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psrlw, 0x0fd1, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psrlw, 0x0f71, 2, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psrld, 0x0fd2, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psrld, 0x0f72, 2, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psrlq, 0x0fd3, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-ALT(DEF_ASM_OP2(psrlq, 0x0f73, 2, OPC_MODRM, OPT_IM8, OPT_MMXSSE ))
-    DEF_ASM_OP2(psubb, 0x0ff8, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psubw, 0x0ff9, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psubd, 0x0ffa, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psubsb, 0x0fe8, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psubsw, 0x0fe9, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psubusb, 0x0fd8, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(psubusw, 0x0fd9, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(punpckhbw, 0x0f68, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(punpckhwd, 0x0f69, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(punpckhdq, 0x0f6a, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(punpcklbw, 0x0f60, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(punpcklwd, 0x0f61, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(punpckldq, 0x0f62, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pxor, 0x0fef, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
+    /* the other MMX and the SSE instructions: x86_64-vec.h (VF_SSE,
+       VF_MMX, VF_LEG rows); the movd and movq rows above are the %mm and
+       general-register forms */
 
     /* sse */
     DEF_ASM_OP1(ldmxcsr, 0x0fae, 2, OPC_MODRM, OPT_EA)
     DEF_ASM_OP1(stmxcsr, 0x0fae, 3, OPC_MODRM, OPT_EA)
-    DEF_ASM_OP2(movups, 0x0f10, 0, OPC_MODRM, OPT_EA | OPT_REG32, OPT_SSE )
-ALT(DEF_ASM_OP2(movups, 0x0f11, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_REG32 ))
-    DEF_ASM_OP2(movaps, 0x0f28, 0, OPC_MODRM, OPT_EA | OPT_REG32, OPT_SSE )
-ALT(DEF_ASM_OP2(movaps, 0x0f29, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_REG32 ))
-    DEF_ASM_OP2(movhps, 0x0f16, 0, OPC_MODRM, OPT_EA | OPT_REG32, OPT_SSE )
-ALT(DEF_ASM_OP2(movhps, 0x0f17, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_REG32 ))
-    DEF_ASM_OP2(addps, 0x0f58, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(cvtpi2ps, 0x0f2a, 0, OPC_MODRM, OPT_EA | OPT_MMX, OPT_SSE )
-    DEF_ASM_OP2(cvtps2pi, 0x0f2d, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_MMX )
-    DEF_ASM_OP2(cvtss2si, 0xf30f2d, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_REG32 )
-ALT(DEF_ASM_OP2(cvtss2si, 0xf30f2d, 0, OPC_MODRM | OPC_48, OPT_EA | OPT_SSE, OPT_REG64 ))
-    DEF_ASM_OP2(cvtsd2si, 0xf20f2d, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_REG32 )
-ALT(DEF_ASM_OP2(cvtsd2si, 0xf20f2d, 0, OPC_MODRM | OPC_48, OPT_EA | OPT_SSE, OPT_REG64 ))
-    DEF_ASM_OP2(cvttps2pi, 0x0f2c, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_MMX )
-    DEF_ASM_OP2(andps, 0x0f54, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(divps, 0x0f5e, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(maxps, 0x0f5f, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(minps, 0x0f5d, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(mulps, 0x0f59, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(pavgb, 0x0fe0, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(pavgw, 0x0fe3, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(pmaxsw, 0x0fee, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pmaxub, 0x0fde, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pminsw, 0x0fea, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(pminub, 0x0fda, 0, OPC_MODRM, OPT_EA | OPT_MMXSSE, OPT_MMXSSE )
-    DEF_ASM_OP2(rcpss, 0x0f53, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(rsqrtps, 0x0f52, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(sqrtps, 0x0f51, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(sqrtss, 0xf30f51, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(subps, 0x0f5c, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-
-    /* sse2 */
-    DEF_ASM_OP2(andpd, 0x660f54, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE)
-    DEF_ASM_OP2(sqrtsd, 0xf20f51, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE)
 
     /* movnti should only accept REG32 and REG64, we accept more */
     DEF_ASM_OP2(movnti, 0x0fc3, 0, OPC_MODRM, OPT_REG, OPT_EA)
@@ -559,29 +496,24 @@ ALT(DEF_ASM_OP2(cvtsd2si, 0xf20f2d, 0, OPC_MODRM | OPC_48, OPT_EA | OPT_SSE, OPT
     DEF_ASM_OP0L(stac, 0xcb, 0, OPC_0F01)
     DEF_ASM_OP1(fxsave64, 0x0fae, 0, OPC_MODRM | OPC_48, OPT_EA )
     DEF_ASM_OP1(fxrstor64, 0x0fae, 1, OPC_MODRM | OPC_48, OPT_EA )
+    DEF_ASM_OP1(xsave, 0x0fae, 4, OPC_MODRM, OPT_EA )
+    DEF_ASM_OP1(xrstor, 0x0fae, 5, OPC_MODRM, OPT_EA )
+    DEF_ASM_OP1(xsave64, 0x0fae, 4, OPC_MODRM | OPC_48, OPT_EA )
+    DEF_ASM_OP1(xrstor64, 0x0fae, 5, OPC_MODRM | OPC_48, OPT_EA )
+    /* multi-byte nops */
+    DEF_ASM_OP1(nopw, 0x660f1f, 0, OPC_MODRM, OPT_REG16 | OPT_EA )
+    DEF_ASM_OP1(nopl, 0x0f1f, 0, OPC_MODRM, OPT_REG32 | OPT_EA )
+    DEF_ASM_OP1(nopq, 0x0f1f, 0, OPC_MODRM | OPC_48, OPT_REG64 | OPT_EA )
     /* 32 and 64 bit registers only (no 0x66 form) */
     DEF_ASM_OP1(rdrand, 0x0fc7, 6, OPC_MODRM, OPT_REG32 )
 ALT(DEF_ASM_OP1(rdrand, 0x0fc7, 6, OPC_MODRM | OPC_48, OPT_REG64 ))
     DEF_ASM_OP1(rdseed, 0x0fc7, 7, OPC_MODRM, OPT_REG32 )
 ALT(DEF_ASM_OP1(rdseed, 0x0fc7, 7, OPC_MODRM | OPC_48, OPT_REG64 ))
-    /* pecc: to/sse-blend: SSE2 for libgfx's pixel loops
-       (user/libgfx/sse2.S), xmm forms only */
-    DEF_ASM_OP2(movdqu, 0xf30f6f, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-ALT(DEF_ASM_OP2(movdqu, 0xf30f7f, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_SSE ))
-    DEF_ASM_OP2(movdqa, 0x660f6f, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-ALT(DEF_ASM_OP2(movdqa, 0x660f7f, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_SSE ))
-    DEF_ASM_OP3(pshufd, 0x660f70, 0, OPC_MODRM, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP3(pshuflw, 0xf20f70, 0, OPC_MODRM, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP3(pshufhw, 0xf30f70, 0, OPC_MODRM, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(pmuludq, 0x660ff4, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(paddq, 0x660fd4, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(psrldq, 0x660f73, 3, OPC_MODRM, OPT_IM8, OPT_SSE )
-    /* end pecc: to/sse-blend */
     /* end pecc: toolchain/pecc */
 
     /* pecc: phase TO, AES-NI (lib/aesni/aesni.S): AES-NI and
-       PCLMULQDQ (0x0f 0x38 and 0x0f 0x3a maps: OPC_0F38, OPC_0F3A), and
-       the SSE2/SSSE3 shuffles and byte shifts the key schedule and GCM use */
+       PCLMULQDQ (0x0f 0x38 and 0x0f 0x3a maps: OPC_0F38, OPC_0F3A), the
+       SSE2/SSSE3 instructions around them are in x86_64-vec.h */
     DEF_ASM_OP2(aesenc, 0x660fdc, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
     DEF_ASM_OP2(aesenclast, 0x660fdd, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
     DEF_ASM_OP2(aesdec, 0x660fde, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
@@ -589,22 +521,12 @@ ALT(DEF_ASM_OP2(movdqa, 0x660f7f, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_SSE ))
     DEF_ASM_OP2(aesimc, 0x660fdb, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
     DEF_ASM_OP3(aeskeygenassist, 0x660fdf, 0, OPC_MODRM | OPC_0F3A, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
     DEF_ASM_OP3(pclmulqdq, 0x660f44, 0, OPC_MODRM | OPC_0F3A, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(pshufb, 0x660f00, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(pslldq, 0x660f73, 7, OPC_MODRM, OPT_IM8, OPT_SSE )
-    /* pshufd, psrldq and movdqa (register copies: movaps above takes no
-       xmm source): the to/sse-blend group above */
     /* end pecc: phase TO, AES-NI */
 
-    /* pecc: a C library's string functions in SSE2
-       assembly: the byte mask of an xmm register into a general
-       one (the xmm source is the modrm operand, the first register) */
-    DEF_ASM_OP2(pmovmskb, 0x660fd7, 0, OPC_MODRM, OPT_SSE, OPT_REG32 )
-    /* end pecc: libc/simd */
     /* pecc: phase TO, crypto : the SHA
-       extensions (lib/sha256, lib/git's SHA-1), ADX (the bignum multiply),
-       and the SSE2, SSSE3 and SSE4.1 instructions of BLAKE3's
-       sse2/sse41 files. blendvps and sha256rnds2 read %xmm0 implicitly:
-       written with or without it as a first operand (x86-asm.c drops it) */
+       extensions (lib/sha256, lib/git's SHA-1) and ADX (the bignum multiply).
+       sha256rnds2 reads %xmm0 implicitly: written with or without it as
+       a first operand (x86-asm.c drops it) */
     DEF_ASM_OP2(sha1nexte, 0x0fc8, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
     DEF_ASM_OP2(sha1msg1, 0x0fc9, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
     DEF_ASM_OP2(sha1msg2, 0x0fca, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
@@ -616,16 +538,6 @@ ALT(DEF_ASM_OP2(movdqa, 0x660f7f, 0, OPC_MODRM, OPT_SSE, OPT_EA | OPT_SSE ))
 ALT(DEF_ASM_OP2(adcx, 0x660ff6, 0, OPC_MODRM | OPC_0F38 | OPC_48, OPT_EA | OPT_REG64, OPT_REG64 ))
     DEF_ASM_OP2(adox, 0xf30ff6, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_REG32, OPT_REG32 )
 ALT(DEF_ASM_OP2(adox, 0xf30ff6, 0, OPC_MODRM | OPC_0F38 | OPC_48, OPT_EA | OPT_REG64, OPT_REG64 ))
-    DEF_ASM_OP2(punpcklqdq, 0x660f6c, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP2(punpckhqdq, 0x660f6d, 0, OPC_MODRM, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP3(palignr, 0x660f0f, 0, OPC_MODRM | OPC_0F3A, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP3(pblendw, 0x660f0e, 0, OPC_MODRM | OPC_0F3A, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP3(pinsrd, 0x660f22, 0, OPC_MODRM | OPC_0F3A, OPT_IM8, OPT_EA | OPT_REG32, OPT_SSE )
-    DEF_ASM_OP2(blendvps, 0x660f14, 0, OPC_MODRM | OPC_0F38, OPT_EA | OPT_SSE, OPT_SSE )
-    DEF_ASM_OP3(shufps, 0x0fc6, 0, OPC_MODRM, OPT_IM8, OPT_EA | OPT_SSE, OPT_SSE )
-    /* register copies (the rows above take no xmm source) */
-ALT(DEF_ASM_OP2(movaps, 0x0f28, 0, OPC_MODRM, OPT_SSE, OPT_SSE ))
-ALT(DEF_ASM_OP2(movups, 0x0f10, 0, OPC_MODRM, OPT_SSE, OPT_SSE ))
     /* end pecc: phase TO, crypto */
 
     /* pecc: toolchain/gas */

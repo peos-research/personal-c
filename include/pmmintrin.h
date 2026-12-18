@@ -6,6 +6,13 @@
 
 #include <emmintrin.h>
 
+/* MXCSR's denormals-are-zero bit */
+#define _MM_DENORMALS_ZERO_MASK 0x0040
+#define _MM_DENORMALS_ZERO_ON 0x0040
+#define _MM_DENORMALS_ZERO_OFF 0x0000
+#define _MM_SET_DENORMALS_ZERO_MODE(m) _mm_setcsr((_mm_getcsr() & ~_MM_DENORMALS_ZERO_MASK) | (m))
+#define _MM_GET_DENORMALS_ZERO_MODE() (_mm_getcsr() & _MM_DENORMALS_ZERO_MASK)
+
 #define _mm_addsub_ps(a, b) ((__m128)__builtin_ia32_addsubps(a, b))
 #define _mm_addsub_pd(a, b) ((__m128d)__builtin_ia32_addsubpd(a, b))
 #define _mm_hadd_ps(a, b) ((__m128)__builtin_ia32_haddps(a, b))

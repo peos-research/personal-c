@@ -366,7 +366,7 @@ static void vec_emit(const VecInsn *vi, VecOps *vo, const VecEnc *e)
         asm_pcrel_end(pc);
 }
 
-/* the operands of a vector instruction, with their decorators */
+/* the operands of an instruction, with their decorators */
 static void vec_parse(PECCState *s1, VecOps *vo)
 {
     Operand *pop;
@@ -423,15 +423,14 @@ static void vec_parse(PECCState *s1, VecOps *vo)
     }
 }
 
-/* the instruction if opcode names a vector one, else 0 */
-static int asm_vec_opcode(PECCState *s1, int opcode)
+/* the instruction if opcode names a VEX or EVEX one, else 0 */
+static int asm_vec_opcode(PECCState *s1, int opcode, VecOps *vo)
 {
     const char *name = get_tok_str(opcode, NULL), *row;
     const VecInsn *vi;
-    VecOps vo;
     VecEnc e;
     char base[32];
-    int k, force_g = 0;
+    int k, j, force_g = 0;
     size_t len;
 
     k = vec_find(name);
@@ -444,37 +443,268 @@ static int asm_vec_opcode(PECCState *s1, int opcode)
         memcpy(base, name, len - 1);
         base[len - 1] = '\0';
         k = vec_find(base);
-        if (k < 0 || !(vec_insns[vec_order[k]].flags & VF_WG))
+        if (k < 0 || !(vec_insns[vec_order[k]].flags & VF_WG)
+            || !(vec_insns[vec_order[k]].flags & (VF_VEX | VF_EVEX)))
             return 0;
         force_g = name[len - 1] == 'l' ? 32 : 64;
     }
-    vec_parse(s1, &vo);
     row = vec_insns[vec_order[k]].name;
+    /* a legacy-only name is not one */
+    for (j = k; j < VEC_N && !strcmp(vec_insns[vec_order[j]].name, row); j++)
+        if (vec_insns[vec_order[j]].flags & (VF_VEX | VF_EVEX))
+            break;
+    if (j == VEC_N || strcmp(vec_insns[vec_order[j]].name, row))
+        return 0;
     for (; k < VEC_N && !strcmp(vec_insns[vec_order[k]].name, row); k++) {
         vi = &vec_insns[vec_order[k]];
-        if (!vec_match(vi, &vo, force_g, &e))
+        if (!(vi->flags & (VF_VEX | VF_EVEX)) || !vec_match(vi, vo, force_g, &e))
             continue;
-        if (!e.evex && (vi->flags & VF_SW) && !(vo.op[e.m].type & OP_EA)
-            && vo.op[e.m].reg >= 8 && vo.op[e.r].reg < 8) {
+        if (!e.evex && (vi->flags & VF_SW) && !(vo->op[e.m].type & OP_EA)
+            && vo->op[e.m].reg >= 8 && vo->op[e.r].reg < 8) {
             /* only rm needs VEX's third byte: the other direction has
                two, as gas */
             vi++;
-            if (!vec_match(vi, &vo, force_g, &e) || e.evex)
+            if (!vec_match(vi, vo, force_g, &e) || e.evex)
                 pecc_internal_error("vector table: swapped row");
         }
-        if (e.m >= 0 && (vo.op[e.m].type & OP_VSIB)) {
+        if (e.m >= 0 && (vo->op[e.m].type & OP_VSIB)) {
             /* a gather faults (#UD) on these: gas warns too */
-            int idx = vo.op[e.m].reg2;
-            int dst = e.r == vo.nb - 1 ? vo.op[e.r].reg : -1;
-            if (e.v >= 0 && (vo.op[e.v].reg == dst || vo.op[e.v].reg == idx
+            int idx = vo->op[e.m].reg2;
+            int dst = e.r == vo->nb - 1 ? vo->op[e.r].reg : -1;
+            if (e.v >= 0 && (vo->op[e.v].reg == dst || vo->op[e.v].reg == idx
                              || dst == idx))
                 pecc_warning("mask, index, and destination registers should be distinct");
             else if (dst == idx)
                 pecc_warning("index and destination registers should be distinct");
         }
-        vec_emit(vi, &vo, &e);
+        asm_pfx_put();
+        vec_emit(vi, vo, &e);
         return 1;
     }
     pecc_error("bad operand with opcode '%s'", name);
     return 1;
+}
+
+/* ---- legacy SSE and MMX ---- */
+
+/* do the operands fit row vi's legacy form? mmx: its %mm form. Fills e
+   (r, m, imm; w: REX.W; vl: an operand of 16 bits) */
+static int leg_match(const VecInsn *vi, VecOps *vo, int mmx, int force_g, VecEnc *e)
+{
+    const char *p = vi->spec;
+    uint32_t lmask = vi->flags & VF_LMASK, t;
+    int i = 0, sz;
+    char role, kind;
+    Operand *op;
+
+    if (lmask && !(lmask & VF_L128))
+        return 0;
+    if (vo->mask || vo->zero)
+        return 0;
+    e->r = e->v = e->m = e->s = e->imm = -1;
+    e->gsize = force_g;
+    e->vl = 0;
+    while (*p) {
+        role = *p++;
+        kind = role == 'I' ? 0 : *p++;
+        if (*p == ',')
+            p++;
+        if (role == 'V')
+            continue; /* the destination */
+        if (role == 'S' || role == 'X' || i >= vo->nb || vo->bcst[i])
+            return 0;
+        op = &vo->op[i];
+        t = op->type;
+        if (role == 'I') {
+            if (!(t & (OP_IM8 | OP_IM8S)))
+                return 0;
+            e->imm = i++;
+            continue;
+        }
+        if (t & OP_EA) {
+            if ((role != 'M' && role != 'm') || (t & OP_VSIB))
+                return 0;
+        } else {
+            if (role == 'm')
+                return 0;
+            switch (kind) {
+            case 'v': case 'h': case 'x':
+                if (mmx ? !(t & OP_MMX) : !(t & OP_SSE) || op->reg >= 16)
+                    return 0;
+                break;
+            case 'q':
+                if (!(t & OP_MMX))
+                    return 0;
+                break;
+            case 'g':
+                sz = (t & OP_REG32) ? 32 : (t & OP_REG64) ? 64 : 0;
+                if (!sz || (e->gsize && sz != e->gsize))
+                    return 0;
+                e->gsize = sz;
+                break;
+            case 'b':
+                if (!(t & OP_REG8))
+                    return 0;
+                break;
+            case 'w':
+                if (!(t & OP_REG16))
+                    return 0;
+                break;
+            case 'd':
+                if (!(t & OP_REG32) || (force_g && force_g != 32))
+                    return 0;
+                break;
+            case 'Q':
+                if (!(t & OP_REG64) || (force_g && force_g != 64))
+                    return 0;
+                break;
+            default:
+                return 0; /* ymm, zmm, k: VEX or EVEX only */
+            }
+            if (role == 'Z') {
+                if (op->reg)
+                    return 0;
+                i++;
+                continue;
+            }
+        }
+        if (kind == 'w')
+            e->vl = 16;
+        switch (role) {
+        case 'R': e->r = i; break;
+        case 'Z': return 0; /* memory */
+        default: e->m = i; break; /* M, m, r */
+        }
+        i++;
+    }
+    if (i != vo->nb)
+        return 0;
+    e->w = (vi->flags & VF_WG) ? e->gsize == 64 : !!(vi->flags & VF_VW1);
+    return 1;
+}
+
+/* REX's bits for an operand: rm (b) or reg (r) */
+static int leg_rex_bits(Operand *op, int is_rm, int *low8, int *high8)
+{
+    int rex = 0;
+
+    if (op->type & OP_EA) {
+        if (op->reg >= 8)
+            rex |= 1;
+        if (op->reg2 >= 8)
+            rex |= 2;
+        return rex;
+    }
+    if (op->reg >= 8)
+        rex |= is_rm ? 1 : 4;
+    if (op->type & OP_REG8_LOW)
+        *low8 = 1;
+    else if ((op->type & OP_REG8) && op->reg >= 4 && op->reg < 8)
+        *high8 = op->reg;
+    return rex;
+}
+
+static void leg_emit(const VecInsn *vi, VecOps *vo, int mmx, const VecEnc *e)
+{
+    uint32_t flags = vi->flags;
+    Operand *rm = e->m >= 0 ? &vo->op[e->m] : NULL;
+    int pp = flags & VF_PP, map = (flags & VF_MAP) >> 2;
+    int reg, rex, low8 = 0, high8 = 0, pc = 0;
+
+    reg = e->r >= 0 ? vo->op[e->r].reg : (flags & VF_XI) ? 0 : vi->ext;
+    rex = e->w ? 8 : 0;
+    if (e->r >= 0)
+        rex |= leg_rex_bits(&vo->op[e->r], 0, &low8, &high8);
+    if (rm)
+        rex |= leg_rex_bits(rm, 1, &low8, &high8);
+    if (low8)
+        rex |= 0x40;
+    if (rex && high8)
+        pecc_error("can't encode register %%%ch when REX prefix is required",
+                   "acdb"[high8 - 4]);
+
+    if (vo->seg)
+        g(vo->seg);
+    if (rm && (rm->type & OP_EA32))
+        g(0x67);
+    if (e->vl == 16)
+        g(0x66);
+    asm_pfx_put();
+    if (pp && !(mmx && pp == VF_66))
+        g(pp == VF_66 ? 0x66 : pp == VF_F3 ? 0xf3 : 0xf2);
+    if (rex)
+        g(0x40 | rex);
+    g(0x0f);
+    if (map == 2)
+        g(0x38);
+    else if (map == 3)
+        g(0x3a);
+    g(vi->opc);
+    if (rm)
+        pc = vec_modrm(reg, rm, 1);
+    if (e->imm >= 0)
+        g(vo->op[e->imm].e.v);
+    else if (flags & VF_XI)
+        g(vi->ext);
+    if (pc)
+        asm_pcrel_end(pc);
+}
+
+/* rows of name with any of flags, from position k of vec_order: the
+   first that fits is encoded; 1 if one was, -1 if the name has rows but
+   none fits, 0 if it has none */
+static int leg_try(VecOps *vo, const char *name, uint32_t flags, int force_g)
+{
+    const VecInsn *vi;
+    VecEnc e;
+    int k, mmx, seen = 0;
+
+    k = vec_find(name);
+    if (k < 0)
+        return 0;
+    for (; k < VEC_N && !strcmp(vec_insns[vec_order[k]].name, name); k++) {
+        vi = &vec_insns[vec_order[k]];
+        if (!(vi->flags & flags) || (force_g && !(vi->flags & VF_WG)))
+            continue;
+        seen = 1;
+        for (mmx = 0; mmx <= !!(vi->flags & VF_MMX); mmx++) {
+            if (!leg_match(vi, vo, mmx, force_g, &e))
+                continue;
+            leg_emit(vi, vo, mmx, &e);
+            return 1;
+        }
+    }
+    return seen ? -1 : 0;
+}
+
+/* a legacy SSE or MMX instruction (or crc32, movbe): 1 if encoded, -1
+   if the name is one but the operands fit none of its forms, else 0 */
+static int asm_leg_opcode(PECCState *s1, int opcode, VecOps *vo)
+{
+    const char *name = get_tok_str(opcode, NULL);
+    char base[40], vname[42];
+    size_t len = strlen(name);
+    int r, r2, force_g = 0;
+
+    if (len + 1 >= sizeof base)
+        return 0;
+    for (;;) {
+        r = leg_try(vo, name, VF_LEG, force_g);
+        if (r > 0)
+            return r;
+        vname[0] = 'v';
+        strcpy(vname + 1, name);
+        r2 = leg_try(vo, vname, VF_SSE, force_g);
+        if (r2 > 0)
+            return r2;
+        if (r || r2)
+            return -1;
+        /* cvtsi2ssl, cvtss2siq: the general register's size */
+        if (force_g || len < 2 || (name[len - 1] != 'l' && name[len - 1] != 'q'))
+            return 0;
+        force_g = name[len - 1] == 'l' ? 32 : 64;
+        memcpy(base, name, --len);
+        base[len] = '\0';
+        name = base;
+    }
 }

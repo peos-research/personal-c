@@ -13,8 +13,9 @@
    (vec_isa).
 
    ABI (System V psABI): a vector of 8 or 16 bytes is of class SSE and
-   passed and returned in one xmm register; larger ones are passed and
-   returned in memory, as GCC does without AVX. */
+   passed and returned in one xmm register; one of 32 bytes in one ymm
+   register in a function whose target has AVX2 (SSE, then SSEUP), else
+   in memory (GCC: AVX); one of 64 bytes in memory. */
 
 /* the size of an element type */
 static int btype_size_x(int bt)
@@ -30,11 +31,16 @@ ST_FUNC int gen_vec_size_ok(int size)
         && (size == 8 || size == 16 || (size == 32 && (vec_isa & ISA_AVX2)));
 }
 
-/* as GCC without -mavx: 32 and 64 bytes in memory, whatever the target */
+/* as GCC: 8 and 16 bytes in an xmm register; 32 in a ymm one in a
+   function whose target has AVX2 (the caller's for a call), else in
+   memory; 64 in memory (a zmm register would be AVX-512F's). GCC takes
+   AVX for the ymm register; pecc keeps a 32-byte vector in a register
+   only with AVX2 (gen_vec_size_ok), so with AVX alone it is in memory */
 ST_FUNC int gen_vec_abi_reg(CType *type)
 {
     int a, size = type_size(type, &a);
-    return !pecc_state->nosse && (size == 8 || size == 16);
+    return !pecc_state->nosse
+        && (size == 8 || size == 16 || (size == 32 && (vec_isa & ISA_AVX2)));
 }
 
 static int vg_is_fp(CType *type)
@@ -295,6 +301,27 @@ static void vg_const(int r, const unsigned char *bytes)
     } else {
         gen_modrm_impl(0x6f0ff3, 0, REG_VALUE(r), VT_CONST | VT_SYM, sym, 0); /* movdqu */
     }
+}
+
+/* ymm r from 32 bytes of read-only data (vmovdqu; a 256-bit operation) */
+static void vg_const32(int r, const unsigned char *bytes)
+{
+    Section *sec;
+    unsigned long off;
+    Sym *sym;
+    CType t;
+
+    if (nocode_wanted)
+        return;
+    sec = merge_section(pecc_state, 32, 0); /* OPTI_MERGE */
+    off = section_add(sec, 32, 32);
+    memcpy(sec->data + off, bytes, 32);
+    t.t = VT_INT, t.ref = NULL;
+    sym = get_sym_ref(&t, sec, off, 32);
+    vg_vex(0x0f, 0xf3, 0, -1, r, 0);
+    g(0x6f);
+    g(0x05 | REG_VALUE(r) << 3);
+    gen_addrpc32(VT_CONST | VT_SYM, sym, 0);
 }
 
 /* xmm r: each element of es bytes the value v */
@@ -769,7 +796,7 @@ static int vg_match(int *idx, const int *pat, int k)
 }
 
 enum { SH_NONE, SH_RETYPE, SH_HIGH, SH_PSHUFD, SH_PSHUFLHW, SH_PSHUFB1,
-       SH_JOIN, SH_UNPCK, SH_SHUFPS, SH_PSHUFB2 };
+       SH_JOIN, SH_UNPCK, SH_SHUFPS, SH_PSHUFB2, SH_BLEND, SH_VPERMQ, SH_VPERMD };
 
 ST_FUNC int gen_vec_shuffle(CType *vt, CType *rt, int *idx0)
 {
@@ -777,7 +804,7 @@ ST_FUNC int gen_vec_shuffle(CType *vt, CType *rt, int *idx0)
     int vs = vg_bytes(vt), rs = vg_bytes(rt), src, r, fr, x, i, avoid;
     int idx[16], pat[16], i4[4], kind = SH_NONE, swap = 0, opc = 0, imm = 0;
     int lo, hi, bswap = 0;
-    unsigned char m[16], m2[16];
+    unsigned char m[16], m2[16], m32[32];
 
     if (!vec_in_reg(vt) || !vec_in_reg(rt) || k > 16)
         return 0;
@@ -793,7 +820,45 @@ ST_FUNC int gen_vec_shuffle(CType *vt, CType *rt, int *idx0)
     }
     for (i = 0; i < k; i++)
         pat[i] = i;
-    if (vs == 8 && rs == 16 && k == 2 * n) {
+    if (vs == rs && src == 3 && es >= 2 && (vs == 16 || (vec_isa & ISA_AVX2))) {
+        /* each element its own place's of a or b: a blend, vpblendd of
+           dwords (AVX2), pblendw of words (SSE4.1) */
+        int ok = 1, u = es >= 4 && (vec_isa & ISA_AVX2) ? 4 : 2;
+        for (i = 0; i < k; i++)
+            if (idx[i] >= 0 && idx[i] != i && idx[i] != n + i)
+                ok = 0;
+        if (ok && (u == 4 || (vs == 16 && (vec_isa & ISA_SSE41)))) {
+            for (i = 0; i < k; i++)
+                if (idx[i] >= n)
+                    imm |= ((1 << es / u) - 1) << (i * es / u);
+            kind = SH_BLEND, opc = u == 4 ? 0x02 : 0x0e;
+        }
+    } else if (vs == 32 && rs == 32 && src <= 1 && es >= 4 && (vec_isa & ISA_AVX2)) {
+        /* one 256-bit vector's elements: vpermq or vpermpd of 8-byte ones,
+           vpshufd of 4-byte ones that keep to their 128-bit half (the
+           same in each), else vpermd or vpermps by a constant */
+        if (es == 8) {
+            kind = SH_VPERMQ, imm = vg_imm4(idx, 0), opc = vg_is_fp(vt) ? 0x01 : 0x00;
+        } else {
+            int ok = 1;
+            for (i = 0; i < 4; i++) {
+                int a = idx[i], b = idx[i + 4];
+                if ((a >= 4) || (b >= 0 && b < 4) || (a >= 0 && b >= 0 && b - 4 != a))
+                    ok = 0;
+                i4[i] = a >= 0 ? a : b >= 0 ? b - 4 : -1;
+            }
+            if (ok) {
+                kind = SH_PSHUFD, imm = vg_imm4(i4, 0);
+            } else {
+                for (i = 0; i < 32; i++)
+                    m32[i] = i % 4 ? 0 : idx[i / 4] < 0 ? i / 4 : idx[i / 4];
+                kind = SH_VPERMD, opc = vg_is_fp(vt) ? 0x16 : 0x36;
+            }
+        }
+    }
+    if (kind)
+        ;
+    else if (vs == 8 && rs == 16 && k == 2 * n) {
         if (vg_match(idx, pat, k))
             kind = SH_JOIN;                 /* two halves joined */
     } else if (vs != 16) {
@@ -869,6 +934,21 @@ ST_FUNC int gen_vec_shuffle(CType *vt, CType *rt, int *idx0)
     if (swap)
         vswap();
     switch (kind) {
+    case SH_VPERMQ:
+    case SH_VPERMD:
+        vpop();
+        r = gv(RC_FLOAT);
+        avoid = vmask(r);
+        if (kind == SH_VPERMQ) {
+            vx_c(VC_UN, 0x66, 0x3a, opc, r, r, 1);                  /* vpermq, vpermpd */
+            g(imm);
+        } else {
+            x = vg_scratch(&avoid);
+            vg_const32(x, m32);
+            vx(0x66, 0x38, opc, x, r);                              /* vpermd, vpermps */
+            vtop->r = x;
+        }
+        break;
     case SH_RETYPE:
     case SH_HIGH:
     case SH_PSHUFD:
@@ -899,6 +979,8 @@ ST_FUNC int gen_vec_shuffle(CType *vt, CType *rt, int *idx0)
             vx(0x66, 0, 0x6c, r, fr);                           /* punpcklqdq */
         } else if (kind == SH_UNPCK) {
             vx(0x66, 0, opc, r, fr);
+        } else if (kind == SH_BLEND) {
+            vxi(0x66, 0x3a, opc, r, fr, imm);                   /* vpblendd, pblendw */
         } else if (kind == SH_SHUFPS) {
             if (bswap)
                 x = r, r = fr, fr = x;
@@ -948,6 +1030,19 @@ enum {
     K_MLOAD,    /* vmaskmovps, vpmaskmovd: the elements arg 1 (the mask)
                    selects loaded from the pointer arg 0, zeros elsewhere;
                    the memory of the others is never read */
+    K_MSTORE,   /* vmaskmovps, vpmaskmovd to memory: the elements arg 1
+                   (the mask) selects of arg 2 stored at the pointer arg 0 */
+    K_LOADP,    /* dest = op of the memory at the pointer arg 0 (vbroadcastss,
+                   vmovntdqa) */
+    K_MASKMOV,  /* maskmovdqu: arg 0's bytes arg 1 selects stored at the
+                   pointer arg 2 (in rdi) */
+    K_GATHER,   /* vpgatherdd ...: arg 0 the elements the mask (arg 3) leaves,
+                   arg 1 the base, arg 2 the indexes, the scale an immediate;
+                   the mask in vvvv, which the instruction clears (a copy) */
+    K_PCMPSTR,  /* pcmpistri ...: arg 0 in reg, arg 1 in rm (estr: their
+                   lengths after each, in eax and edx); ext 0 the index (ecx),
+                   1 the mask (xmm0), else the setcc of the flag */
+    K_ZEXT64,   /* arg 0's low 8 bytes, zeros above (movq xmm, xmm) */
 };
 
 struct vec_bi {
@@ -1032,6 +1127,12 @@ static const struct vec_bi vg_bis[] = {
     B("pecc_splat_v2df", "g:y", 0, K_SPLAT, 0, 0, 0, 0),
     B("pecc_movd", "s:i", 0, K_FROMGPR, 0x66, 0, 0x6e, 0),
     B("pecc_movq", "d:l", 0, K_FROMGPR, 0x66, 0, 0x6e, 1),
+    /* MMX on SSE2 (mmintrin.h): an 8-byte vector as 16 bytes, the upper
+       half what the register holds (w64) or zero (zx64), and back */
+    B("pecc_w64", "d:8d", 0, K_RETYPE, 0, 0, 0, 0),
+    B("pecc_zx64", "d:8d", 0, K_ZEXT64, 0, 0, 0, 0),
+    B("pecc_lo64", "8d:d", 0, K_RETYPE, 0, 0, 0, 0),
+    B("maskmovdqu", "v:qqp", 0, K_MASKMOV, 0x66, 0, 0xf7, 0),
     /* SSE2 floating point */
     B("cvtdq2ps", "f:s", 0, K_UN, 0, 0, 0x5b, 0),
     B("cvtps2dq", "s:f", 0, K_UN, 0x66, 0, 0x5b, 0),
@@ -1180,6 +1281,22 @@ static const struct vec_bi vg_bis[] = {
     B("mpsadbw128", "h:qqI", ISA_SSE41, K_BINI, 0x66, 0x3a, 0x42, 0),
     /* SSE4.2 */
     B("pcmpgtq", "d:dd", ISA_SSE42, K_BIN, 0x66, 0x38, 0x37, 0),
+    /* the string compares: the index, the mask, the flags (a: above,
+       c: carry, o: overflow, s: sign, z: zero) */
+    B("pcmpistri128", "i:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x63, 0),
+    B("pcmpistrm128", "q:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x62, 1),
+    B("pcmpistria128", "i:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x63, 0x97),
+    B("pcmpistric128", "i:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x63, 0x92),
+    B("pcmpistrio128", "i:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x63, 0x90),
+    B("pcmpistris128", "i:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x63, 0x98),
+    B("pcmpistriz128", "i:qqI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x63, 0x94),
+    B("pcmpestri128", "i:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x61, 0),
+    B("pcmpestrm128", "q:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x60, 1),
+    B("pcmpestria128", "i:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x61, 0x97),
+    B("pcmpestric128", "i:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x61, 0x92),
+    B("pcmpestrio128", "i:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x61, 0x90),
+    B("pcmpestris128", "i:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x61, 0x98),
+    B("pcmpestriz128", "i:qiqiI", ISA_SSE42, K_PCMPSTR, 0x66, 0x3a, 0x61, 0x94),
     /* PCLMUL (in no x86-64 level: target("pclmul") or -mpclmul) */
     B("pclmulqdq128", "d:ddI", ISA_PCLMUL, K_BINI, 0x66, 0x3a, 0x44, 0),
     /* AVX, AVX2, FMA (VEX; 256 bits for the 32-byte vectors, capitals) */
@@ -1386,6 +1503,57 @@ static const struct vec_bi vg_bis[] = {
     BW("maskloadq", "d:pd", ISA_AVX2, K_MLOAD, 0x66, 0x38, 0x8c, 0, 1),
     BW("maskloadd256", "S:pS", ISA_AVX2, K_MLOAD, 0x66, 0x38, 0x8c, 0, 0),
     BW("maskloadq256", "D:pD", ISA_AVX2, K_MLOAD, 0x66, 0x38, 0x8c, 0, 1),
+    BW("maskstoreps", "v:psf", ISA_AVX, K_MSTORE, 0x66, 0x38, 0x2e, 0, 0),
+    BW("maskstorepd", "v:pdg", ISA_AVX, K_MSTORE, 0x66, 0x38, 0x2f, 0, 0),
+    BW("maskstoreps256", "v:pSF", ISA_AVX, K_MSTORE, 0x66, 0x38, 0x2e, 0, 0),
+    BW("maskstorepd256", "v:pDG", ISA_AVX, K_MSTORE, 0x66, 0x38, 0x2f, 0, 0),
+    BW("maskstored", "v:pss", ISA_AVX2, K_MSTORE, 0x66, 0x38, 0x8e, 0, 0),
+    BW("maskstoreq", "v:pdd", ISA_AVX2, K_MSTORE, 0x66, 0x38, 0x8e, 0, 1),
+    BW("maskstored256", "v:pSS", ISA_AVX2, K_MSTORE, 0x66, 0x38, 0x8e, 0, 0),
+    BW("maskstoreq256", "v:pDD", ISA_AVX2, K_MSTORE, 0x66, 0x38, 0x8e, 0, 1),
+    BW("vtestzps", "i:ff", ISA_AVX, K_TEST, 0x66, 0x38, 0x0e, 0, 0),
+    BW("vtestcps", "i:ff", ISA_AVX, K_TEST, 0x66, 0x38, 0x0e, 1, 0),
+    BW("vtestnzcps", "i:ff", ISA_AVX, K_TEST, 0x66, 0x38, 0x0e, 2, 0),
+    BW("vtestzps256", "i:FF", ISA_AVX, K_TEST, 0x66, 0x38, 0x0e, 0, 0),
+    BW("vtestcps256", "i:FF", ISA_AVX, K_TEST, 0x66, 0x38, 0x0e, 1, 0),
+    BW("vtestnzcps256", "i:FF", ISA_AVX, K_TEST, 0x66, 0x38, 0x0e, 2, 0),
+    BW("vtestzpd", "i:gg", ISA_AVX, K_TEST, 0x66, 0x38, 0x0f, 0, 0),
+    BW("vtestcpd", "i:gg", ISA_AVX, K_TEST, 0x66, 0x38, 0x0f, 1, 0),
+    BW("vtestnzcpd", "i:gg", ISA_AVX, K_TEST, 0x66, 0x38, 0x0f, 2, 0),
+    BW("vtestzpd256", "i:GG", ISA_AVX, K_TEST, 0x66, 0x38, 0x0f, 0, 0),
+    BW("vtestcpd256", "i:GG", ISA_AVX, K_TEST, 0x66, 0x38, 0x0f, 1, 0),
+    BW("vtestnzcpd256", "i:GG", ISA_AVX, K_TEST, 0x66, 0x38, 0x0f, 2, 0),
+    BW("vpermilvarps", "f:fs", ISA_AVX, K_BIN, 0x66, 0x38, 0x0c, 0, 0),
+    BW("vpermilvarps256", "F:FS", ISA_AVX, K_BIN, 0x66, 0x38, 0x0c, 0, 0),
+    BW("vpermilvarpd", "g:gd", ISA_AVX, K_BIN, 0x66, 0x38, 0x0d, 0, 0),
+    BW("vpermilvarpd256", "G:GD", ISA_AVX, K_BIN, 0x66, 0x38, 0x0d, 0, 0),
+    /* the predicates 8-31 (AVX's VEX encoding only) */
+    BW("pecc_vcmpps", "f:ffI", ISA_AVX, K_BINI, 0x00, 0x00, 0xc2, 0, 0),
+    BW("pecc_vcmppd", "g:ggI", ISA_AVX, K_BINI, 0x66, 0x00, 0xc2, 0, 0),
+    BW("pecc_vcmpss", "f:ffI", ISA_AVX, K_BINI, 0xf3, 0x00, 0xc2, 0, 0),
+    BW("pecc_vcmpsd", "g:ggI", ISA_AVX, K_BINI, 0xf2, 0x00, 0xc2, 0, 0),
+    /* from memory: vbroadcastss, vbroadcastsd, vmovntdqa */
+    BW("vbroadcastss", "f:p", ISA_AVX, K_LOADP, 0x66, 0x38, 0x18, 0, 0),
+    BW("vbroadcastss256", "F:p", ISA_AVX, K_LOADP, 0x66, 0x38, 0x18, 0, 0),
+    BW("vbroadcastsd256", "G:p", ISA_AVX, K_LOADP, 0x66, 0x38, 0x19, 0, 0),
+    BW("movntdqa256", "D:p", ISA_AVX2, K_LOADP, 0x66, 0x38, 0x2a, 0, 0),
+    /* gathers: (source, base, indexes, mask, scale) */
+    BW("gathersiv2df", "g:gpsgI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x92, 0, 1),
+    BW("gathersiv4df", "G:GpsGI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x92, 0, 1),
+    BW("gatherdiv2df", "g:gpdgI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x93, 0, 1),
+    BW("gatherdiv4df", "G:GpDGI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x93, 0, 1),
+    BW("gathersiv4sf", "f:fpsfI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x92, 0, 0),
+    BW("gathersiv8sf", "F:FpSFI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x92, 0, 0),
+    BW("gatherdiv4sf", "f:fpdfI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x93, 0, 0),
+    BW("gatherdiv4sf256", "f:fpDfI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x93, 0, 0),
+    BW("gathersiv2di", "d:dpsdI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x90, 0, 1),
+    BW("gathersiv4di", "D:DpsDI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x90, 0, 1),
+    BW("gatherdiv2di", "d:dpddI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x91, 0, 1),
+    BW("gatherdiv4di", "D:DpDDI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x91, 0, 1),
+    BW("gathersiv4si", "s:spssI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x90, 0, 0),
+    BW("gathersiv8si", "S:SpSSI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x90, 0, 0),
+    BW("gatherdiv4si", "s:spdsI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x91, 0, 0),
+    BW("gatherdiv4si256", "s:spDsI", ISA_AVX2, K_GATHER, 0x66, 0x38, 0x91, 0, 0),
     BW("vzeroupper", "v:", ISA_AVX, K_RAW, 0x00, 0x00, 0x77, 0, 0),
     BW("vzeroall", "v:", ISA_AVX, K_RAW, 0x00, 0x00, 0x78, 0, 0),
     BW("vfmaddps", "f:fff", ISA_FMA, K_TER, 0x66, 0x38, 0xa8, 0, 0),
@@ -1412,6 +1580,15 @@ static const struct vec_bi vg_bis[] = {
     BW("vfnmsubpd256", "G:GGG", ISA_FMA, K_TER, 0x66, 0x38, 0xae, 0, 1),
     BW("vfnmsubss3", "f:fff", ISA_FMA, K_TER, 0x66, 0x38, 0xaf, 0, 0),
     BW("vfnmsubsd3", "g:ggg", ISA_FMA, K_TER, 0x66, 0x38, 0xaf, 0, 1),
+    BW("vfmaddsubps", "f:fff", ISA_FMA, K_TER, 0x66, 0x38, 0xa6, 0, 0),
+    BW("vfmaddsubpd", "g:ggg", ISA_FMA, K_TER, 0x66, 0x38, 0xa6, 0, 1),
+    BW("vfmaddsubps256", "F:FFF", ISA_FMA, K_TER, 0x66, 0x38, 0xa6, 0, 0),
+    BW("vfmaddsubpd256", "G:GGG", ISA_FMA, K_TER, 0x66, 0x38, 0xa6, 0, 1),
+    /* F16C: halves to floats, floats to halves (imm: the rounding) */
+    BW("vcvtph2ps", "f:h", ISA_F16C, K_UN, 0x66, 0x38, 0x13, 0, 0),
+    BW("vcvtph2ps256", "F:h", ISA_F16C, K_UN, 0x66, 0x38, 0x13, 0, 0),
+    BW("vcvtps2ph", "h:fI", ISA_F16C, K_EXTR, 0x66, 0x3a, 0x1d, 0, 0),
+    BW("vcvtps2ph256", "h:FI", ISA_F16C, K_EXTR, 0x66, 0x3a, 0x1d, 0, 0),
     BW("pecc_zero256", "D:", ISA_AVX, K_ZERO, 0x66, 0x00, 0xef, 0, 0),
     BW("pecc_splat_v32qi", "Q:i", ISA_AVX2, K_SPLAT, 0x00, 0x00, 0x00, 0, 0),
     BW("pecc_splat_v16hi", "H:i", ISA_AVX2, K_SPLAT, 0x00, 0x00, 0x00, 0, 0),
@@ -1472,6 +1649,47 @@ static void vg_regs3(int *a, int *b, int *c)
     if (i == 4)
         pecc_internal_error("vector registers: three operands");
     *a = vtop[-2].r, *b = vtop[-1].r, *c = vtop->r;
+}
+
+/* the n values at vtop in registers of the classes rc (rc[0] the lowest's;
+   RC_RAX ... one register): r[i] their registers */
+static void vg_regsn(int n, const int *rc, int *r)
+{
+    int i, k, ok;
+    for (i = 0; i < 4; i++) {
+        for (k = 0; k < n; k++) {
+            vrotb(n);
+            gv(rc[k]);
+        }
+        ok = 1;
+        for (k = 0; k < n; k++) {
+            SValue *sv = vtop - (n - 1) + k;
+            int v = sv->r & (VT_VALMASK | VT_LVAL);
+            if (v >= VT_CONST
+                || (rc[k] == RC_RAX && v != TREG_RAX) || (rc[k] == RC_RDX && v != TREG_RDX)
+                || (rc[k] == RC_RDI && v != TREG_RDI))
+                ok = 0;
+            r[k] = v;
+        }
+        if (ok)
+            return;
+    }
+    pecc_internal_error("vector registers: the operands");
+}
+
+/* ModRM and SIB of the memory at general register d, reg's field r: [rsp],
+   [r12] take a SIB byte, [rbp], [r13] a zero displacement */
+static void vg_mrm_ptr(int r, int d)
+{
+    if (REG_VALUE(d) == 4) {
+        g(REG_VALUE(r) << 3 | 4);
+        g(0x24);
+    } else if (REG_VALUE(d) == 5) {
+        g(0x40 | REG_VALUE(r) << 3 | 5);
+        g(0);
+    } else {
+        g(REG_VALUE(r) << 3 | REG_VALUE(d));
+    }
 }
 
 ST_FUNC void gen_vec_bi_emit(int index, int imm)
@@ -1642,17 +1860,114 @@ ST_FUNC void gen_vec_bi_emit(int index, int imm)
         d = vtop[-1].r, r = vtop->r;
         vg_vex(b->map, b->pfx, b->w, r, r, REX_BASE(d));
         g(b->op);
-        if (REG_VALUE(d) == 4) {
-            g(REG_VALUE(r) << 3 | 4);
-            g(0x24);
-        } else if (REG_VALUE(d) == 5) {
-            g(0x40 | REG_VALUE(r) << 3 | 5);
-            g(0);
-        } else {
-            g(REG_VALUE(r) << 3 | REG_VALUE(d));
-        }
+        vg_mrm_ptr(r, d);
         vtop--;
         vtop->r = r;
+        break;
+    case K_MSTORE: {
+        static const int rc[3] = { RC_INT, RC_FLOAT, RC_FLOAT };
+        int rr[3];
+        vg_regsn(3, rc, rr);
+        vg_vex(b->map, b->pfx, b->w, rr[1], rr[2], REX_BASE(rr[0]));
+        g(b->op);
+        vg_mrm_ptr(rr[2], rr[0]);
+        vtop -= 3;
+        vpushi(0);
+        vtop->type.t = VT_VOID;
+        break;
+    }
+    case K_LOADP:
+        d = gv(RC_INT);
+        r = get_reg(RC_FLOAT);
+        vg_vex(b->map, b->pfx, b->w, -1, r, REX_BASE(d));
+        g(b->op);
+        vg_mrm_ptr(r, d);
+        vtop->r = r;
+        break;
+    case K_MASKMOV: {
+        static const int rc[3] = { RC_FLOAT, RC_FLOAT, RC_RDI };
+        int rr[3];
+        vg_regsn(3, rc, rr);
+        vg_l = vg_l >= 0 ? 0 : -1;
+        vxu(b->pfx, b->map, b->op, rr[0], rr[1]);
+        vtop -= 3;
+        vpushi(0);
+        vtop->type.t = VT_VOID;
+        break;
+    }
+    case K_GATHER: {
+        /* VSIB: ModRM rm 100, SIB scale, the index register, the base */
+        static const int rc[4] = { RC_FLOAT, RC_INT, RC_FLOAT, RC_FLOAT };
+        int rr[4], avoid, s;
+        if (imm != 1 && imm != 2 && imm != 4 && imm != 8)
+            pecc_error("%s: the scale %d is not 1, 2, 4 or 8", b->name, imm);
+        s = imm == 1 ? 0 : imm == 2 ? 1 : imm == 4 ? 2 : 3;
+        vg_regsn(4, rc, rr);
+        /* (three different registers, as the instruction needs) */
+        avoid = vmask(rr[0]) | vmask(rr[2]) | vmask(rr[3]);
+        if (rr[2] == rr[0] || rr[2] == rr[3]) {
+            c = vg_scratch(&avoid);
+            vg_move(c, rr[2]);
+            rr[2] = c;
+        }
+        if (rr[3] == rr[0]) {
+            c = vg_scratch(&avoid);
+            vg_move(c, rr[3]);
+            rr[3] = c;
+        }
+        vg_vex(b->map, b->pfx, b->w, rr[3], rr[0], REX_BASE(rr[1]));
+        g(b->op);
+        if (REG_VALUE(rr[1]) == 5) {
+            g(0x44 | REG_VALUE(rr[0]) << 3);
+            g(s << 6 | REG_VALUE(rr[2]) << 3 | 5);
+            g(0);
+        } else {
+            g(0x04 | REG_VALUE(rr[0]) << 3);
+            g(s << 6 | REG_VALUE(rr[2]) << 3 | REG_VALUE(rr[1]));
+        }
+        vtop -= 3;
+        vtop->r = rr[0];
+        break;
+    }
+    case K_PCMPSTR: {
+        /* the instruction writes ecx (the index; the flag forms use
+           pcmpistri, pcmpestri) or xmm0 (the mask) */
+        static const int rci[2] = { RC_FLOAT, RC_FLOAT };
+        static const int rce[4] = { RC_FLOAT, RC_RAX, RC_FLOAT, RC_RDX };
+        int rr[4], e = b->op <= 0x61, n = e ? 4 : 2;
+        save_reg(b->ext == 1 ? TREG_XMM0 : TREG_RCX);
+        vg_regsn(n, e ? rce : rci, rr);
+        vg_l = vg_l >= 0 ? 0 : -1;
+        vxu(b->pfx, b->map, b->op, rr[0], rr[e ? 2 : 1]);
+        g(imm);
+        vtop -= n - 1;
+        if (b->ext == 0) {
+            vtop->r = TREG_RCX;
+        } else if (b->ext == 1) {
+            vtop->r = TREG_XMM0;
+        } else {
+            /* setcc d's low byte, movzbl (REX: sil, dil, r8b-r11b); a
+               spill get_reg makes is a mov, which keeps the flags */
+            d = get_reg(RC_INT);
+            if (REX_BASE(d) || REG_VALUE(d) >= 4)
+                g(0x40 | REX_BASE(d));
+            g(0x0f);
+            g(b->ext);
+            g(0xc0 | REG_VALUE(d));
+            if (REX_BASE(d) || REG_VALUE(d) >= 4)
+                g(0x40 | REX_BASE(d) << 2 | REX_BASE(d));
+            g(0x0f);
+            g(0xb6);
+            g(0xc0 | REG_VALUE(d) * 9);
+            vtop->r = d;
+        }
+        break;
+    }
+    case K_ZEXT64:
+        /* movq xmm, xmm: the upper 8 bytes zero */
+        r = gv(RC_FLOAT);
+        vg_l = vg_l >= 0 ? 0 : -1;
+        vxu(0xf3, 0, 0x7e, r, r);
         break;
     case K_RAW:
         o(b->op == 0x77 ? 0x77f8c5 : 0x77fcc5); /* vzeroupper, vzeroall */

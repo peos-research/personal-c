@@ -1,6 +1,8 @@
-/* x86_64 VEX and EVEX instructions for the PECC assembler */
+/* x86_64 vector instructions for the PECC assembler */
 /* The table x86-vec.c encodes from (the vector
-   assembler). Included once for the flags; with VEC(name, spec, flags,
+   assembler): VEX and EVEX, and the legacy SSE and MMX encodings (and
+   a few general-register instructions of the same 0F 38 shape: crc32,
+   movbe). Included once for the flags; with VEC(name, spec, flags,
    opcode, ext, tuple, esz) defined, again for the rows.
 
    One row is one form of one mnemonic. The rows of a mnemonic are tried
@@ -13,11 +15,13 @@
             m  ModRM.rm, memory only      r  ModRM.rm, register only
             X  memory with a vector index (VSIB); the kind is the index's
             I  an 8-bit immediate         S  register in imm8[7:4] (is4)
+            Z  register 0 of the kind, not encoded (blendvps's %xmm0)
      kinds  v  xmm/ymm/zmm, the instruction's vector length (VL)
             h  half of VL, at least xmm (vpmovzxbw's source)
-            x, y, z  always xmm, ymm, zmm
+            x, y, z  always xmm, ymm, zmm       q  %mm0-7
             g  32 or 64-bit register (VF_WG: 64-bit sets W)
-            d  32-bit register    Q  64-bit register    k  %k0-7
+            b, w, d, Q  8, 16 (prefix 66), 32, 64-bit register
+            k  %k0-7
    Without R the reg field is ext (/digit); with VF_XI, ext is an
    immediate byte the mnemonic implies (vcmpeqps).
 
@@ -28,6 +32,15 @@
    VEX or EVEX: a row with both is VEX unless something only EVEX has is
    used (zmm, xmm16-31/ymm16-31, {k}, {z}, {1toN}): the shorter one, as
    gas chooses by default.
+
+   Legacy SSE: a VEX row with VF_SSE has a legacy twin, the mnemonic
+   without its v: the same prefix (66, F3, F2 before REX), map and
+   opcode, the V operand left out (the destination is also the first
+   source), xmm0-15 at 128 bits or scalar, REX.W where the row has VEX.W
+   (or VF_WG and a 64-bit register). VF_MMX: the twin also takes %mm0-7
+   in every vector operand, without the prefix 66 (paddb %mm1, %mm2).
+   A VF_LEG row is legacy only, under its own name (pshufw, blendvps,
+   crc32); with a w operand it has the operand-size prefix 66 first.
 
    tuple, esz: EVEX's disp8*N (Intel SDM vol. 2, 2.7.5): N is VL/8 bytes
    (T_FV, T_FVM), half (T_HV, T_HVM), a quarter (T_QVM), an eighth
@@ -70,6 +83,10 @@
                               bytes, as gas */
 #define VF_XI   (1 << 14)  /* ext is an implied imm8 */
 #define VF_KREQ (1 << 15)  /* EVEX: {k} required, no {z} (gathers) */
+#define VF_SSE  (1 << 16)  /* a legacy SSE twin without the v */
+#define VF_MMX  (1 << 17)  /* the twin also on %mm0-7 */
+#define VF_SM   (VF_SSE | VF_MMX)
+#define VF_LEG  (1 << 18)  /* a legacy-only row */
 
 enum { T_NONE, T_FV, T_HV, T_FVM, T_HVM, T_QVM, T_OVM, T_FIX, T_FIXG, T_DUP };
 
@@ -84,62 +101,62 @@ enum { T_NONE, T_FV, T_HV, T_FVM, T_HVM, T_QVM, T_OVM, T_FIX, T_FIXG, T_DUP };
 /* ---- AVX: SSE floating point ---- */
 /* vaddps, vaddpd, vaddss, vaddsd */
 #define FP4(n, o) \
-    VEC("v" n "ps", "Mv,Vv,Rv", VF_0F | VF_VB | VF_LALL, o, 0, T_FV, 4) \
-    VEC("v" n "pd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, o, 0, T_FV, 8) \
-    VEC("v" n "ss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VB, o, 0, T_FIX, 4) \
-    VEC("v" n "sd", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1, o, 0, T_FIX, 8)
+    VEC("v" n "ps", "Mv,Vv,Rv", VF_0F | VF_VB | VF_SSE | VF_LALL, o, 0, T_FV, 4) \
+    VEC("v" n "pd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, o, 0, T_FV, 8) \
+    VEC("v" n "ss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_SSE, o, 0, T_FIX, 4) \
+    VEC("v" n "sd", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_SSE | VF_EW1, o, 0, T_FIX, 8)
 FP4("add", 0x58)
 FP4("mul", 0x59)
 FP4("sub", 0x5c)
 FP4("min", 0x5d)
 FP4("div", 0x5e)
 FP4("max", 0x5f)
-VEC("vsqrtps", "Mv,Rv", VF_0F | VF_VB | VF_LALL, 0x51, 0, T_FV, 4)
-VEC("vsqrtpd", "Mv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0x51, 0, T_FV, 8)
-VEC("vsqrtss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VB, 0x51, 0, T_FIX, 4)
-VEC("vsqrtsd", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1, 0x51, 0, T_FIX, 8)
+VEC("vsqrtps", "Mv,Rv", VF_0F | VF_VB | VF_SSE | VF_LALL, 0x51, 0, T_FV, 4)
+VEC("vsqrtpd", "Mv,Rv", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, 0x51, 0, T_FV, 8)
+VEC("vsqrtss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_SSE, 0x51, 0, T_FIX, 4)
+VEC("vsqrtsd", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_SSE | VF_EW1, 0x51, 0, T_FIX, 8)
 /* bitwise (EVEX: AVX512DQ) */
 #define FPLOG(n, o) \
-    VEC("v" n "ps", "Mv,Vv,Rv", VF_0F | VF_VB | VF_LALL, o, 0, T_FV, 4) \
-    VEC("v" n "pd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, o, 0, T_FV, 8)
+    VEC("v" n "ps", "Mv,Vv,Rv", VF_0F | VF_VB | VF_SSE | VF_LALL, o, 0, T_FV, 4) \
+    VEC("v" n "pd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, o, 0, T_FV, 8)
 FPLOG("and", 0x54)
 FPLOG("andn", 0x55)
 FPLOG("or", 0x56)
 FPLOG("xor", 0x57)
 FPLOG("unpckl", 0x14)
 FPLOG("unpckh", 0x15)
-VX_("vrcpps", "Mv,Rv", VF_0F | VF_LV, 0x53)
-VX_("vrsqrtps", "Mv,Rv", VF_0F | VF_LV, 0x52)
-VX_("vrcpss", "Mx,Vx,Rx", VF_F3 | VF_0F, 0x53)
-VX_("vrsqrtss", "Mx,Vx,Rx", VF_F3 | VF_0F, 0x52)
-VX_("vaddsubps", "Mv,Vv,Rv", VF_F2 | VF_0F | VF_LV, 0xd0)
-VX_("vaddsubpd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV, 0xd0)
-VX_("vhaddps", "Mv,Vv,Rv", VF_F2 | VF_0F | VF_LV, 0x7c)
-VX_("vhaddpd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV, 0x7c)
-VX_("vhsubps", "Mv,Vv,Rv", VF_F2 | VF_0F | VF_LV, 0x7d)
-VX_("vhsubpd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV, 0x7d)
-VX_("vdpps", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x40)
-VX_("vdppd", "I,Mx,Vx,Rx", VF_66 | VF_0F3A | VF_L128, 0x41)
-VX_("vroundps", "I,Mv,Rv", VF_66 | VF_0F3A | VF_LV, 0x08)
-VX_("vroundpd", "I,Mv,Rv", VF_66 | VF_0F3A | VF_LV, 0x09)
-VX_("vroundss", "I,Mx,Vx,Rx", VF_66 | VF_0F3A, 0x0a)
-VX_("vroundsd", "I,Mx,Vx,Rx", VF_66 | VF_0F3A, 0x0b)
-VEC("vshufps", "I,Mv,Vv,Rv", VF_0F | VF_VB | VF_LALL, 0xc6, 0, T_FV, 4)
-VEC("vshufpd", "I,Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0xc6, 0, T_FV, 8)
-VX_("vblendps", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x0c)
-VX_("vblendpd", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x0d)
+VX_("vrcpps", "Mv,Rv", VF_0F | VF_LV | VF_SSE, 0x53)
+VX_("vrsqrtps", "Mv,Rv", VF_0F | VF_LV | VF_SSE, 0x52)
+VX_("vrcpss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_SSE, 0x53)
+VX_("vrsqrtss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_SSE, 0x52)
+VX_("vaddsubps", "Mv,Vv,Rv", VF_F2 | VF_0F | VF_LV | VF_SSE, 0xd0)
+VX_("vaddsubpd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV | VF_SSE, 0xd0)
+VX_("vhaddps", "Mv,Vv,Rv", VF_F2 | VF_0F | VF_LV | VF_SSE, 0x7c)
+VX_("vhaddpd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV | VF_SSE, 0x7c)
+VX_("vhsubps", "Mv,Vv,Rv", VF_F2 | VF_0F | VF_LV | VF_SSE, 0x7d)
+VX_("vhsubpd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV | VF_SSE, 0x7d)
+VX_("vdpps", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x40)
+VX_("vdppd", "I,Mx,Vx,Rx", VF_66 | VF_0F3A | VF_L128 | VF_SSE, 0x41)
+VX_("vroundps", "I,Mv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x08)
+VX_("vroundpd", "I,Mv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x09)
+VX_("vroundss", "I,Mx,Vx,Rx", VF_66 | VF_0F3A | VF_SSE, 0x0a)
+VX_("vroundsd", "I,Mx,Vx,Rx", VF_66 | VF_0F3A | VF_SSE, 0x0b)
+VEC("vshufps", "I,Mv,Vv,Rv", VF_0F | VF_VB | VF_LALL | VF_SSE, 0xc6, 0, T_FV, 4)
+VEC("vshufpd", "I,Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1 | VF_SSE, 0xc6, 0, T_FV, 8)
+VX_("vblendps", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x0c)
+VX_("vblendpd", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x0d)
 VX_("vblendvps", "Sv,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x4a)
 VX_("vblendvpd", "Sv,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x4b)
-VEC("vucomiss", "Mx,Rx", VF_0F | VF_VB | VF_NK, 0x2e, 0, T_FIX, 4)
-VEC("vcomiss", "Mx,Rx", VF_0F | VF_VB | VF_NK, 0x2f, 0, T_FIX, 4)
-VEC("vucomisd", "Mx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_EW1, 0x2e, 0, T_FIX, 8)
-VEC("vcomisd", "Mx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_EW1, 0x2f, 0, T_FIX, 8)
+VEC("vucomiss", "Mx,Rx", VF_0F | VF_VB | VF_NK | VF_SSE, 0x2e, 0, T_FIX, 4)
+VEC("vcomiss", "Mx,Rx", VF_0F | VF_VB | VF_NK | VF_SSE, 0x2f, 0, T_FIX, 4)
+VEC("vucomisd", "Mx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_EW1 | VF_SSE, 0x2e, 0, T_FIX, 8)
+VEC("vcomisd", "Mx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_EW1 | VF_SSE, 0x2f, 0, T_FIX, 8)
 VX_("vtestps", "Mv,Rv", VF_66 | VF_0F38 | VF_LV, 0x0e)
 VX_("vtestpd", "Mv,Rv", VF_66 | VF_0F38 | VF_LV, 0x0f)
-VX_("vmovmskps", "rv,Rd", VF_0F | VF_LV, 0x50)
-VX_("vmovmskps", "rv,RQ", VF_0F | VF_LV, 0x50)
-VX_("vmovmskpd", "rv,Rd", VF_66 | VF_0F | VF_LV, 0x50)
-VX_("vmovmskpd", "rv,RQ", VF_66 | VF_0F | VF_LV, 0x50)
+VX_("vmovmskps", "rv,Rd", VF_0F | VF_LV | VF_SSE, 0x50)
+VX_("vmovmskps", "rv,RQ", VF_0F | VF_LV | VF_SSE, 0x50)
+VX_("vmovmskpd", "rv,Rd", VF_66 | VF_0F | VF_LV | VF_SSE, 0x50)
+VX_("vmovmskpd", "rv,RQ", VF_66 | VF_0F | VF_LV | VF_SSE, 0x50)
 VEC("vpermilps", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, 0x0c, 0, T_FV, 4)
 VEC("vpermilps", "I,Mv,Rv", VF_66 | VF_0F3A | VF_VB | VF_LALL, 0x04, 0, T_FV, 4)
 VEC("vpermilpd", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_EW1, 0x0d, 0, T_FV, 8)
@@ -150,91 +167,91 @@ VEC("vpermpd", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_EVEX | VF_L2 | VF_EW1, 0x16, 0, 
 VX_("vperm2f128", "I,My,Vy,Ry", VF_66 | VF_0F3A | VF_L256, 0x06)
 VX_("vinsertf128", "I,Mx,Vy,Ry", VF_66 | VF_0F3A | VF_L256, 0x18)
 VX_("vextractf128", "I,Ry,Mx", VF_66 | VF_0F3A | VF_L256, 0x19)
-VEC("vinsertps", "I,Mx,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x21, 0, T_FIX, 4)
-VEC("vextractps", "I,Rx,Md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x17, 0, T_FIX, 4)
+VEC("vinsertps", "I,Mx,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x21, 0, T_FIX, 4)
+VEC("vextractps", "I,Rx,Md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x17, 0, T_FIX, 4)
 
 /* compares: the predicate as an immediate, or in the mnemonic
    (vcmpeqps); EVEX writes a mask register */
-VEC("vcmpps", "I,Mv,Vv,Rv", VF_0F | VF_VEX | VF_LV, 0xc2, 0, T_NONE, 0)
+VEC("vcmpps", "I,Mv,Vv,Rv", VF_0F | VF_VEX | VF_SSE | VF_LV, 0xc2, 0, T_NONE, 0)
 VEC("vcmpps", "I,Mv,Vv,Rk", VF_0F | VF_EVEX | VF_LALL, 0xc2, 0, T_FV, 4)
-VEC("vcmppd", "I,Mv,Vv,Rv", VF_66 | VF_0F | VF_VEX | VF_LV, 0xc2, 0, T_NONE, 0)
+VEC("vcmppd", "I,Mv,Vv,Rv", VF_66 | VF_0F | VF_VEX | VF_SSE | VF_LV, 0xc2, 0, T_NONE, 0)
 VEC("vcmppd", "I,Mv,Vv,Rk", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0xc2, 0, T_FV, 8)
-VEC("vcmpss", "I,Mx,Vx,Rx", VF_F3 | VF_0F | VF_VEX, 0xc2, 0, T_NONE, 0)
+VEC("vcmpss", "I,Mx,Vx,Rx", VF_F3 | VF_0F | VF_VEX | VF_SSE, 0xc2, 0, T_NONE, 0)
 VEC("vcmpss", "I,Mx,Vx,Rk", VF_F3 | VF_0F | VF_EVEX, 0xc2, 0, T_FIX, 4)
-VEC("vcmpsd", "I,Mx,Vx,Rx", VF_F2 | VF_0F | VF_VEX, 0xc2, 0, T_NONE, 0)
+VEC("vcmpsd", "I,Mx,Vx,Rx", VF_F2 | VF_0F | VF_VEX | VF_SSE, 0xc2, 0, T_NONE, 0)
 VEC("vcmpsd", "I,Mx,Vx,Rk", VF_F2 | VF_0F | VF_EVEX | VF_EW1, 0xc2, 0, T_FIX, 8)
-#define VCMP(p, i) \
-    VEC("vcmp" p "ps", "Mv,Vv,Rv", VF_0F | VF_VEX | VF_LV | VF_XI, 0xc2, i, T_NONE, 0) \
+#define VCMP(p, i, s) \
+    VEC("vcmp" p "ps", "Mv,Vv,Rv", VF_0F | VF_VEX | (s) | VF_LV | VF_XI, 0xc2, i, T_NONE, 0) \
     VEC("vcmp" p "ps", "Mv,Vv,Rk", VF_0F | VF_EVEX | VF_LALL | VF_XI, 0xc2, i, T_FV, 4) \
-    VEC("vcmp" p "pd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VEX | VF_LV | VF_XI, 0xc2, i, T_NONE, 0) \
+    VEC("vcmp" p "pd", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VEX | (s) | VF_LV | VF_XI, 0xc2, i, T_NONE, 0) \
     VEC("vcmp" p "pd", "Mv,Vv,Rk", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1 | VF_XI, 0xc2, i, T_FV, 8) \
-    VEC("vcmp" p "ss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VEX | VF_XI, 0xc2, i, T_NONE, 0) \
+    VEC("vcmp" p "ss", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VEX | (s) | VF_XI, 0xc2, i, T_NONE, 0) \
     VEC("vcmp" p "ss", "Mx,Vx,Rk", VF_F3 | VF_0F | VF_EVEX | VF_XI, 0xc2, i, T_FIX, 4) \
-    VEC("vcmp" p "sd", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VEX | VF_XI, 0xc2, i, T_NONE, 0) \
+    VEC("vcmp" p "sd", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VEX | (s) | VF_XI, 0xc2, i, T_NONE, 0) \
     VEC("vcmp" p "sd", "Mx,Vx,Rk", VF_F2 | VF_0F | VF_EVEX | VF_EW1 | VF_XI, 0xc2, i, T_FIX, 8)
-VCMP("eq", 0) VCMP("lt", 1) VCMP("le", 2) VCMP("unord", 3)
-VCMP("neq", 4) VCMP("nlt", 5) VCMP("nle", 6) VCMP("ord", 7)
-VCMP("eq_uq", 8) VCMP("nge", 9) VCMP("ngt", 10) VCMP("false", 11)
-VCMP("neq_oq", 12) VCMP("ge", 13) VCMP("gt", 14) VCMP("true", 15)
-VCMP("eq_os", 16) VCMP("lt_oq", 17) VCMP("le_oq", 18) VCMP("unord_s", 19)
-VCMP("neq_us", 20) VCMP("nlt_uq", 21) VCMP("nle_uq", 22) VCMP("ord_s", 23)
-VCMP("eq_us", 24) VCMP("nge_uq", 25) VCMP("ngt_uq", 26) VCMP("false_os", 27)
-VCMP("neq_os", 28) VCMP("ge_oq", 29) VCMP("gt_oq", 30) VCMP("true_us", 31)
+VCMP("eq", 0, VF_SSE) VCMP("lt", 1, VF_SSE) VCMP("le", 2, VF_SSE) VCMP("unord", 3, VF_SSE)
+VCMP("neq", 4, VF_SSE) VCMP("nlt", 5, VF_SSE) VCMP("nle", 6, VF_SSE) VCMP("ord", 7, VF_SSE)
+VCMP("eq_uq", 8, 0) VCMP("nge", 9, 0) VCMP("ngt", 10, 0) VCMP("false", 11, 0)
+VCMP("neq_oq", 12, 0) VCMP("ge", 13, 0) VCMP("gt", 14, 0) VCMP("true", 15, 0)
+VCMP("eq_os", 16, 0) VCMP("lt_oq", 17, 0) VCMP("le_oq", 18, 0) VCMP("unord_s", 19, 0)
+VCMP("neq_us", 20, 0) VCMP("nlt_uq", 21, 0) VCMP("nle_uq", 22, 0) VCMP("ord_s", 23, 0)
+VCMP("eq_us", 24, 0) VCMP("nge_uq", 25, 0) VCMP("ngt_uq", 26, 0) VCMP("false_os", 27, 0)
+VCMP("neq_os", 28, 0) VCMP("ge_oq", 29, 0) VCMP("gt_oq", 30, 0) VCMP("true_us", 31, 0)
 
 /* ---- moves ---- */
 #define MOVE(n, f, ol, os, t) \
     VEC(n, "Mv,Rv", (f) | VF_SW, ol, 0, t, 0) \
     VEC(n, "Rv,Mv", f, os, 0, t, 0)
-MOVE("vmovaps", VF_0F | VF_VB | VF_LALL, 0x28, 0x29, T_FVM)
-MOVE("vmovapd", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0x28, 0x29, T_FVM)
-MOVE("vmovups", VF_0F | VF_VB | VF_LALL, 0x10, 0x11, T_FVM)
-MOVE("vmovupd", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0x10, 0x11, T_FVM)
-MOVE("vmovdqa", VF_66 | VF_0F | VF_VEX | VF_LV, 0x6f, 0x7f, T_NONE)
-MOVE("vmovdqu", VF_F3 | VF_0F | VF_VEX | VF_LV, 0x6f, 0x7f, T_NONE)
+MOVE("vmovaps", VF_0F | VF_VB | VF_SSE | VF_LALL, 0x28, 0x29, T_FVM)
+MOVE("vmovapd", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, 0x28, 0x29, T_FVM)
+MOVE("vmovups", VF_0F | VF_VB | VF_SSE | VF_LALL, 0x10, 0x11, T_FVM)
+MOVE("vmovupd", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, 0x10, 0x11, T_FVM)
+MOVE("vmovdqa", VF_66 | VF_0F | VF_VEX | VF_SSE | VF_LV, 0x6f, 0x7f, T_NONE)
+MOVE("vmovdqu", VF_F3 | VF_0F | VF_VEX | VF_SSE | VF_LV, 0x6f, 0x7f, T_NONE)
 MOVE("vmovdqa32", VF_66 | VF_0F | VF_EVEX | VF_LALL, 0x6f, 0x7f, T_FVM)
 MOVE("vmovdqa64", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0x6f, 0x7f, T_FVM)
 MOVE("vmovdqu8", VF_F2 | VF_0F | VF_EVEX | VF_LALL, 0x6f, 0x7f, T_FVM)
 MOVE("vmovdqu16", VF_F2 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0x6f, 0x7f, T_FVM)
 MOVE("vmovdqu32", VF_F3 | VF_0F | VF_EVEX | VF_LALL, 0x6f, 0x7f, T_FVM)
 MOVE("vmovdqu64", VF_F3 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0x6f, 0x7f, T_FVM)
-VEC("vmovntdq", "Rv,mv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_NK, 0xe7, 0, T_FVM, 0)
-VEC("vmovntdqa", "mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_NK, 0x2a, 0, T_FVM, 0)
-VEC("vmovntps", "Rv,mv", VF_0F | VF_VB | VF_LALL | VF_NK, 0x2b, 0, T_FVM, 0)
-VEC("vmovntpd", "Rv,mv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_NK | VF_EW1, 0x2b, 0, T_FVM, 0)
-VX_("vlddqu", "mv,Rv", VF_F2 | VF_0F | VF_LV, 0xf0)
-VX_("vmaskmovdqu", "rx,Rx", VF_66 | VF_0F | VF_L128, 0xf7)
-VEC("vmovss", "mx,Rx", VF_F3 | VF_0F | VF_VB, 0x10, 0, T_FIX, 4)
-VEC("vmovss", "Rx,mx", VF_F3 | VF_0F | VF_VB, 0x11, 0, T_FIX, 4)
-VEC("vmovss", "rx,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_SW, 0x10, 0, T_FIX, 4)
-VEC("vmovss", "Rx,Vx,rx", VF_F3 | VF_0F | VF_VB, 0x11, 0, T_FIX, 4)
-VEC("vmovsd", "mx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1, 0x10, 0, T_FIX, 8)
-VEC("vmovsd", "Rx,mx", VF_F2 | VF_0F | VF_VB | VF_EW1, 0x11, 0, T_FIX, 8)
-VEC("vmovsd", "rx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1 | VF_SW, 0x10, 0, T_FIX, 8)
-VEC("vmovsd", "Rx,Vx,rx", VF_F2 | VF_0F | VF_VB | VF_EW1, 0x11, 0, T_FIX, 8)
-VEC("vmovd", "Md,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128, 0x6e, 0, T_FIX, 4)
-VEC("vmovd", "Rx,Md", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128, 0x7e, 0, T_FIX, 4)
+VEC("vmovntdq", "Rv,mv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_NK | VF_SSE, 0xe7, 0, T_FVM, 0)
+VEC("vmovntdqa", "mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_NK | VF_SSE, 0x2a, 0, T_FVM, 0)
+VEC("vmovntps", "Rv,mv", VF_0F | VF_VB | VF_LALL | VF_NK | VF_SSE, 0x2b, 0, T_FVM, 0)
+VEC("vmovntpd", "Rv,mv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_NK | VF_EW1 | VF_SSE, 0x2b, 0, T_FVM, 0)
+VX_("vlddqu", "mv,Rv", VF_F2 | VF_0F | VF_LV | VF_SSE, 0xf0)
+VX_("vmaskmovdqu", "rx,Rx", VF_66 | VF_0F | VF_L128 | VF_SSE, 0xf7)
+VEC("vmovss", "mx,Rx", VF_F3 | VF_0F | VF_VB | VF_SSE, 0x10, 0, T_FIX, 4)
+VEC("vmovss", "Rx,mx", VF_F3 | VF_0F | VF_VB | VF_SSE, 0x11, 0, T_FIX, 4)
+VEC("vmovss", "rx,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_SW | VF_SSE, 0x10, 0, T_FIX, 4)
+VEC("vmovss", "Rx,Vx,rx", VF_F3 | VF_0F | VF_VB | VF_SSE, 0x11, 0, T_FIX, 4)
+VEC("vmovsd", "mx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1 | VF_SSE, 0x10, 0, T_FIX, 8)
+VEC("vmovsd", "Rx,mx", VF_F2 | VF_0F | VF_VB | VF_EW1 | VF_SSE, 0x11, 0, T_FIX, 8)
+VEC("vmovsd", "rx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1 | VF_SW | VF_SSE, 0x10, 0, T_FIX, 8)
+VEC("vmovsd", "Rx,Vx,rx", VF_F2 | VF_0F | VF_VB | VF_EW1 | VF_SSE, 0x11, 0, T_FIX, 8)
+VEC("vmovd", "Md,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x6e, 0, T_FIX, 4)
+VEC("vmovd", "Rx,Md", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x7e, 0, T_FIX, 4)
 /* EVEX loads and stores memory as gas does: 6E and 7E, the general
    register forms */
-VEC("vmovq", "Mx,Rx", VF_F3 | VF_0F | VF_VEX | VF_NK | VF_L128 | VF_SW, 0x7e, 0, T_NONE, 0)
-VEC("vmovq", "Rx,Mx", VF_66 | VF_0F | VF_VEX | VF_NK | VF_L128, 0xd6, 0, T_NONE, 0)
+VEC("vmovq", "Mx,Rx", VF_F3 | VF_0F | VF_VEX | VF_SSE | VF_NK | VF_L128 | VF_SW, 0x7e, 0, T_NONE, 0)
+VEC("vmovq", "Rx,Mx", VF_66 | VF_0F | VF_VEX | VF_SSE | VF_NK | VF_L128, 0xd6, 0, T_NONE, 0)
 VEC("vmovq", "rx,Rx", VF_F3 | VF_0F | VF_EVEX | VF_NK | VF_L128 | VF_EW1, 0x7e, 0, T_NONE, 0)
 VEC("vmovq", "mx,Rx", VF_66 | VF_0F | VF_EVEX | VF_NK | VF_L128 | VF_EW1, 0x6e, 0, T_FIX, 8)
 VEC("vmovq", "Rx,mx", VF_66 | VF_0F | VF_EVEX | VF_NK | VF_L128 | VF_EW1, 0x7e, 0, T_FIX, 8)
-VEC("vmovq", "rQ,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_W1, 0x6e, 0, T_FIX, 8)
-VEC("vmovq", "Rx,rQ", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_W1, 0x7e, 0, T_FIX, 8)
-VEC("vmovhps", "mx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128, 0x16, 0, T_FIX, 8)
-VEC("vmovhps", "Rx,mx", VF_0F | VF_VB | VF_NK | VF_L128, 0x17, 0, T_FIX, 8)
-VEC("vmovhpd", "mx,Vx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1, 0x16, 0, T_FIX, 8)
-VEC("vmovhpd", "Rx,mx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1, 0x17, 0, T_FIX, 8)
-VEC("vmovlps", "mx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128, 0x12, 0, T_FIX, 8)
-VEC("vmovlps", "Rx,mx", VF_0F | VF_VB | VF_NK | VF_L128, 0x13, 0, T_FIX, 8)
-VEC("vmovlpd", "mx,Vx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1, 0x12, 0, T_FIX, 8)
-VEC("vmovlpd", "Rx,mx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1, 0x13, 0, T_FIX, 8)
-VEC("vmovhlps", "rx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128, 0x12, 0, T_NONE, 0)
-VEC("vmovlhps", "rx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128, 0x16, 0, T_NONE, 0)
-VEC("vmovsldup", "Mv,Rv", VF_F3 | VF_0F | VF_VB | VF_LALL, 0x12, 0, T_FVM, 0)
-VEC("vmovshdup", "Mv,Rv", VF_F3 | VF_0F | VF_VB | VF_LALL, 0x16, 0, T_FVM, 0)
-VEC("vmovddup", "Mv,Rv", VF_F2 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0x12, 0, T_DUP, 0)
+VEC("vmovq", "rQ,Rx", VF_66 | VF_0F | VF_VB | VF_SSE | VF_NK | VF_L128 | VF_W1, 0x6e, 0, T_FIX, 8)
+VEC("vmovq", "Rx,rQ", VF_66 | VF_0F | VF_VB | VF_SSE | VF_NK | VF_L128 | VF_W1, 0x7e, 0, T_FIX, 8)
+VEC("vmovhps", "mx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x16, 0, T_FIX, 8)
+VEC("vmovhps", "Rx,mx", VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x17, 0, T_FIX, 8)
+VEC("vmovhpd", "mx,Vx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1 | VF_SSE, 0x16, 0, T_FIX, 8)
+VEC("vmovhpd", "Rx,mx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1 | VF_SSE, 0x17, 0, T_FIX, 8)
+VEC("vmovlps", "mx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x12, 0, T_FIX, 8)
+VEC("vmovlps", "Rx,mx", VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x13, 0, T_FIX, 8)
+VEC("vmovlpd", "mx,Vx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1 | VF_SSE, 0x12, 0, T_FIX, 8)
+VEC("vmovlpd", "Rx,mx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128 | VF_EW1 | VF_SSE, 0x13, 0, T_FIX, 8)
+VEC("vmovhlps", "rx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x12, 0, T_NONE, 0)
+VEC("vmovlhps", "rx,Vx,Rx", VF_0F | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x16, 0, T_NONE, 0)
+VEC("vmovsldup", "Mv,Rv", VF_F3 | VF_0F | VF_VB | VF_LALL | VF_SSE, 0x12, 0, T_FVM, 0)
+VEC("vmovshdup", "Mv,Rv", VF_F3 | VF_0F | VF_VB | VF_LALL | VF_SSE, 0x16, 0, T_FVM, 0)
+VEC("vmovddup", "Mv,Rv", VF_F2 | VF_0F | VF_VB | VF_LALL | VF_EW1 | VF_SSE, 0x12, 0, T_DUP, 0)
 VX_("vmaskmovps", "mv,Vv,Rv", VF_66 | VF_0F38 | VF_LV, 0x2c)
 VX_("vmaskmovps", "Rv,Vv,mv", VF_66 | VF_0F38 | VF_LV, 0x2e)
 VX_("vmaskmovpd", "mv,Vv,Rv", VF_66 | VF_0F38 | VF_LV, 0x2d)
@@ -270,65 +287,70 @@ VEC("vbroadcasti64x4", "my,Rz", VF_66 | VF_0F38 | VF_EVEX | VF_L512 | VF_EW1, 0x
 
 /* ---- integer (AVX, AVX2; EVEX: AVX512F, BW) ---- */
 /* bytes and words: no {1toN} */
-#define IBW(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL, o, 0, T_FVM, 0)
-#define IBW38(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, o, 0, T_FVM, 0)
+#define IBW(n, o, x) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | (x), o, 0, T_FVM, 0)
+#define IBW38(n, o, x) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | (x), o, 0, T_FVM, 0)
 /* doublewords and quadwords */
-#define ID(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL, o, 0, T_FV, 4)
-#define IQ(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, o, 0, T_FV, 8)
-#define ID38(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, o, 0, T_FV, 4)
-#define IQ38(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_EW1, o, 0, T_FV, 8)
+#define ID(n, o, x) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | (x), o, 0, T_FV, 4)
+#define IQ(n, o, x) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | (x) | VF_EW1, o, 0, T_FV, 8)
+#define ID38(n, o, x) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | (x), o, 0, T_FV, 4)
+#define IQ38(n, o, x) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | (x) | VF_EW1, o, 0, T_FV, 8)
 /* AVX-512 only */
 #define ED38(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_EVEX | VF_LALL, o, 0, T_FV, 4)
 #define EQ38(n, o) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_EVEX | VF_LALL | VF_EW1, o, 0, T_FV, 8)
 #define EBW38(n, o, w) VEC("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_EVEX | VF_LALL | (w), o, 0, T_FVM, 0)
 /* AVX and AVX2 only */
-#define IX(n, o) VX_("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV, o)
-#define IX38(n, o) VX_("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_LV, o)
-IBW("paddb", 0xfc) IBW("paddw", 0xfd) ID("paddd", 0xfe) IQ("paddq", 0xd4)
-IBW("paddsb", 0xec) IBW("paddsw", 0xed) IBW("paddusb", 0xdc) IBW("paddusw", 0xdd)
-IBW("psubb", 0xf8) IBW("psubw", 0xf9) ID("psubd", 0xfa) IQ("psubq", 0xfb)
-IBW("psubsb", 0xe8) IBW("psubsw", 0xe9) IBW("psubusb", 0xd8) IBW("psubusw", 0xd9)
-IBW("pavgb", 0xe0) IBW("pavgw", 0xe3)
-IBW("pmaxsw", 0xee) IBW("pmaxub", 0xde) IBW("pminsw", 0xea) IBW("pminub", 0xda)
-IBW("pmullw", 0xd5) IBW("pmulhw", 0xe5) IBW("pmulhuw", 0xe4) IBW("pmaddwd", 0xf5)
-IQ("pmuludq", 0xf4)
-VEC("vpsadbw", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_NK, 0xf6, 0, T_FVM, 0)
-IBW("packsswb", 0x63) IBW("packuswb", 0x67) ID("packssdw", 0x6b)
-IBW("punpcklbw", 0x60) IBW("punpcklwd", 0x61) ID("punpckldq", 0x62) IQ("punpcklqdq", 0x6c)
-IBW("punpckhbw", 0x68) IBW("punpckhwd", 0x69) ID("punpckhdq", 0x6a) IQ("punpckhqdq", 0x6d)
-IX("pand", 0xdb) IX("pandn", 0xdf) IX("por", 0xeb) IX("pxor", 0xef)
+#define IX(n, o, x) VX_("v" n, "Mv,Vv,Rv", VF_66 | VF_0F | VF_LV | (x), o)
+#define IX38(n, o, x) VX_("v" n, "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_LV | (x), o)
+IBW("paddb", 0xfc, VF_SM) IBW("paddw", 0xfd, VF_SM) ID("paddd", 0xfe, VF_SM) IQ("paddq", 0xd4, VF_SM)
+IBW("paddsb", 0xec, VF_SM) IBW("paddsw", 0xed, VF_SM) IBW("paddusb", 0xdc, VF_SM) IBW("paddusw", 0xdd, VF_SM)
+IBW("psubb", 0xf8, VF_SM) IBW("psubw", 0xf9, VF_SM) ID("psubd", 0xfa, VF_SM) IQ("psubq", 0xfb, VF_SM)
+IBW("psubsb", 0xe8, VF_SM) IBW("psubsw", 0xe9, VF_SM) IBW("psubusb", 0xd8, VF_SM) IBW("psubusw", 0xd9, VF_SM)
+IBW("pavgb", 0xe0, VF_SM) IBW("pavgw", 0xe3, VF_SM)
+IBW("pmaxsw", 0xee, VF_SM) IBW("pmaxub", 0xde, VF_SM) IBW("pminsw", 0xea, VF_SM) IBW("pminub", 0xda, VF_SM)
+IBW("pmullw", 0xd5, VF_SM) IBW("pmulhw", 0xe5, VF_SM) IBW("pmulhuw", 0xe4, VF_SM) IBW("pmaddwd", 0xf5, VF_SM)
+IQ("pmuludq", 0xf4, VF_SM)
+VEC("vpsadbw", "Mv,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_NK | VF_SM, 0xf6, 0, T_FVM, 0)
+IBW("packsswb", 0x63, VF_SM) IBW("packuswb", 0x67, VF_SM) ID("packssdw", 0x6b, VF_SM)
+IBW("punpcklbw", 0x60, VF_SM) IBW("punpcklwd", 0x61, VF_SM) ID("punpckldq", 0x62, VF_SM) IQ("punpcklqdq", 0x6c, VF_SSE)
+IBW("punpckhbw", 0x68, VF_SM) IBW("punpckhwd", 0x69, VF_SM) ID("punpckhdq", 0x6a, VF_SM) IQ("punpckhqdq", 0x6d, VF_SSE)
+IX("pand", 0xdb, VF_SM) IX("pandn", 0xdf, VF_SM) IX("por", 0xeb, VF_SM) IX("pxor", 0xef, VF_SM)
 #define ELOG(n, o) \
     VEC("v" n "d", "Mv,Vv,Rv", VF_66 | VF_0F | VF_EVEX | VF_LALL, o, 0, T_FV, 4) \
     VEC("v" n "q", "Mv,Vv,Rv", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, o, 0, T_FV, 8)
 ELOG("pand", 0xdb) ELOG("pandn", 0xdf) ELOG("por", 0xeb) ELOG("pxor", 0xef)
 /* compares: VEX into a vector, EVEX into a mask register */
-#define PCMP(n, f, o, t, e) \
-    VX_("v" n, "Mv,Vv,Rv", VF_66 | (f) | VF_LV, o) \
+#define PCMP(n, f, o, t, e, x) \
+    VX_("v" n, "Mv,Vv,Rv", VF_66 | (f) | VF_LV | (x), o) \
     VEC("v" n, "Mv,Vv,Rk", VF_66 | (f) | VF_EVEX | VF_LALL | ((e) == 8 ? VF_EW1 : 0), o, 0, t, e)
-PCMP("pcmpeqb", VF_0F, 0x74, T_FVM, 0) PCMP("pcmpeqw", VF_0F, 0x75, T_FVM, 0)
-PCMP("pcmpeqd", VF_0F, 0x76, T_FV, 4) PCMP("pcmpeqq", VF_0F38, 0x29, T_FV, 8)
-PCMP("pcmpgtb", VF_0F, 0x64, T_FVM, 0) PCMP("pcmpgtw", VF_0F, 0x65, T_FVM, 0)
-PCMP("pcmpgtd", VF_0F, 0x66, T_FV, 4) PCMP("pcmpgtq", VF_0F38, 0x37, T_FV, 8)
+PCMP("pcmpeqb", VF_0F, 0x74, T_FVM, 0, VF_SM) PCMP("pcmpeqw", VF_0F, 0x75, T_FVM, 0, VF_SM)
+PCMP("pcmpeqd", VF_0F, 0x76, T_FV, 4, VF_SM) PCMP("pcmpeqq", VF_0F38, 0x29, T_FV, 8, VF_SSE)
+PCMP("pcmpgtb", VF_0F, 0x64, T_FVM, 0, VF_SM) PCMP("pcmpgtw", VF_0F, 0x65, T_FVM, 0, VF_SM)
+PCMP("pcmpgtd", VF_0F, 0x66, T_FV, 4, VF_SM) PCMP("pcmpgtq", VF_0F38, 0x37, T_FV, 8, VF_SSE)
 /* SSSE3, SSE4.1 */
-IBW38("pshufb", 0x00) IBW38("pmaddubsw", 0x04) IBW38("pmulhrsw", 0x0b)
-IX38("phaddw", 0x01) IX38("phaddd", 0x02) IX38("phaddsw", 0x03)
-IX38("phsubw", 0x05) IX38("phsubd", 0x06) IX38("phsubsw", 0x07)
-IX38("psignb", 0x08) IX38("psignw", 0x09) IX38("psignd", 0x0a)
-VEC("vpabsb", "Mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, 0x1c, 0, T_FVM, 0)
-VEC("vpabsw", "Mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, 0x1d, 0, T_FVM, 0)
-VEC("vpabsd", "Mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, 0x1e, 0, T_FV, 4)
+IBW38("pshufb", 0x00, VF_SM) IBW38("pmaddubsw", 0x04, VF_SM) IBW38("pmulhrsw", 0x0b, VF_SM)
+IX38("phaddw", 0x01, VF_SM) IX38("phaddd", 0x02, VF_SM) IX38("phaddsw", 0x03, VF_SM)
+IX38("phsubw", 0x05, VF_SM) IX38("phsubd", 0x06, VF_SM) IX38("phsubsw", 0x07, VF_SM)
+IX38("psignb", 0x08, VF_SM) IX38("psignw", 0x09, VF_SM) IX38("psignd", 0x0a, VF_SM)
+VEC("vpabsb", "Mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_SM, 0x1c, 0, T_FVM, 0)
+VEC("vpabsw", "Mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_SM, 0x1d, 0, T_FVM, 0)
+VEC("vpabsd", "Mv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_SM, 0x1e, 0, T_FV, 4)
 VEC("vpabsq", "Mv,Rv", VF_66 | VF_0F38 | VF_EVEX | VF_LALL | VF_EW1, 0x1f, 0, T_FV, 8)
-IQ38("pmuldq", 0x28)
-IBW38("pminsb", 0x38) ID38("pminsd", 0x39) IBW38("pminuw", 0x3a) ID38("pminud", 0x3b)
-IBW38("pmaxsb", 0x3c) ID38("pmaxsd", 0x3d) IBW38("pmaxuw", 0x3e) ID38("pmaxud", 0x3f)
+IQ38("pmuldq", 0x28, VF_SSE)
+IBW38("pminsb", 0x38, VF_SSE) ID38("pminsd", 0x39, VF_SSE) IBW38("pminuw", 0x3a, VF_SSE) ID38("pminud", 0x3b, VF_SSE)
+IBW38("pmaxsb", 0x3c, VF_SSE) ID38("pmaxsd", 0x3d, VF_SSE) IBW38("pmaxuw", 0x3e, VF_SSE) ID38("pmaxud", 0x3f, VF_SSE)
 EQ38("pminsq", 0x39) EQ38("pminuq", 0x3b) EQ38("pmaxsq", 0x3d) EQ38("pmaxuq", 0x3f)
-ID38("pmulld", 0x40) EQ38("pmullq", 0x40)
-VEC("vpackusdw", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, 0x2b, 0, T_FV, 4)
-VX_("vphminposuw", "Mx,Rx", VF_66 | VF_0F38 | VF_L128, 0x41)
-VX_("vptest", "Mv,Rv", VF_66 | VF_0F38 | VF_LV, 0x17)
-VX_("vmpsadbw", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x42)
+ID38("pmulld", 0x40, VF_SSE) EQ38("pmullq", 0x40)
+VEC("vpackusdw", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_SSE, 0x2b, 0, T_FV, 4)
+VX_("vphminposuw", "Mx,Rx", VF_66 | VF_0F38 | VF_L128 | VF_SSE, 0x41)
+VX_("vptest", "Mv,Rv", VF_66 | VF_0F38 | VF_LV | VF_SSE, 0x17)
+VX_("vmpsadbw", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x42)
+/* SSE4.2 string compares (%ecx or %xmm0 implicit) */
+VX_("vpcmpestri", "I,Mx,Rx", VF_66 | VF_0F3A | VF_L128 | VF_SSE, 0x61)
+VX_("vpcmpestrm", "I,Mx,Rx", VF_66 | VF_0F3A | VF_L128 | VF_SSE, 0x60)
+VX_("vpcmpistri", "I,Mx,Rx", VF_66 | VF_0F3A | VF_L128 | VF_SSE, 0x63)
+VX_("vpcmpistrm", "I,Mx,Rx", VF_66 | VF_0F3A | VF_L128 | VF_SSE, 0x62)
 /* widening */
-#define PMOVX(n, o, t, s) VEC("v" n, s, VF_66 | VF_0F38 | VF_VB | VF_LALL, o, 0, t, 0)
+#define PMOVX(n, o, t, s) VEC("v" n, s, VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_SSE, o, 0, t, 0)
 #define PMOVXH(n, o) PMOVX(n, o, T_HVM, "Mh,Rv")
 #define PMOVXQ(n, o, t) PMOVX(n, o, t, "Mx,Rv")
 PMOVXH("pmovsxbw", 0x20) PMOVXQ("pmovsxbd", 0x21, T_QVM) PMOVXQ("pmovsxbq", 0x22, T_OVM)
@@ -373,8 +395,8 @@ VPCMPS("q", 0x1f, T_FV, 8, VF_EW1) VPCMPU("uq", 0x1e, T_FV, 8, VF_EW1)
 /* ---- shifts ---- */
 /* count in xmm/m128, and by an immediate (VEX: register source only) */
 #define SHIFT(n, oc, oi, d, ti, ei, w) \
-    VEC("v" n, "Mx,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | (w), oc, 0, T_FIX, 16) \
-    VXI_("v" n, "I,rv,Vv", VF_66 | VF_0F | VF_LV, oi, d) \
+    VEC("v" n, "Mx,Vv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_SM | (w), oc, 0, T_FIX, 16) \
+    VXI_("v" n, "I,rv,Vv", VF_66 | VF_0F | VF_LV | VF_SM, oi, d) \
     VEC("v" n, "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL | (w), oi, d, ti, ei)
 SHIFT("psllw", 0xf1, 0x71, 6, T_FVM, 0, 0)
 SHIFT("pslld", 0xf2, 0x72, 6, T_FV, 4, 0)
@@ -386,16 +408,16 @@ SHIFT("psrld", 0xd2, 0x72, 2, T_FV, 4, 0)
 SHIFT("psrlq", 0xd3, 0x73, 2, T_FV, 8, VF_EW1)
 VEC("vpsraq", "Mx,Vv,Rv", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0xe2, 0, T_FIX, 16)
 VEC("vpsraq", "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0x72, 4, T_FV, 8)
-VXI_("vpslldq", "I,rv,Vv", VF_66 | VF_0F | VF_LV, 0x73, 7)
+VXI_("vpslldq", "I,rv,Vv", VF_66 | VF_0F | VF_LV | VF_SSE, 0x73, 7)
 VEC("vpslldq", "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_NK, 0x73, 7, T_FVM, 0)
-VXI_("vpsrldq", "I,rv,Vv", VF_66 | VF_0F | VF_LV, 0x73, 3)
+VXI_("vpsrldq", "I,rv,Vv", VF_66 | VF_0F | VF_LV | VF_SSE, 0x73, 3)
 VEC("vpsrldq", "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_NK, 0x73, 3, T_FVM, 0)
 /* per-element counts (AVX2; words, rotates: AVX-512) */
-ID38("psllvd", 0x47)
+ID38("psllvd", 0x47, 0)
 VEC("vpsllvq", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_W1, 0x47, 0, T_FV, 8)
-ID38("psrlvd", 0x45)
+ID38("psrlvd", 0x45, 0)
 VEC("vpsrlvq", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL | VF_W1, 0x45, 0, T_FV, 8)
-ID38("psravd", 0x46) EQ38("psravq", 0x46)
+ID38("psravd", 0x46, 0) EQ38("psravq", 0x46)
 EBW38("psllvw", 0x12, VF_EW1) EBW38("psrlvw", 0x10, VF_EW1) EBW38("psravw", 0x11, VF_EW1)
 ED38("prolvd", 0x15) EQ38("prolvq", 0x15) ED38("prorvd", 0x14) EQ38("prorvq", 0x14)
 VEC("vprold", "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL, 0x72, 1, T_FV, 4)
@@ -404,10 +426,10 @@ VEC("vprord", "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL, 0x72, 0, T_FV, 4)
 VEC("vprorq", "I,Mv,Vv", VF_66 | VF_0F | VF_EVEX | VF_LALL | VF_EW1, 0x72, 0, T_FV, 8)
 
 /* ---- shuffles, permutes, blends ---- */
-VEC("vpshufd", "I,Mv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL, 0x70, 0, T_FV, 4)
-VEC("vpshufhw", "I,Mv,Rv", VF_F3 | VF_0F | VF_VB | VF_LALL, 0x70, 0, T_FVM, 0)
-VEC("vpshuflw", "I,Mv,Rv", VF_F2 | VF_0F | VF_VB | VF_LALL, 0x70, 0, T_FVM, 0)
-VEC("vpalignr", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_VB | VF_LALL, 0x0f, 0, T_FVM, 0)
+VEC("vpshufd", "I,Mv,Rv", VF_66 | VF_0F | VF_VB | VF_LALL | VF_SSE, 0x70, 0, T_FV, 4)
+VEC("vpshufhw", "I,Mv,Rv", VF_F3 | VF_0F | VF_VB | VF_LALL | VF_SSE, 0x70, 0, T_FVM, 0)
+VEC("vpshuflw", "I,Mv,Rv", VF_F2 | VF_0F | VF_VB | VF_LALL | VF_SSE, 0x70, 0, T_FVM, 0)
+VEC("vpalignr", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_VB | VF_LALL | VF_SM, 0x0f, 0, T_FVM, 0)
 VEC("vpermd", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_VB | VF_L2, 0x36, 0, T_FV, 4)
 VEC("vpermq", "I,Mv,Rv", VF_66 | VF_0F3A | VF_VB | VF_L2 | VF_W1, 0x00, 0, T_FV, 8)
 VEC("vpermq", "Mv,Vv,Rv", VF_66 | VF_0F38 | VF_EVEX | VF_L2 | VF_EW1, 0x36, 0, T_FV, 8)
@@ -418,7 +440,7 @@ VX_("vperm2i128", "I,My,Vy,Ry", VF_66 | VF_0F3A | VF_L256, 0x46)
     ED38(n "ps", o + 2) EQ38(n "pd", o + 2)
 PERM2("permi2", 0x75) PERM2("permt2", 0x7d)
 VX_("vpblendd", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x02)
-VX_("vpblendw", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x0e)
+VX_("vpblendw", "I,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV | VF_SSE, 0x0e)
 VX_("vpblendvb", "Sv,Mv,Vv,Rv", VF_66 | VF_0F3A | VF_LV, 0x4c)
 EBW38("pblendmb", 0x66, 0) EBW38("pblendmw", 0x66, VF_EW1)
 ED38("pblendmd", 0x64) EQ38("pblendmq", 0x64) ED38("blendmps", 0x65) EQ38("blendmpd", 0x65)
@@ -468,43 +490,43 @@ VX_("vextracti128", "I,Ry,Mx", VF_66 | VF_0F3A | VF_L256, 0x39)
     VEC("vextract" n "32x8", "I,Rz,My", VF_66 | VF_0F3A | VF_EVEX | VF_L512, o + 3, 0, T_FIX, 32) \
     VEC("vextract" n "64x4", "I,Rz,My", VF_66 | VF_0F3A | VF_EVEX | VF_L512 | VF_EW1, o + 3, 0, T_FIX, 32)
 LANES("f", 0x18) LANES("i", 0x38)
-VEC("vpextrb", "I,Rx,Md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x14, 0, T_FIX, 1)
-VEC("vpextrb", "I,Rx,rQ", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x14, 0, T_FIX, 1)
-VEC("vpextrw", "I,rx,Rd", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128, 0xc5, 0, T_NONE, 0)
-VEC("vpextrw", "I,rx,RQ", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128, 0xc5, 0, T_NONE, 0)
-VEC("vpextrw", "I,Rx,md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x15, 0, T_FIX, 2)
-VEC("vpextrd", "I,Rx,Md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x16, 0, T_FIX, 4)
-VEC("vpextrq", "I,Rx,MQ", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_W1, 0x16, 0, T_FIX, 8)
-VEC("vpinsrb", "I,Md,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x20, 0, T_FIX, 1)
-VEC("vpinsrw", "I,Md,Vx,Rx", VF_66 | VF_0F | VF_VB | VF_NK | VF_L128, 0xc4, 0, T_FIX, 2)
-VEC("vpinsrd", "I,Md,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128, 0x22, 0, T_FIX, 4)
-VEC("vpinsrq", "I,MQ,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_W1, 0x22, 0, T_FIX, 8)
-VX_("vpmovmskb", "rv,Rd", VF_66 | VF_0F | VF_LV, 0xd7)
-VX_("vpmovmskb", "rv,RQ", VF_66 | VF_0F | VF_LV, 0xd7)
+VEC("vpextrb", "I,Rx,Md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x14, 0, T_FIX, 1)
+VEC("vpextrb", "I,Rx,rQ", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x14, 0, T_FIX, 1)
+VEC("vpextrw", "I,rx,Rd", VF_66 | VF_0F | VF_VB | VF_SM | VF_NK | VF_L128, 0xc5, 0, T_NONE, 0)
+VEC("vpextrw", "I,rx,RQ", VF_66 | VF_0F | VF_VB | VF_SM | VF_NK | VF_L128, 0xc5, 0, T_NONE, 0)
+VEC("vpextrw", "I,Rx,md", VF_66 | VF_0F3A | VF_VB | VF_SSE | VF_NK | VF_L128, 0x15, 0, T_FIX, 2)
+VEC("vpextrd", "I,Rx,Md", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x16, 0, T_FIX, 4)
+VEC("vpextrq", "I,Rx,MQ", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_W1 | VF_SSE, 0x16, 0, T_FIX, 8)
+VEC("vpinsrb", "I,Md,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x20, 0, T_FIX, 1)
+VEC("vpinsrw", "I,Md,Vx,Rx", VF_66 | VF_0F | VF_VB | VF_SM | VF_NK | VF_L128, 0xc4, 0, T_FIX, 2)
+VEC("vpinsrd", "I,Md,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_SSE, 0x22, 0, T_FIX, 4)
+VEC("vpinsrq", "I,MQ,Vx,Rx", VF_66 | VF_0F3A | VF_VB | VF_NK | VF_L128 | VF_W1 | VF_SSE, 0x22, 0, T_FIX, 8)
+VX_("vpmovmskb", "rv,Rd", VF_66 | VF_0F | VF_LV | VF_SM, 0xd7)
+VX_("vpmovmskb", "rv,RQ", VF_66 | VF_0F | VF_LV | VF_SM, 0xd7)
 
 /* ---- conversions ---- */
 #define CVT(n, s, f, o, t, e) VEC("v" n, s, (f) | VF_VB | VF_LALL, o, 0, t, e)
 /* narrowing ones: x or y says the length of a memory source */
 #define CVTN(n, f, o, t, e) \
     VEC("v" n, "Mv,Rh", f, o, 0, t, e) \
-    VEC("v" n "x", "Mv,Rh", ((f) & ~VF_LMASK) | VF_L128, o, 0, t, e) \
-    VEC("v" n "y", "Mv,Rh", ((f) & ~VF_LMASK) | VF_L256, o, 0, t, e)
-CVT("cvtdq2ps", "Mv,Rv", VF_0F, 0x5b, T_FV, 4)
-CVT("cvtps2dq", "Mv,Rv", VF_66 | VF_0F, 0x5b, T_FV, 4)
-CVT("cvttps2dq", "Mv,Rv", VF_F3 | VF_0F, 0x5b, T_FV, 4)
-CVT("cvtdq2pd", "Mh,Rv", VF_F3 | VF_0F, 0xe6, T_HV, 4)
-CVT("cvtps2pd", "Mh,Rv", VF_0F, 0x5a, T_HV, 4)
-CVTN("cvtpd2dq", VF_F2 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0xe6, T_FV, 8)
-CVTN("cvttpd2dq", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0xe6, T_FV, 8)
-CVTN("cvtpd2ps", VF_66 | VF_0F | VF_VB | VF_LALL | VF_EW1, 0x5a, T_FV, 8)
-VEC("vcvtss2sd", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VB, 0x5a, 0, T_FIX, 4)
-VEC("vcvtsd2ss", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1, 0x5a, 0, T_FIX, 8)
-VEC("vcvtsi2ss", "Mg,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_NK | VF_WG, 0x2a, 0, T_FIXG, 0)
-VEC("vcvtsi2sd", "Mg,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_NK | VF_WG, 0x2a, 0, T_FIXG, 0)
-VEC("vcvtss2si", "Mx,Rg", VF_F3 | VF_0F | VF_VB | VF_NK | VF_WG, 0x2d, 0, T_FIX, 4)
-VEC("vcvttss2si", "Mx,Rg", VF_F3 | VF_0F | VF_VB | VF_NK | VF_WG, 0x2c, 0, T_FIX, 4)
-VEC("vcvtsd2si", "Mx,Rg", VF_F2 | VF_0F | VF_VB | VF_NK | VF_WG, 0x2d, 0, T_FIX, 8)
-VEC("vcvttsd2si", "Mx,Rg", VF_F2 | VF_0F | VF_VB | VF_NK | VF_WG, 0x2c, 0, T_FIX, 8)
+    VEC("v" n "x", "Mv,Rh", ((f) & ~(VF_LMASK | VF_SSE)) | VF_L128, o, 0, t, e) \
+    VEC("v" n "y", "Mv,Rh", ((f) & ~(VF_LMASK | VF_SSE)) | VF_L256, o, 0, t, e)
+CVT("cvtdq2ps", "Mv,Rv", VF_0F | VF_SSE, 0x5b, T_FV, 4)
+CVT("cvtps2dq", "Mv,Rv", VF_66 | VF_0F | VF_SSE, 0x5b, T_FV, 4)
+CVT("cvttps2dq", "Mv,Rv", VF_F3 | VF_0F | VF_SSE, 0x5b, T_FV, 4)
+CVT("cvtdq2pd", "Mh,Rv", VF_F3 | VF_0F | VF_SSE, 0xe6, T_HV, 4)
+CVT("cvtps2pd", "Mh,Rv", VF_0F | VF_SSE, 0x5a, T_HV, 4)
+CVTN("cvtpd2dq", VF_F2 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, 0xe6, T_FV, 8)
+CVTN("cvttpd2dq", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, 0xe6, T_FV, 8)
+CVTN("cvtpd2ps", VF_66 | VF_0F | VF_VB | VF_SSE | VF_LALL | VF_EW1, 0x5a, T_FV, 8)
+VEC("vcvtss2sd", "Mx,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_SSE, 0x5a, 0, T_FIX, 4)
+VEC("vcvtsd2ss", "Mx,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_EW1 | VF_SSE, 0x5a, 0, T_FIX, 8)
+VEC("vcvtsi2ss", "Mg,Vx,Rx", VF_F3 | VF_0F | VF_VB | VF_NK | VF_WG | VF_SSE, 0x2a, 0, T_FIXG, 0)
+VEC("vcvtsi2sd", "Mg,Vx,Rx", VF_F2 | VF_0F | VF_VB | VF_NK | VF_WG | VF_SSE, 0x2a, 0, T_FIXG, 0)
+VEC("vcvtss2si", "Mx,Rg", VF_F3 | VF_0F | VF_VB | VF_NK | VF_WG | VF_SSE, 0x2d, 0, T_FIX, 4)
+VEC("vcvttss2si", "Mx,Rg", VF_F3 | VF_0F | VF_VB | VF_NK | VF_WG | VF_SSE, 0x2c, 0, T_FIX, 4)
+VEC("vcvtsd2si", "Mx,Rg", VF_F2 | VF_0F | VF_VB | VF_NK | VF_WG | VF_SSE, 0x2d, 0, T_FIX, 8)
+VEC("vcvttsd2si", "Mx,Rg", VF_F2 | VF_0F | VF_VB | VF_NK | VF_WG | VF_SSE, 0x2c, 0, T_FIX, 8)
 /* F16C */
 VEC("vcvtph2ps", "Mh,Rv", VF_66 | VF_0F38 | VF_VB | VF_LALL, 0x13, 0, T_HVM, 0)
 VEC("vcvtps2ph", "I,Rv,Mh", VF_66 | VF_0F3A | VF_VB | VF_LALL, 0x1d, 0, T_HVM, 0)
@@ -618,6 +640,44 @@ BMI("sarx", "Vg,Mg,Rg", VF_F3 | VF_0F38, 0xf7, 0)
 BMI("shlx", "Vg,Mg,Rg", VF_66 | VF_0F38, 0xf7, 0)
 BMI("shrx", "Vg,Mg,Rg", VF_F2 | VF_0F38, 0xf7, 0)
 
+/* ---- legacy only (VF_LEG): SSE and MMX forms whose VEX twin differs
+   or that have none, and crc32 and movbe ---- */
+#define LG(n, s, f, o) VEC(n, s, (f) | VF_LEG, o, 0, T_NONE, 0)
+/* SSE4.1 blends by %xmm0, written or not */
+#define BLENDV(n, o) \
+    LG(n, "Zx,Mx,Rx", VF_66 | VF_0F38, o) LG(n, "Mx,Rx", VF_66 | VF_0F38, o)
+BLENDV("blendvps", 0x14) BLENDV("blendvpd", 0x15) BLENDV("pblendvb", 0x10)
+/* MMX forms named apart from their SSE2 twins */
+LG("pshufw", "I,Mq,Rq", VF_0F, 0x70)
+LG("maskmovq", "rq,Rq", VF_0F, 0xf7)
+LG("movntq", "Rq,mq", VF_0F, 0xe7)
+/* between MMX and SSE registers */
+LG("movdq2q", "rx,Rq", VF_F2 | VF_0F, 0xd6)
+LG("movq2dq", "rq,Rx", VF_F3 | VF_0F, 0xd6)
+LG("cvtpi2ps", "Mq,Rx", VF_0F, 0x2a)
+LG("cvtps2pi", "Mx,Rq", VF_0F, 0x2d)
+LG("cvttps2pi", "Mx,Rq", VF_0F, 0x2c)
+LG("cvtpi2pd", "Mq,Rx", VF_66 | VF_0F, 0x2a)
+LG("cvtpd2pi", "Mx,Rq", VF_66 | VF_0F, 0x2d)
+LG("cvttpd2pi", "Mx,Rq", VF_66 | VF_0F, 0x2c)
+/* SSE4.2 crc32: the source's size in the suffix or its register */
+LG("crc32b", "Mb,Rg", VF_F2 | VF_0F38 | VF_WG, 0xf0)
+LG("crc32w", "Mw,Rd", VF_F2 | VF_0F38, 0xf1)
+LG("crc32l", "Md,Rd", VF_F2 | VF_0F38, 0xf1)
+LG("crc32q", "MQ,RQ", VF_F2 | VF_0F38 | VF_VW1, 0xf1)
+LG("crc32", "rb,Rg", VF_F2 | VF_0F38 | VF_WG, 0xf0)
+LG("crc32", "rw,Rd", VF_F2 | VF_0F38, 0xf1)
+LG("crc32", "rd,Rd", VF_F2 | VF_0F38, 0xf1)
+LG("crc32", "rQ,RQ", VF_F2 | VF_0F38 | VF_VW1, 0xf1)
+/* movbe: memory and a register of 16, 32 or 64 bits */
+#define MOVBE(n, k, f) \
+    LG(n, "m" k ",R" k, VF_0F38 | (f), 0xf0) LG(n, "R" k ",m" k, VF_0F38 | (f), 0xf1)
+MOVBE("movbe", "w", 0) MOVBE("movbe", "d", 0) MOVBE("movbe", "Q", VF_VW1)
+MOVBE("movbew", "w", 0) MOVBE("movbel", "d", 0) MOVBE("movbeq", "Q", VF_VW1)
+
+#undef LG
+#undef BLENDV
+#undef MOVBE
 #undef VX_
 #undef VXI_
 #undef FP4

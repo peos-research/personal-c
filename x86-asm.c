@@ -6,7 +6,7 @@
 
 #define TOK_ASM_first TOK_ASM_clc
 #define TOK_ASM_last TOK_ASM_emms
-#define TOK_ASM_alllast TOK_ASM_subps
+#define TOK_ASM_alllast TOK_ASM_lretq
 
 #define OPC_B          0x01  /* only used with OPC_WL */
 #define OPC_WL         0x02  /* accepts w, l or no suffix */
@@ -669,8 +669,126 @@ static void asm_rex(int width64, Operand *ops, int nb_ops, int *op_type,
 }
 
 
-/* pecc, phase XS: asm_vec_opcode(), the VEX and EVEX instructions */
+/* rep, repe, repne and lock are instructions of their own (rep; stosb):
+   their bytes, just emitted, are taken back by the next instruction and
+   put where gas has them, after a segment, 67 and 66 prefix */
+static Section *asm_pfx_sec;
+static int asm_pfx_end = -1, asm_pfx_n;
+static uint8_t asm_pfx[4], asm_pfx_held;
+
+static void asm_pfx_take(void)
+{
+    asm_pfx_held = 0;
+    if (asm_pfx_sec == cur_text_section && asm_pfx_end == ind && asm_pfx_n) {
+        ind -= asm_pfx_n;
+        memcpy(asm_pfx, cur_text_section->data + ind, asm_pfx_n);
+        asm_pfx_held = asm_pfx_n;
+    }
+    asm_pfx_n = 0;
+    asm_pfx_end = -1;
+}
+
+static void asm_pfx_put(void)
+{
+    int i;
+
+    for (i = 0; i < asm_pfx_held; i++)
+        g(asm_pfx[i]);
+    asm_pfx_held = 0;
+}
+
+/* pecc, phase XS: asm_vec_opcode(), the VEX and EVEX instructions,
+   and asm_leg_opcode(), legacy SSE and MMX */
 # include "x86-vec.c"
+
+/* short jumps (loop, jrcxz) to labels not yet defined: their byte is
+   written when the assembly ends (asm_short_fixups) */
+typedef struct ShortFixup {
+    Section *sec;
+    int at;
+    Sym *sym;
+    int addend;
+} ShortFixup;
+static ShortFixup *asm_short;
+static int asm_short_n, asm_short_max;
+
+static void asm_short_add(ExprValue *pe)
+{
+    ShortFixup *f;
+
+    if (asm_short_n == asm_short_max) {
+        asm_short_max = asm_short_max ? asm_short_max * 2 : 16;
+        asm_short = pecc_realloc(asm_short, asm_short_max * sizeof *asm_short);
+    }
+    f = &asm_short[asm_short_n++];
+    f->sec = cur_text_section;
+    f->at = ind;
+    f->sym = pe->sym;
+    f->addend = pe->v;
+    g(0);
+}
+
+ST_FUNC void asm_short_fixups(void)
+{
+    ShortFixup *f;
+    ElfSym *esym;
+    int i, d;
+
+    for (i = 0; i < asm_short_n; i++) {
+        f = &asm_short[i];
+        esym = elfsym(f->sym);
+        if (!esym || esym->st_shndx != f->sec->sh_num)
+            pecc_error("short jump to '%s', not a label of this section",
+                       get_tok_str(f->sym->v, NULL));
+        d = (int)esym->st_value + f->addend - (f->at + 1);
+        if (d != (int8_t)d)
+            pecc_error("short jump to '%s' out of range",
+                       get_tok_str(f->sym->v, NULL));
+        f->sec->data[f->at] = (uint8_t)d;
+    }
+    asm_short_n = 0;
+}
+
+/* movabs: a 64-bit immediate into a register, or %al..%rax from and to a
+   64-bit address. Returns 1 if done */
+static int asm_movabs(VecOps *vo, const char *name)
+{
+    Operand *a = &vo->op[0], *b = &vo->op[1];
+    int s, rex;
+
+    if (strncmp(name, "movabs", 6) || (name[6] && (!strchr("bwlq", name[6]) || name[7])))
+        return 0;
+    if (vo->nb != 2)
+        pecc_error("incorrect number of operands");
+    s = name[6] == 'b' ? 0 : name[6] == 'w' ? 1 : name[6] == 'l' ? 2 : name[6] == 'q' ? 3 : -1;
+    asm_pfx_put();
+    if ((a->type & (OP_IM8 | OP_IM16 | OP_IM32 | OP_IM64)) && (b->type & OP_REG64)
+        && (s < 0 || s == 3)) {
+        rex = 0x48 | (b->reg >= 8);
+        g(rex);
+        g(0xb8 + (b->reg & 7));
+        gen_expr64(&a->e);
+        return 1;
+    }
+    if ((a->type & OP_ADDR) && !(a->type & OP_INDIR) && (b->type & OP_EAX)) {
+        if (s < 0)
+            s = reg_to_size[b->type & OP_REG];
+    } else if ((b->type & OP_ADDR) && (a->type & OP_EAX)) {
+        if (s < 0)
+            s = reg_to_size[a->type & OP_REG];
+    } else {
+        pecc_error("bad operand with opcode '%s'", name);
+    }
+    if (vo->seg)
+        g(vo->seg);
+    if (s == 1)
+        g(0x66);
+    if (s == 3)
+        g(0x48);
+    g(((b->type & OP_ADDR) ? 0xa2 : 0xa0) + (s != 0));
+    gen_expr64((b->type & OP_ADDR) ? &b->e : &a->e);
+    return 1;
+}
 
 static void maybe_print_stats (void)
 {
@@ -718,6 +836,10 @@ ST_FUNC void asm_opcode(PECCState *s1, int opcode)
     int i, modrm_index, modreg_index, reg, v, op1, seg_prefix, pc, p;
     int nb_ops, s;
     Operand ops[MAX_OPERANDS], *pop;
+    VecOps vo;
+    int leg;
+    int short_fix = 0;
+    int pfx_inline;
     int op_type[3]; /* decoded op type */
     int alltypes;   /* OR of all operand types */
     int autosize;
@@ -727,49 +849,61 @@ ST_FUNC void asm_opcode(PECCState *s1, int opcode)
     maybe_print_stats();
     /* force synthetic ';' after prefix instruction, so we can handle */
     /* one-line things like "rep stosb" instead of only "rep\nstosb" */
-    if (opcode >= TOK_ASM_wait && opcode <= TOK_ASM_repnz)
+    pfx_inline = 0;
+    if (opcode >= TOK_ASM_wait && opcode <= TOK_ASM_repnz) {
+        /* rep movsw: the prefix goes where gas has it (rep alone on a
+           line, or before a ';', is an instruction of its own) */
+        pfx_inline = tok != ';' && tok != TOK_LINEFEED;
         unget_tok(';');
+    }
+    asm_pfx_take();
+    vec_parse(s1, &vo);
     /* pecc, phase XS: VEX and EVEX instructions (x86-vec.c) */
-    if (asm_vec_opcode(s1, opcode))
+    if (asm_vec_opcode(s1, opcode, &vo))
+        return;
+    /* legacy SSE, MMX, crc32 and movbe (x86-vec.c) */
+    leg = asm_leg_opcode(s1, opcode, &vo);
+    if (leg > 0)
+        return;
+    if (asm_movabs(&vo, get_tok_str(opcode, NULL)))
         return;
 
-    /* get operands */
-    pop = ops;
-    nb_ops = 0;
-    seg_prefix = 0;
-    alltypes = 0;
-    for(;;) {
-        if (tok == ';' || tok == TOK_LINEFEED)
-            break;
-        if (nb_ops >= MAX_OPERANDS) {
-            pecc_error("incorrect number of operands");
-        }
-        parse_operand(s1, pop);
-        if (tok == ':') {
-           if (!(pop->type & OP_SEG) || seg_prefix)
-               pecc_error("incorrect prefix");
-           seg_prefix = segment_prefixes[pop->reg];
-           next();
-           parse_operand(s1, pop);
-           if (!(pop->type & OP_EA)) {
-               pecc_error("segment prefix must be followed by memory reference");
-           }
-        }
+    /* the operands for the table below */
+    nb_ops = vo.nb;
+    seg_prefix = vo.seg;
+    if (nb_ops > MAX_OPERANDS || vo.mask || vo.zero)
+        pecc_error("incorrect number of operands");
+    for (i = 0; i < nb_ops; i++) {
+        pop = &vo.op[i];
+        if (vo.bcst[i])
+            pecc_error("{1toN} needs an EVEX instruction");
         /* pecc, phase XS: SSE encodings reach %xmm0-15 only */
         if ((pop->type & (OP_YMM | OP_ZMM | OP_KREG | OP_VSIB))
             || ((pop->type & OP_SSE) && pop->reg >= 16))
             pecc_error("register needs a VEX or EVEX instruction with '%s'",
                       get_tok_str(opcode, NULL));
-        pop++;
-        nb_ops++;
-        if (tok != ',')
-            break;
-        next();
+        ops[i] = *pop;
+    }
+    alltypes = 0;
+
+    /* pecc: Intel's movzx and movsx, the sizes from the registers */
+    if ((opcode == TOK_ASM_movzx || opcode == TOK_ASM_movsx) && nb_ops == 2
+        && (ops[0].type & OP_REG) && (ops[1].type & OP_REG)) {
+        static const char *const ext[2][3] = {
+            { "movzbw", "movzbl", "movzbq" }, { "movsbw", "movsbl", "movsbq" } };
+        int sx = opcode == TOK_ASM_movsx, d = reg_to_size[ops[1].type & OP_REG];
+        if ((ops[0].type & OP_REG8) && d >= 1)
+            opcode = tok_alloc_const(ext[sx][d - 1]);
+        else if ((ops[0].type & OP_REG16) && d >= 2)
+            opcode = d == 2 ? (sx ? TOK_ASM_movswl : TOK_ASM_movzwl)
+                            : (sx ? TOK_ASM_movswq : TOK_ASM_movzwq);
+        else if (sx && (ops[0].type & OP_REG32) && d == 3)
+            opcode = TOK_ASM_movslq;
     }
 
-    /* pecc, phase TO crypto: blendvps and sha256rnds2 read %xmm0
-       without naming it; gas also takes it written as a first operand */
-    if (nb_ops == 3 && (opcode == TOK_ASM_blendvps || opcode == TOK_ASM_sha256rnds2)) {
+    /* pecc, phase TO crypto: sha256rnds2 reads %xmm0 without
+       naming it; gas also takes it written as a first operand */
+    if (nb_ops == 3 && opcode == TOK_ASM_sha256rnds2) {
         if (!(ops[0].type & OP_SSE) || ops[0].reg != 0)
             pecc_error("'%s' takes %%xmm0 as its first operand", get_tok_str(opcode, NULL));
         ops[0] = ops[1];
@@ -802,7 +936,7 @@ again:
 	        s++;
 	      }
         } else if (it == OPC_SHIFT) {
-            if (!(opcode >= pa->sym && opcode < pa->sym + 7*NBWLX))
+            if (!(opcode >= pa->sym && opcode < pa->sym + 8*NBWLX))
                 continue;
             s = (opcode - pa->sym) % NBWLX;
         } else if (it == OPC_TEST) {
@@ -886,11 +1020,22 @@ again:
         if (opcode >= TOK_ASM_first && opcode <= TOK_ASM_last) {
             int b;
             b = op0_codes[opcode - TOK_ASM_first];
+            if (opcode != TOK_ASM_lock && (opcode < TOK_ASM_rep || opcode > TOK_ASM_repnz))
+                asm_pfx_put();
+            else if (asm_pfx_held)
+                pecc_error("too many prefixes");
             if (b & 0xff00)
                 g(b >> 8);
             g(b);
+            if ((opcode == TOK_ASM_lock || (opcode >= TOK_ASM_rep && opcode <= TOK_ASM_repnz))
+                && pfx_inline) {
+                /* a prefix: the next instruction places it */
+                asm_pfx_sec = cur_text_section;
+                asm_pfx_end = ind;
+                asm_pfx_n = 1;
+            }
             return;
-        } else if (opcode <= TOK_ASM_alllast) {
+        } else if (opcode <= TOK_ASM_alllast || leg < 0) {
             pecc_error("bad operand with opcode '%s'",
                   get_tok_str(opcode, NULL));
         } else {
@@ -957,6 +1102,8 @@ again:
 	    && !default64)
             rex64 = 1;
     }
+    if (pa->opcode == 0x8e && !(pa->instr_type & OPC_0F))
+        rex64 = 0; /* mov to a segment register: no REX.W either */
 
     /* now generates the operation */
     if (OPCT_IS(pa->instr_type, OPC_FWAIT))
@@ -983,10 +1130,19 @@ again:
 	        && ops[i].type & OP_SSE)
 	        p66 = 1;
     }
+    if (p66 && pa->opcode == 0x8e && !(pa->instr_type & OPC_0F))
+        p66 = 0; /* mov to a segment register: gas has no 66 */
     if (p66)
         g(0x66);
+    asm_pfx_put();
 
     v = pa->opcode;
+    if (OPCT_IS(pa->instr_type, OPC_SHIFT) && v == 0xc0 && !ops[0].e.sym
+        && ops[0].e.v == 1) {
+        /* by $1: the form without an immediate, as gas */
+        v = 0xd0;
+        op_type[0] = 0;
+    }
     p = v >> 8;  /* possibly prefix byte(s) */
     switch (p) {
         case 0: break;  /* no prefix */
@@ -1108,7 +1264,13 @@ again:
 	        v = 0xe9;
 	    else if (v == 0x70) /* jcc */
 	        v += 0x0f10;
-	    else
+	    else if (v >= 0xe0 && v <= 0xe3 && ops[0].e.sym
+	             && (!esym || esym->st_shndx == SHN_UNDEF)) {
+	        /* loop, jrcxz: a label further on, its byte written at
+	           the end (asm_short_fixups) */
+	        short_fix = 1;
+	        op_type[0] = 0;
+	    } else
 	        pecc_error("invalid displacement");
         }
     }
@@ -1123,11 +1285,15 @@ again:
     if (op1)
         g(op1);
     g(v);
+    if (short_fix)
+        asm_short_add(&ops[0].e);
 
     if (OPCT_IS(pa->instr_type, OPC_SHIFT)) {
         reg = (opcode - pa->sym) / NBWLX;
         if (reg == 6)
-            reg = 7;
+            reg = 7; /* sar */
+        else if (reg == 7)
+            reg = 4; /* sal: shl */
     } else if (OPCT_IS(pa->instr_type, OPC_ARITH)) {
         reg = (opcode - pa->sym) / NBWLX;
     } else if (OPCT_IS(pa->instr_type, OPC_FARITH)) {
@@ -1810,7 +1976,8 @@ ST_FUNC void asm_clobber(uint8_t *clobber_regs, const char *str)
     /* pecc, phase XS: vector and mask registers are taken and
        ignored: pecc keeps no value in them across an asm statement
        (asm_instr saves every register first) */
-    if (asm_parse_vec_reg(reg, &type) >= 0)
+    if (asm_parse_vec_reg(reg, &type) >= 0
+        || (reg >= TOK_ASM_mm0 && reg <= TOK_ASM_mm7))
         return;
     if (reg >= TOK_ASM_eax && reg <= TOK_ASM_edi) {
         reg -= TOK_ASM_eax;

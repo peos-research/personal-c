@@ -1,6 +1,6 @@
 /* nmmintrin.h: SSE4.2 intrinsics, pecc's (pecc,
-   "TV. Vectors in C"): the 64-bit compare and crc32 (no string
-   instructions). */
+   "TV. Vectors in C"): the 64-bit compare and crc32; the string compares
+   are in smmintrin.h, as in gcc's. */
 #ifndef _PECC_NMMINTRIN_H
 #define _PECC_NMMINTRIN_H
 

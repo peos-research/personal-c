@@ -118,6 +118,7 @@ ST_FUNC void ir_call_note(int end, int nint, int nsse, int al, int ret, int sym)
     ir_calls[ir_ncalls].scope = ir_scope;
     ir_calls[ir_ncalls].conv = 0;
     ir_calls[ir_ncalls].imask = 0;
+    ir_calls[ir_ncalls].ymm = 0;
     ir_ncalls++;
 }
 
@@ -164,6 +165,18 @@ ST_FUNC void ir_call_conv(int end, int conv, unsigned imask)
         return;
     ir_calls[ir_ncalls - 1].conv = conv;
     ir_calls[ir_ncalls - 1].imask = imask;
+}
+
+/* OPTI_IR: the call just noted, ending at end, passes vectors of 32 bytes
+   in ymm registers (mask: bits 0-7 the arguments' xmm registers), its
+   result a vector of 32 bytes in ymm0 (bit 8) or of 16 in xmm0 (bit 9;
+   x86_64-gen.c) */
+ST_FUNC void ir_call_ymm(int end, unsigned mask)
+{
+    if (nocode_wanted || !ir_ncalls || ir_calls[ir_ncalls - 1].end != end
+        || ir_calls[ir_ncalls - 1].sec != cur_text_section)
+        return;
+    ir_calls[ir_ncalls - 1].ymm = mask;
 }
 
 /* OPTI_IR: code [lo, hi) that makes a volatile access: its loads and
@@ -462,6 +475,7 @@ static void constexpr_check(CType *type);
 static void vec_begin_file(void);
 static void vec_end_file(void);
 static void vec_splat(CType *vt);
+static int vec_splat_literal(CType *type, AttributeDef *ad, TokenString *str, int n);
 #if defined PECC_TARGET_X86_64 && defined PECC_REGVARS
 /* pecc, OPTI_VECTOR: the loop being vectorized (vl_subscript) */
 static struct vloop {
@@ -7407,6 +7421,7 @@ check:
                 loc -= type_size(&int_type, &align);
                 loc &= -align;
                 n = loc;
+                ir_frame_note(loc, loc + 4); /* (OPTI_IR: an object of its own) */
 
                 vpush_type_size(type, &align);
                 gen_op('*');
@@ -7738,6 +7753,39 @@ static void gen_overflow(int t)
     rt.t &= VT_BTYPE | VT_UNSIGNED | VT_LONG | VT_DEFSIGN;
     rt.ref = NULL;
 
+#ifdef PECC_TARGET_X86_64
+    {
+        /* a, b and T one type of 32 or 64 bits (not two constants): the
+           instruction's flags (gen_ovf: add, sub, an unsigned 64-bit mul;
+           OF or CF), not the exact value in a wider type */
+        int m = VT_BTYPE | VT_UNSIGNED, ta = vtop[-2].type.t & m, tr = rt.t & m, cc;
+        if (ta == (vtop[-1].type.t & m) && ta == tr && ((tr & VT_BTYPE) == VT_INT || (tr & VT_BTYPE) == VT_LLONG)
+            && !IS_ENUM(vtop[-2].type.t) && !IS_ENUM(vtop[-1].type.t)
+            && (op != '*' || tr == (VT_LLONG | VT_UNSIGNED))
+            && !((vtop[-2].r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST
+                 && (vtop[-1].r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST)) {
+            vrott(3);           /* r a b */
+            cc = gen_ovf(op, tr & VT_UNSIGNED);
+            vpushi(0);          /* r s c */
+            vset_VT_CMP(cc);
+            vtop->type.t = VT_BOOL;
+            gv(RC_INT);         /* (setcc: the flags last only to here) */
+            vrott(3);           /* c r s */
+            if (isp) {
+                vpop();
+                vpop();
+            } else {
+                vswap();
+                indir();        /* c s *r */
+                vswap();
+                vstore();
+                vpop();
+            }
+            return;
+        }
+    }
+#endif
+
     /* the type W the exact value is computed in */
     wide = type_size(&vtop[-2].type, &align) > 4 || type_size(&vtop[-1].type, &align) > 4;
     uns = op == '*' && (vtop[-2].type.t & VT_UNSIGNED) && (vtop[-1].type.t & VT_UNSIGNED)
@@ -7858,7 +7906,7 @@ static void parse_builtin_params(int nc, const char *args)
 static void parse_atomic(int atok)
 {
     int size, align, arg, t, save = 0;
-    CType *atom, *atom_ptr, atom_ptr_t, ct = {0};
+    CType *atom, *atom_ptr, atom_ptr_t, ct = {0}, q16 = {0};
     SValue store;
     char buf[40];
     static const char *const templates[] = {
@@ -7912,6 +7960,29 @@ static void parse_atomic(int atok)
                 expect("pointer");
             atom = pointed_type(atom_ptr);
             size = type_size(atom, &align);
+#ifdef PECC_TARGET_X86_64
+            if (size == 16) {
+                /* pecc: 16 bytes (__int128, a 16-byte object) by
+                   lock cmpxchg16b in the call's place (gen_atomic_inline)
+                   with CX16 (x86-64-v2, -mcx16, target("cx16")); an
+                   object's values passed as an unsigned __int128 */
+                if (!(vec_isa & ISA_CX16))
+                    pecc_error("%s of 16 bytes needs __attribute__((target(\"cx16\"))) or -mcx16",
+                               get_tok_str(atok, 0));
+                if ((atom->t & VT_BTYPE) != VT_QLONG) {
+                    if (atok > TOK___atomic_compare_exchange)
+                        expect("integral or integer-sized pointer target type");
+                    q16.t = VT_QLONG | VT_UNSIGNED;
+                    atom = &q16;
+                }
+                atom_ptr_t = *atom;
+                mk_pointer(&atom_ptr_t);
+                atom_ptr = &atom_ptr_t;
+                gen_cast(atom_ptr);
+                atom = pointed_type(atom_ptr);
+                break;
+            }
+#endif
             if (size > 8
                 || (size & (size - 1))
                 || (atok > TOK___atomic_compare_exchange
@@ -7927,17 +7998,24 @@ static void parse_atomic(int atok)
             if ((vtop->type.t & VT_BTYPE) != VT_PTR
              || type_size(pointed_type(&vtop->type), &align) != size)
                 pecc_error("pointer target type mismatch in argument %d", arg + 1);
-            gen_assign_cast(atom_ptr);
+            if (size == 16)
+                gen_cast(atom_ptr); /* (a 16-byte object's as __int128's) */
+            else
+                gen_assign_cast(atom_ptr);
             break;
         case 'v':
             gen_assign_cast(atom);
             break;
         case 'l':
+            if (size == 16 && (vtop->type.t & VT_BTYPE) == VT_PTR)
+                gen_cast(atom_ptr);
             indir();
             gen_assign_cast(atom);
             break;
         case 's':
             save = 1;
+            if (size == 16 && (vtop->type.t & VT_BTYPE) == VT_PTR)
+                gen_cast(atom_ptr);
             indir();
             store = *vtop;
             vpop();
@@ -8126,10 +8204,11 @@ static int vl_subscript(void)
    call (from its '(') was made so. */
 
 /* a type of a math_call signature: d double, f float, i int, u unsigned,
-   l long (or long long), q unsigned long, h unsigned short, b unsigned char */
+   l long (or long long), q unsigned long, h unsigned short, b unsigned char,
+   P a pointer, v void (a result) */
 static int math_sig_type(int c)
 {
-    return c == 'd' ? VT_DOUBLE : c == 'f' ? VT_FLOAT : c == 'i' ? VT_INT
+    return c == 'P' ? VT_PTR : c == 'v' ? VT_VOID : c == 'd' ? VT_DOUBLE : c == 'f' ? VT_FLOAT : c == 'i' ? VT_INT
          : c == 'u' ? VT_INT | VT_UNSIGNED : c == 'l' ? VT_LLONG : c == 'h' ? VT_SHORT | VT_UNSIGNED
          : c == 'b' ? VT_BYTE | VT_UNSIGNED
          : VT_LLONG | VT_UNSIGNED;
@@ -8138,6 +8217,64 @@ static int math_sig_type(int c)
 static int math_nan(double x)
 {
     return x != x;
+}
+
+/* math_fold of the general-register intrinsics (x86gprintrin.h): the
+   instruction's result, of the width of the first operand's type */
+static int math_fold_gpr(int op, int n)
+{
+    CValue *a = &vtop[1 - n].c;
+    int bt = vtop[1 - n].type.t & VT_BTYPE, w = bt == VT_BYTE ? 8 : bt == VT_SHORT ? 16 : bt == VT_INT ? 32 : 64;
+    unsigned long long m = w == 64 ? ~0ull : (1ull << w) - 1, x = a->i & m, y = n > 1 ? vtop->c.i & m : 0, r = 0, k;
+    unsigned s, l;
+
+    switch (op) {
+    case MATHF_TZCNT:
+        for (r = 0; r < (unsigned)w && !(x >> r & 1); r++)
+            ;
+        break;
+    case MATHF_LZCNT:
+        for (r = 0; r < (unsigned)w && !(x >> (w - 1 - r) & 1); r++)
+            ;
+        break;
+    case MATHF_ANDN: r = ~x & y; break;
+    case MATHF_BLSR: r = x & (x - 1); break;
+    case MATHF_BLSMSK: r = x ^ (x - 1); break;
+    case MATHF_BLSI: r = x & -x; break;
+    case MATHF_BEXTR:
+        /* the start (bits 0-7) at the width or past it: 0; the length
+           (bits 8-15) the width or more: every bit from the start */
+        s = y & 255, l = (y >> 8) & 255;
+        r = s < (unsigned)w ? x >> s : 0;
+        if (l < (unsigned)w)
+            r &= (1ull << l) - 1;
+        break;
+    case MATHF_BZHI:
+        /* the index (bits 0-7) the width or more: x as it is */
+        s = y & 255;
+        r = s < (unsigned)w ? x & ((1ull << s) - 1) : x;
+        break;
+    case MATHF_PDEP:
+        for (k = 1; y; y &= y - 1, k <<= 1)
+            if (x & k)
+                r |= y & -y;
+        break;
+    case MATHF_PEXT:
+        for (k = 1; y; y &= y - 1, k <<= 1)
+            if (x & y & -y)
+                r |= k;
+        break;
+    case MATHF_ROL: case MATHF_ROR:
+        s = (unsigned)(y % w);
+        if (op == MATHF_ROR)
+            s = (w - s) % w;
+        r = s ? (x << s | x >> (w - s)) : x;
+        break;
+    default:
+        return 0;
+    }
+    a->i = r & m;
+    return 1;
 }
 
 /* the constant result of op on the constants at vtop (n of them, the
@@ -8149,6 +8286,11 @@ static int math_fold(int op, int n, int dbl, int ll)
     unsigned long long u;
     double x, y;
     int k;
+
+    if (op >= MATHF_MULX && op != MATHF_ROL && op != MATHF_ROR)
+        return 0;
+    if (op >= MATHF_TZCNT)
+        return math_fold_gpr(op, n);
 
     if (op == MATHF_CRC32) {
         /* the CRC-32C of a (its low 32 bits) taken on by b's bytes, the
@@ -8232,8 +8374,10 @@ static int math_fold(int op, int n, int dbl, int ll)
     return 1;
 }
 
-/* sig: the result's type, then the arguments'; builtin: only as __builtin_NAME */
-static const struct { const char *name; int op; const char *sig; int builtin; } math_fns[] = {
+/* sig: the result's type, then the arguments'; builtin: only as
+   __builtin_NAME; isa: the extensions it needs (an error without them,
+   ext's name in it) */
+static const struct { const char *name; int op; const char *sig; int builtin, isa; const char *ext; } math_fns[] = {
     { "sqrt", MATHF_SQRT, "dd" }, { "sqrtf", MATHF_SQRT, "ff" },
     { "fabs", MATHF_FABS, "dd" }, { "fabsf", MATHF_FABS, "ff" },
     { "floor", MATHF_FLOOR, "dd" }, { "floorf", MATHF_FLOOR, "ff" },
@@ -8257,8 +8401,52 @@ static const struct { const char *name; int op; const char *sig; int builtin; } 
     { "bswap16", MATHF_BSWAP, "hh", 1 }, { "bswap32", MATHF_BSWAP, "uu", 1 },
     { "bswap64", MATHF_BSWAP, "qq", 1 },
     /* (pecc's own names: nmmintrin.h's _mm_crc32_u8 ... are these) */
-    { "crc32c_u8", MATHF_CRC32, "uub", 1 }, { "crc32c_u16", MATHF_CRC32, "uuh", 1 },
-    { "crc32c_u32", MATHF_CRC32, "uuu", 1 }, { "crc32c_u64", MATHF_CRC32, "qqq", 1 },};
+    { "crc32c_u8", MATHF_CRC32, "uub", 1, ISA_CRC32, "sse4.2" },
+    { "crc32c_u16", MATHF_CRC32, "uuh", 1, ISA_CRC32, "sse4.2" },
+    { "crc32c_u32", MATHF_CRC32, "uuu", 1, ISA_CRC32, "sse4.2" },
+    { "crc32c_u64", MATHF_CRC32, "qqq", 1, ISA_CRC32, "sse4.2" },
+    /* (pecc's own names: x86gprintrin.h's intrinsics are these; the
+       rotates clang's) */
+    { "popcnt_u32", MATHF_POPCOUNT, "iu", 1, ISA_POPCNT, "popcnt" },
+    { "popcnt_u64", MATHF_POPCOUNT, "lq", 1, ISA_POPCNT, "popcnt" },
+    { "lzcnt_u32", MATHF_LZCNT, "uu", 1, ISA_LZCNT, "lzcnt" },
+    { "lzcnt_u64", MATHF_LZCNT, "qq", 1, ISA_LZCNT, "lzcnt" },
+    { "tzcnt_u32", MATHF_TZCNT, "uu", 1, ISA_BMI1, "bmi" },
+    { "tzcnt_u64", MATHF_TZCNT, "qq", 1, ISA_BMI1, "bmi" },
+    { "andn_u32", MATHF_ANDN, "uuu", 1, ISA_BMI1, "bmi" },
+    { "andn_u64", MATHF_ANDN, "qqq", 1, ISA_BMI1, "bmi" },
+    { "blsr_u32", MATHF_BLSR, "uu", 1, ISA_BMI1, "bmi" },
+    { "blsr_u64", MATHF_BLSR, "qq", 1, ISA_BMI1, "bmi" },
+    { "blsmsk_u32", MATHF_BLSMSK, "uu", 1, ISA_BMI1, "bmi" },
+    { "blsmsk_u64", MATHF_BLSMSK, "qq", 1, ISA_BMI1, "bmi" },
+    { "blsi_u32", MATHF_BLSI, "uu", 1, ISA_BMI1, "bmi" },
+    { "blsi_u64", MATHF_BLSI, "qq", 1, ISA_BMI1, "bmi" },
+    { "bextr_u32", MATHF_BEXTR, "uuu", 1, ISA_BMI1, "bmi" },
+    { "bextr_u64", MATHF_BEXTR, "qqq", 1, ISA_BMI1, "bmi" },
+    { "bzhi_u32", MATHF_BZHI, "uuu", 1, ISA_BMI2, "bmi2" },
+    { "bzhi_u64", MATHF_BZHI, "qqq", 1, ISA_BMI2, "bmi2" },
+    { "pdep_u32", MATHF_PDEP, "uuu", 1, ISA_BMI2, "bmi2" },
+    { "pdep_u64", MATHF_PDEP, "qqq", 1, ISA_BMI2, "bmi2" },
+    { "pext_u32", MATHF_PEXT, "uuu", 1, ISA_BMI2, "bmi2" },
+    { "pext_u64", MATHF_PEXT, "qqq", 1, ISA_BMI2, "bmi2" },
+    { "mulx_u64", MATHF_MULX, "qqqP", 1, ISA_BMI2, "bmi2" },
+    { "rotateleft8", MATHF_ROL, "bbb", 1 }, { "rotateleft16", MATHF_ROL, "hhh", 1 },
+    { "rotateleft32", MATHF_ROL, "uuu", 1 }, { "rotateleft64", MATHF_ROL, "qqq", 1 },
+    { "rotateright8", MATHF_ROR, "bbb", 1 }, { "rotateright16", MATHF_ROR, "hhh", 1 },
+    { "rotateright32", MATHF_ROR, "uuu", 1 }, { "rotateright64", MATHF_ROR, "qqq", 1 },
+    { "pecc_rdtsc", MATHF_RDTSC, "q", 1 }, { "pecc_rdtscp", MATHF_RDTSCP, "qP", 1 },
+    { "pecc_rdpmc", MATHF_RDPMC, "qi", 1 }, { "pecc_pause", MATHF_PAUSE, "v", 1 },
+    { "pecc_xgetbv", MATHF_XGETBV, "qu", 1, ISA_XSAVE, "xsave" },
+    { "pecc_xsetbv", MATHF_XSETBV, "vuq", 1, ISA_XSAVE, "xsave" },
+    { "pecc_xsave", MATHF_XSAVE, "vPq", 1, ISA_XSAVE, "xsave" },
+    { "pecc_xrstor", MATHF_XRSTOR, "vPq", 1, ISA_XSAVE, "xsave" },
+    { "pecc_xsave64", MATHF_XSAVE64, "vPq", 1, ISA_XSAVE, "xsave" },
+    { "pecc_xrstor64", MATHF_XRSTOR64, "vPq", 1, ISA_XSAVE, "xsave" },
+    { "pecc_fxsave", MATHF_FXSAVE, "vP", 1 }, { "pecc_fxrstor", MATHF_FXRSTOR, "vP", 1 },
+    { "pecc_fxsave64", MATHF_FXSAVE64, "vP", 1 }, { "pecc_fxrstor64", MATHF_FXRSTOR64, "vP", 1 },
+    { "pecc_readeflags", MATHF_RDFLAGS, "q", 1 }, { "pecc_writeeflags", MATHF_WRFLAGS, "vq", 1 },
+    { "pecc_prefetch", MATHF_PREFETCH, "vPii", 1 },
+};
 
 /* pecc: __has_builtin(t) (peccpp.c): 1 for a builtin pecc makes
    itself: one unary() reads (__builtin_expect, __builtin_bit_cast, the
@@ -8297,7 +8485,11 @@ ST_FUNC int gen_has_builtin(int t)
     name += 10;
     for (i = 0; i < (int)(sizeof math_fns / sizeof *math_fns); i++)
         if (!strcmp(name, math_fns[i].name))
+#ifndef PECC_TARGET_X86_64
+            return math_fns[i].op < MATHF_CRC32; /* (crc32, the general-register ones: x86_64's) */
+#else
             return 1;
+#endif
     snprintf(buf, sizeof buf, " %s ", name);
     return strlen(name) < sizeof buf - 2 && strstr(libc, buf) != NULL;
 }
@@ -8328,8 +8520,9 @@ static int math_call(void)
     for (k = 1, p = fs->next; k <= n; k++, p = p->next)
         if (!p || (p->type.t & (VT_BTYPE | VT_UNSIGNED)) != math_sig_type(sig[k]))
             return 0;
-    if (!p && math_fns[i].op == MATHF_CRC32 && !gen_mathf_has(MATHF_CRC32, VT_INT))
-        pecc_error("__builtin_%s needs __attribute__((target(\"sse4.2\"))) or -msse4.2", name);
+    if (!p && math_fns[i].isa && (vec_isa & math_fns[i].isa) != math_fns[i].isa)
+        pecc_error("__builtin_%s needs __attribute__((target(\"%s\"))) or -m%s", name, math_fns[i].ext,
+                   math_fns[i].ext);
     if (p || !gen_mathf_has(math_fns[i].op, math_sig_type(sig[1]) & VT_BTYPE))
         return 0;
     next();
@@ -9346,6 +9539,7 @@ special_math_val:
             SValue ret;
             Sym *sa;
             int nb_args, ret_nregs, ret_align = 1, regsize, variadic;
+            int sret_p = 0, sal; /* (x86_64: a pointer slot, gfunc_sret_align) */
             TokenString *p, *p2;
 
             if (!tail && math_call())
@@ -9416,6 +9610,31 @@ special_math_val:
                        problems */
                     vseti(VT_LOCAL, loc);
                     ret.c = vtop->c;
+#ifdef PECC_TARGET_X86_64
+                    if (ret_nregs == 0 && (sal = gfunc_sret_align(&s->type)) > 16) {
+                        /* pecc: gcc's callee may store it aligned to
+                           more than the frame's 16 (vmovdqa of a vector of
+                           32 bytes): the place passed is in a region of its
+                           own, at an address aligned here and kept in
+                           sret_p, copied to the slot after the call */
+                        CType st;
+                        int region;
+                        st.t = VT_SIZE_T, st.ref = NULL;
+                        region = loc = (ir_frame_note((loc - size - sal + 16) & -16, loc), (loc - size - sal + 16) & -16);
+                        sret_p = loc = (ir_frame_note(loc - PTR_SIZE, loc), loc - PTR_SIZE);
+                        vtop--;
+                        vset(&st, VT_LOCAL, region);
+                        vpushs(sal - 16);
+                        gen_op('+');
+                        vpushs(-sal);
+                        gen_op('&');
+                        vset(&st, VT_LOCAL | VT_LVAL, sret_p);
+                        vswap();
+                        vstore();
+                        vpop();
+                        vset(&st, VT_LOCAL | VT_LVAL, sret_p);
+                    }
+#endif
                     if (ret_nregs < 0)
                       vtop--;
                     else
@@ -9481,6 +9700,16 @@ special_math_val:
             ir_ncalls_at = ir_ncalls; /* (ir_call_noret: this call's note only) */
             gfunc_call(nb_args);
             gfunc_tail = 0;
+            if (sret_p) {
+                /* pecc: the result from its aligned place to its slot */
+                CType pt = s->type;
+                mk_pointer(&pt);
+                vset(&s->type, VT_LOCAL | VT_LVAL, ret.c.i);
+                vset(&pt, VT_LOCAL | VT_LVAL, sret_p);
+                indir();
+                vstore();
+                vpop();
+            }
             if (tail) {
                 tail_made = 1;
                 CODE_OFF(); /* (what follows the jump: no code) */
@@ -13508,7 +13737,7 @@ static int vec_const_literal(CType *type, AttributeDef *ad)
     TokenString *str;
     CType et;
     int n, k = 0, ok = 1, wn, size, align, es, ea, i;
-    SValue *v0 = vtop;
+    long v0 = vtop - vstack; /* (an index: the stack may move as it grows) */
     init_params p = { rodata_section };
     unsigned long offset;
 
@@ -13546,7 +13775,9 @@ static int vec_const_literal(CType *type, AttributeDef *ad)
     nocode_wanted--;
     pecc_state->warn_none = wn;
     if (!ok || tok != '}') {
-        vtop = v0;
+        vtop = vstack + v0;
+        if (vec_splat_literal(type, ad, str, n))
+            return 1; /* (pecc: n copies of one variable, peccvec.c) */
         macro_ptr = str->str; /* again, as the initializer */
         next();
         decl_initializer_alloc(type, ad, VT_LOCAL | VT_LVAL, 1, 0, 0);
@@ -14883,12 +15114,25 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
             if (cur_scope->prev && cur_scope->prev->vla.num) {
                 cur_scope->vla.locorig = cur_scope->prev->vla.loc;
             } else {
-                gen_vla_sp_save(loc -= PTR_SIZE);
+                loc -= PTR_SIZE;
+                ir_frame_note(loc, loc + PTR_SIZE); /* (OPTI_IR: an object of its own) */
+                gen_vla_sp_save(loc);
                 cur_scope->vla.locorig = loc;
             }
         }
 
         vpush_type_size(type, &a);
+        {
+            /* pecc: the elements' own alignment too (an array of
+               32-byte vectors), as gcc */
+            CType *et = type;
+            int ea;
+            while (et->t & VT_VLA)
+                et = &et->ref->type;
+            type_size(et, &ea);
+            if (ea > align)
+                align = ea;
+        }
         if (align > 16) {
             /* room to align it beyond the stack's 16 */
             vpushs(align - 1);

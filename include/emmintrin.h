@@ -31,6 +31,8 @@ typedef unsigned char __v16qu __attribute__((__vector_size__(16)));
 #define __PECC_QS(a) ((__v16qs)(__m128i)(a))
 #define __PECC_QU(a) ((__v16qu)(__m128i)(a))
 
+#define _MM_SHUFFLE2(x, y) (((x) << 1) | (y))
+
 /* setting */
 #define _mm_setzero_si128() ((__m128i)__builtin_ia32_pecc_zero128())
 #define _mm_setzero_pd() ((__m128d)__builtin_ia32_pecc_zero128())
@@ -58,6 +60,9 @@ typedef unsigned char __v16qu __attribute__((__vector_size__(16)));
 #define _mm_set_pd(b, a) ((__m128d)(__v2df){ (a), (b) })
 #define _mm_setr_pd(a, b) ((__m128d)(__v2df){ (a), (b) })
 #define _mm_set_sd(a) ((__m128d)(__v2df){ (a), 0.0 })
+#define _mm_set_epi64(b, a) _mm_set_epi64x(__PECC_DI64(b)[0], __PECC_DI64(a)[0])
+#define _mm_setr_epi64(a, b) _mm_set_epi64(b, a)
+#define _mm_set1_epi64(a) _mm_set1_epi64x(__PECC_DI64(a)[0])
 
 /* loads and stores */
 #define _mm_loadu_si128(p) (*(const __m128i_u *)(p))
@@ -76,6 +81,8 @@ typedef unsigned char __v16qu __attribute__((__vector_size__(16)));
 #define _mm_storeu_si16(p, a) ((void)(*(short *)(p) = __PECC_HI(a)[0]))
 #define _mm_stream_si32(p, a) ((void)(*(int *)(p) = (a)))
 #define _mm_stream_si64(p, a) ((void)(*(long long *)(p) = (a)))
+/* maskmovdqu: the bytes of a whose byte of n has its top bit set, stored at p */
+#define _mm_maskmoveu_si128(a, n, p) __builtin_ia32_maskmovdqu(a, n, (char *)(p))
 #define _mm_loadu_pd(p) ((__m128d)*(const __m128d_u *)(p))
 #define _mm_load_pd(p) _mm_loadu_pd(p)
 #define _mm_load_sd(p) ((__m128d)(__v2df){ *(const double *)(p), 0.0 })
@@ -234,6 +241,8 @@ typedef unsigned char __v16qu __attribute__((__vector_size__(16)));
 #define _mm_cmpord_sd(a, b) ((__m128d)__builtin_ia32_cmpsd(a, b, 7))
 #define _mm_cmpgt_sd(a, b) ((__m128d)__builtin_ia32_movsd(a, __builtin_ia32_cmpsd(b, a, 1)))
 #define _mm_cmpge_sd(a, b) ((__m128d)__builtin_ia32_movsd(a, __builtin_ia32_cmpsd(b, a, 2)))
+#define _mm_cmpngt_sd(a, b) ((__m128d)__builtin_ia32_movsd(a, __builtin_ia32_cmpsd(b, a, 5)))
+#define _mm_cmpnge_sd(a, b) ((__m128d)__builtin_ia32_movsd(a, __builtin_ia32_cmpsd(b, a, 6)))
 #define _mm_comieq_sd(a, b) (__PECC_PD(a)[0] == __PECC_PD(b)[0])
 #define _mm_comilt_sd(a, b) (__PECC_PD(a)[0] < __PECC_PD(b)[0])
 #define _mm_comile_sd(a, b) (__PECC_PD(a)[0] <= __PECC_PD(b)[0])
@@ -273,6 +282,14 @@ typedef unsigned char __v16qu __attribute__((__vector_size__(16)));
 #define _mm_cvtsi32_sd(a, b) ((__m128d)__builtin_ia32_cvtsi2sd(a, b))
 #define _mm_cvtsi64_sd(a, b) ((__m128d)__builtin_ia32_cvtsi642sd(a, b))
 #define _mm_cvtsi64x_sd(a, b) _mm_cvtsi64_sd(a, b)
+
+/* MMX (mmintrin.h): __m64 and the 16-byte vectors */
+#define _mm_cvtpd_pi32(a) __PECC_M64(__builtin_ia32_cvtpd2dq(a))
+#define _mm_cvttpd_pi32(a) __PECC_M64(__builtin_ia32_cvttpd2dq(a))
+#define _mm_cvtpi32_pd(a) ((__m128d)__builtin_ia32_cvtdq2pd(__PECC_W64(a)))
+#define _mm_movepi64_pi64(a) __PECC_M64(__PECC_I(a))
+#define _mm_movpi64_epi64(a) ((__m128i)__PECC_Z64(a))
+#define _mm_mul_su32(a, b) __PECC_M64(__builtin_ia32_pmuludq128(__PECC_W64(a), __PECC_W64(b)))
 
 /* casts: the same bits */
 #define _mm_castpd_ps(a) ((__m128)(a))

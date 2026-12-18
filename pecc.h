@@ -345,7 +345,7 @@ struct FuncAttr {
     func_nossp  : 1, /* attribute((no_stack_protector)) (pecc, -fstack-protector) */
     func_ssp    : 1, /* attribute((stack_protect)) (pecc) */
     func_noinl  : 1, /* attribute((noinline)), noclone, noipa (pecc, OPTI_INLINE) */
-    func_isa    : 18, /* attribute((target("..."))): ISA_* (pecc, peccvec.c) */
+    func_isa    : 22, /* attribute((target("..."))): ISA_* (pecc, peccvec.c) */
     func_used   : 1; /* attribute((used)): a static inline one emitted unused too (pecc) */
 };
 
@@ -658,6 +658,10 @@ struct PECCState {
 #endif
     unsigned int isa; /* pecc: -march= and -mssse3, -msse4.1, -mavx2, ...: ISA_* (peccvec.c) */
     unsigned int isa_m; /* pecc: the -mssse3, -mavx2, ... part of isa */
+    unsigned int isa_no; /* pecc: the -mno-avx2, ... part: isa is (isa_arch | isa_m) less these
+                            (each with the extensions that need it) */
+    unsigned int isa_arch; /* pecc: -march='s extensions */
+    unsigned int isa_neg; /* pecc: the -mno-NAME options' own bits */
     /* pecc: -fstack-protector[-strong|-all|-explicit] (SSP_*) and
        -mstack-protector-guard=global (else tls: %fs:0x28), x86_64 only */
     unsigned char ssp;
@@ -1398,6 +1402,9 @@ ST_FUNC Sym *get_sym_ref(CType *type, Section *sec, unsigned long offset, unsign
 #if defined PECC_TARGET_X86_64
 ST_FUNC int classify_x86_64_va_arg(CType *ty);
 ST_FUNC int gfunc_ret_part(CType *vt, int i, CType *pt);
+/* the alignment gcc's callee may assume of the place a result of type vt
+   returned in memory is written to (above 16: more than pecc's frame gives) */
+ST_FUNC int gfunc_sret_align(CType *vt);
 #endif
 ST_FUNC SValue *vstack_first(void);
 #ifdef PECC_TARGET_X86_64
@@ -1445,14 +1452,20 @@ ST_FUNC Sym *gfunc_set_param(Sym *s, int c, int byref);
 #define ISA_MOVBE    0x8000
 #define ISA_F16C     0x10000
 #define ISA_PCLMUL   0x20000 /* carry-less multiplication (in no x86-64 level) */
-#define ISA_NBITS    18
+#define ISA_CX16     0x40000 /* cmpxchg16b */
+#define ISA_XSAVE    0x80000 /* xsave, xrstor, xgetbv, xsetbv */
+#define ISA_CRC32    0x100000 /* SSE4.2's crc32 alone (-mcrc32; sse4.2 has it) */
+#define ISA_SAHF     0x200000 /* lahf and sahf in 64-bit mode */
+#define ISA_NBITS    22
 /* the x86-64 levels (psABI's x86-64-v2, -v3, -v4; the baseline is 0) */
-#define ISA_V2 (ISA_SSE3 | ISA_SSSE3 | ISA_SSE41 | ISA_SSE42 | ISA_POPCNT)
+#define ISA_V2 (ISA_SSE3 | ISA_SSSE3 | ISA_SSE41 | ISA_SSE42 | ISA_POPCNT | ISA_CX16 | ISA_CRC32 \
+                | ISA_SAHF)
 #define ISA_V3 (ISA_V2 | ISA_AVX | ISA_AVX2 | ISA_FMA | ISA_BMI1 | ISA_BMI2 | ISA_LZCNT \
-                | ISA_MOVBE | ISA_F16C)
+                | ISA_MOVBE | ISA_F16C | ISA_XSAVE)
 #define ISA_V4 (ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512VL | ISA_AVX512DQ)
 /* what -mgeneral-regs-only keeps: the extensions of general registers */
-#define ISA_SCALAR (ISA_POPCNT | ISA_BMI1 | ISA_BMI2 | ISA_LZCNT | ISA_MOVBE)
+#define ISA_SCALAR (ISA_POPCNT | ISA_BMI1 | ISA_BMI2 | ISA_LZCNT | ISA_MOVBE | ISA_CX16 | ISA_XSAVE \
+                    | ISA_CRC32 | ISA_SAHF)
 /* pecc's level without -march (pecc builds for x86-64-v3) */
 #ifndef PECC_DEFAULT_ISA
 # define PECC_DEFAULT_ISA ISA_V3
@@ -1465,6 +1478,7 @@ ST_FUNC int vec_in_reg(CType *type);
 ST_FUNC void vec_make(CType *res, CType *elem, int n);
 ST_FUNC int vec_isa_parse(const char *s, int *isa);
 ST_FUNC int vec_isa_native(void); /* -march=native: the host's level */
+ST_FUNC int vec_isa_option(PECCState *s, const char *opt); /* -march=, -m<ext>, -mno-<ext> */
 ST_FUNC int vec_isa_of(int func_isa);
 ST_FUNC void vec_isa_note(PECCState *s1);
 /* the back end's part: x86_64-vgen.c, arm64-vgen.c; peccvec.c has stubs
@@ -1602,7 +1616,19 @@ ST_FUNC void gen_opf(int op);
 enum { MATHF_SQRT, MATHF_FABS, MATHF_FLOOR, MATHF_CEIL, MATHF_TRUNC, MATHF_ROUND, MATHF_RINT,
        MATHF_NEARBYINT, MATHF_COPYSIGN, MATHF_FMIN, MATHF_FMAX, MATHF_FMA, MATHF_LRINT,
        MATHF_POPCOUNT, MATHF_PARITY, MATHF_CLZ, MATHF_CTZ, MATHF_FFS, MATHF_BSWAP,
-       MATHF_CRC32 /* a CRC-32C (Castagnoli) taken on by the second operand's 8, 16, 32 or 64 bits (its type) */ };
+       MATHF_CRC32, /* a CRC-32C (Castagnoli) taken on by the second operand's 8, 16, 32 or 64 bits (its type) */
+       /* the general-register intrinsics (x86gprintrin.h): the instruction
+          of that name, 32 or 64 bits (the first operand's type; rotates
+          also 8 and 16); tzcnt and lzcnt of 0 the width */
+       MATHF_TZCNT, MATHF_LZCNT, MATHF_ANDN, MATHF_BLSR, MATHF_BLSMSK, MATHF_BLSI, MATHF_BEXTR,
+       MATHF_BZHI, MATHF_PDEP, MATHF_PEXT, MATHF_MULX, MATHF_ROL, MATHF_ROR,
+       /* never folded: rdtsc, rdtscp, rdpmc, pause, xgetbv, xsetbv, xsave,
+          xrstor, fxsave, fxrstor (64: REX.W's forms), the flags read and
+          written (pushf, popf) */
+       MATHF_RDTSC, MATHF_RDTSCP, MATHF_RDPMC, MATHF_PAUSE, MATHF_XGETBV, MATHF_XSETBV,
+       MATHF_XSAVE, MATHF_XRSTOR, MATHF_XSAVE64, MATHF_XRSTOR64, MATHF_FXSAVE, MATHF_FXRSTOR,
+       MATHF_FXSAVE64, MATHF_FXRSTOR64, MATHF_RDFLAGS, MATHF_WRFLAGS,
+       MATHF_PREFETCH /* __builtin_prefetch: the address, rw and locality (constants) */ };
 ST_FUNC int gen_mathf_has(int op, int bt);
 ST_FUNC int gen_has_builtin(int t); /* __has_builtin(t) (peccgen.c) */
 ST_FUNC int gen_has_attribute(int t); /* __has_attribute(t) (peccgen.c) */
@@ -1696,6 +1722,9 @@ ST_FUNC void asm_compute_constraints(ASMOperand *operands, int nb_operands, int 
 ST_FUNC void subst_asm_operand(CString *add_str, SValue *sv, int modifier);
 ST_FUNC void asm_gen_code(ASMOperand *operands, int nb_operands, int nb_outputs, int is_output, uint8_t *clobber_regs, int out_reg);
 ST_FUNC void asm_clobber(uint8_t *clobber_regs, const char *str);
+#if defined PECC_TARGET_X86_64
+ST_FUNC void asm_short_fixups(void);
+#endif
 #if defined PECC_TARGET_X86_64
 /* pecc, OPTI_REGVARS */
 ST_FUNC void rv_asm_scan(ASMOperand *operands, int nb_operands, int nb_outputs, const uint8_t *clobber_regs);
@@ -1832,7 +1861,7 @@ ST_FUNC void ir_lstart_note(int at, int disp);
 ST_FUNC void ir_once_ref(int v);
 ST_FUNC int ir_called_once(int v);
 ST_FUNC int ir_may_recurse(int v);
-struct ir_call { Section *sec; int end, nint, nsse, al, ret, noret, sym, scope, conv; unsigned imask; };
+struct ir_call { Section *sec; int end, nint, nsse, al, ret, noret, sym, scope, conv; unsigned imask, ymm; };
 /* ir_call's conv: the callee is preserve_none's (imask: the general
    registers its arguments are in); the call is a musttail jump */
 enum { IR_CONV_PN = 1, IR_CONV_TAIL = 2 };
@@ -1841,6 +1870,10 @@ ST_DATA int ir_ncalls, ir_acalls;
 ST_FUNC void ir_call_note(int end, int nint, int nsse, int al, int ret, int sym);
 ST_FUNC void ir_call_noret(void);
 ST_FUNC void ir_call_conv(int end, int conv, unsigned imask);
+/* the call just noted, ending at end, passes the arguments of the xmm
+   registers of mask's bits 0-7 in ymm ones; its result is a vector in
+   ymm0 (bit 8) or in xmm0 (bit 9) */
+ST_FUNC void ir_call_ymm(int end, unsigned mask);
 /* the call gfunc_call makes is a musttail one (a jump: peccgen.c's return) */
 ST_DATA int gfunc_tail;
 /* OPTI_IRHINT: a conditional jump ending at end whose condition
@@ -1885,6 +1918,7 @@ ST_FUNC int rv_target_regs(const unsigned char **regs);
 ST_FUNC void rv_prolog(void);
 ST_FUNC int rv_reg_of(SValue *sv);
 ST_FUNC void gen_bit_move(int rd, int rs, int ll); /* x86_64-gen.c: __builtin_bit_cast */
+ST_FUNC int gen_ovf(int op, int uns); /* x86_64-gen.c: the overflow builtins by the flags */
 ST_DATA int rv_fpsave; /* peccopt.c: OPTI_FPREGS registers saved around calls */
 ST_FUNC NORETURN void rv_no_memory(void);
 ST_FUNC NORETURN void rv_error(const char *msg);

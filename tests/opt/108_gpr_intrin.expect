@@ -1,0 +1,12 @@
+checked hash e7b6e4309fa24ce8 bad 0
+tz 32 64 16 lz 32 64 16
+bzhi 0 ffffffff ffffffff 7fffffffffffffff ffffffffffffffff ffffffffffffffff
+bextr 0 0 1234567 0 7fffffffffffffff 1
+bls 0 ffffffff 0 0 ffffffffffffffff 0
+pdep ffffffffffffffff pext 3
+mulx 1 fffffffffffffffe 1 fffffffe
+rot 3 3 1 8000000000000000
+once 1452
+const 9223372045444710898
+sys 1 2 1 37f 37f
+mm 7 1

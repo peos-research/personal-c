@@ -1,8 +1,8 @@
 /* immintrin.h: pecc's intrinsics (pecc, "TV.
-   Vectors in C"): SSE to SSE4.2 (the headers it includes), and of AVX,
-   AVX2 and FMA what pixel and crypto loops use. The 256-bit ones are
-   usable in a function with target("avx2") (target("avx") for the
-   floating point ones, target("fma") for FMA) or under -mavx2; pecc
+   Vectors in C"): MMX to SSE4.2 (the headers it includes), AVX, AVX2, FMA
+   and F16C, each intrinsic gcc has. The 256-bit ones are usable in a
+   function with target("avx2") (target("avx") for the floating point
+   ones, target("fma") for FMA, target("f16c") for F16C) or under -mavx2; pecc
    refuses those that are one instruction elsewhere, while those written
    as vector operations (_mm256_add_epi32, ...) are two SSE2 halves there.
    The baseline is SSE2: call an AVX2 function only after checking the CPU
@@ -13,6 +13,7 @@
 
 #include <nmmintrin.h>
 #include <wmmintrin.h>
+#include <x86gprintrin.h>
 
 typedef float __m256 __attribute__((__vector_size__(32), __may_alias__));
 typedef double __m256d __attribute__((__vector_size__(32), __may_alias__));
@@ -242,8 +243,8 @@ typedef unsigned char __v32qu __attribute__((__vector_size__(32)));
 #define _CMP_TRUE_US 0x1f
 #define _mm256_cmp_ps(a, b, p) ((__m256)__builtin_ia32_cmpps256(a, b, p))
 #define _mm256_cmp_pd(a, b, p) ((__m256d)__builtin_ia32_cmppd256(a, b, p))
-#define _mm_cmp_ps(a, b, p) ((__m128)__builtin_ia32_cmpps(a, b, p))
-#define _mm_cmp_pd(a, b, p) ((__m128d)__builtin_ia32_cmppd(a, b, p))
+#define _mm_cmp_ps(a, b, p) ((__m128)__builtin_ia32_pecc_vcmpps(a, b, p))
+#define _mm_cmp_pd(a, b, p) ((__m128d)__builtin_ia32_pecc_vcmppd(a, b, p))
 
 #define _mm256_testz_si256(a, b) __builtin_ia32_ptestz256(a, b)
 #define _mm256_testc_si256(a, b) __builtin_ia32_ptestc256(a, b)
@@ -419,6 +420,261 @@ typedef unsigned char __v32qu __attribute__((__vector_size__(32)));
 #define _mm256_extract_epi32(a, i) (__PECC_SI256(a)[(i) & 7])
 #define _mm256_extract_epi64(a, i) (__PECC_DI256(a)[(i) & 3])
 
+/* ---- AVX: the rest ------------------------------------------------------ */
+#define _mm_cmp_ss(a, b, p) ((__m128)__builtin_ia32_pecc_vcmpss(a, b, p))
+#define _mm_cmp_sd(a, b, p) ((__m128d)__builtin_ia32_pecc_vcmpsd(a, b, p))
+#define _mm256_set_m128d(hi, lo) _mm256_insertf128_pd(_mm256_castpd128_pd256(lo), hi, 1)
+#define _mm256_setr_m128d(lo, hi) _mm256_set_m128d(hi, lo)
+#define _mm256_loadu2_m128(hp, lp) _mm256_set_m128(_mm_loadu_ps(hp), _mm_loadu_ps(lp))
+#define _mm256_loadu2_m128d(hp, lp) _mm256_set_m128d(_mm_loadu_pd(hp), _mm_loadu_pd(lp))
+#define _mm256_storeu2_m128(hp, lp, a) ((void)(_mm_storeu_ps(lp, _mm256_castps256_ps128(a)), \
+    _mm_storeu_ps(hp, _mm256_extractf128_ps(a, 1))))
+#define _mm256_storeu2_m128d(hp, lp, a) ((void)(_mm_storeu_pd(lp, _mm256_castpd256_pd128(a)), \
+    _mm_storeu_pd(hp, _mm256_extractf128_pd(a, 1))))
+#define _mm256_stream_ps(p, a) _mm256_storeu_ps(p, a)
+#define _mm256_stream_pd(p, a) _mm256_storeu_pd(p, a)
+/* vbroadcastss, vbroadcastsd: the element at p in each */
+#define _mm_broadcast_ss(p) ((__m128)__builtin_ia32_vbroadcastss((void *)(p)))
+#define _mm256_broadcast_ss(p) ((__m256)__builtin_ia32_vbroadcastss256((void *)(p)))
+#define _mm256_broadcast_sd(p) ((__m256d)__builtin_ia32_vbroadcastsd256((void *)(p)))
+/* vpermilps, vpermilpd by a vector: each element's from its 128-bit half,
+   chosen by the low 2 bits (ps) or bit 1 (pd) of the control's */
+#define _mm_permutevar_ps(a, c) ((__m128)__builtin_ia32_vpermilvarps(a, c))
+#define _mm_permutevar_pd(a, c) ((__m128d)__builtin_ia32_vpermilvarpd(a, c))
+#define _mm256_permutevar_ps(a, c) ((__m256)__builtin_ia32_vpermilvarps256(a, c))
+#define _mm256_permutevar_pd(a, c) ((__m256d)__builtin_ia32_vpermilvarpd256(a, c))
+/* masked stores: only the elements whose mask has its top bit set are
+   written (the memory of the others is not touched) */
+#define _mm_maskstore_ps(p, m, a) __builtin_ia32_maskstoreps((void *)(p), m, a)
+#define _mm_maskstore_pd(p, m, a) __builtin_ia32_maskstorepd((void *)(p), m, a)
+#define _mm256_maskstore_ps(p, m, a) __builtin_ia32_maskstoreps256((void *)(p), m, a)
+#define _mm256_maskstore_pd(p, m, a) __builtin_ia32_maskstorepd256((void *)(p), m, a)
+/* vtestps, vtestpd: the elements' sign bits, as ptest's */
+#define _mm_testz_ps(a, b) __builtin_ia32_vtestzps(a, b)
+#define _mm_testc_ps(a, b) __builtin_ia32_vtestcps(a, b)
+#define _mm_testnzc_ps(a, b) __builtin_ia32_vtestnzcps(a, b)
+#define _mm256_testz_ps(a, b) __builtin_ia32_vtestzps256(a, b)
+#define _mm256_testc_ps(a, b) __builtin_ia32_vtestcps256(a, b)
+#define _mm256_testnzc_ps(a, b) __builtin_ia32_vtestnzcps256(a, b)
+#define _mm_testz_pd(a, b) __builtin_ia32_vtestzpd(a, b)
+#define _mm_testc_pd(a, b) __builtin_ia32_vtestcpd(a, b)
+#define _mm_testnzc_pd(a, b) __builtin_ia32_vtestnzcpd(a, b)
+#define _mm256_testz_pd(a, b) __builtin_ia32_vtestzpd256(a, b)
+#define _mm256_testc_pd(a, b) __builtin_ia32_vtestcpd256(a, b)
+#define _mm256_testnzc_pd(a, b) __builtin_ia32_vtestnzcpd256(a, b)
+/* an element put in: a copy of a with element i (as many as fit) x */
+#define _mm256_insert_epi8(a, x, i) __extension__ ({ __v32qi __t = (__v32qi)(__m256i)(a); \
+    __t[(i) & 31] = (char)(x); (__m256i)__t; })
+#define _mm256_insert_epi16(a, x, i) __extension__ ({ __v16hi __t = (__v16hi)(__m256i)(a); \
+    __t[(i) & 15] = (short)(x); (__m256i)__t; })
+#define _mm256_insert_epi32(a, x, i) __extension__ ({ __v8si __t = (__v8si)(__m256i)(a); \
+    __t[(i) & 7] = (int)(x); (__m256i)__t; })
+#define _mm256_insert_epi64(a, x, i) __extension__ ({ __v4di __t = (__v4di)(__m256i)(a); \
+    __t[(i) & 3] = (long long)(x); (__m256i)__t; })
+
+/* ---- AVX2: the rest ----------------------------------------------------- */
+#define _mm_broadcastsd_pd(a) ((__m128d)__builtin_shufflevector(__PECC_PD(a), __PECC_PD(a), 0, 0))
+#define _mm256_stream_load_si256(p) ((__m256i)__builtin_ia32_movntdqa256((void *)(p)))
+#define _mm_maskstore_epi32(p, m, a) __builtin_ia32_maskstored((void *)(p), m, a)
+#define _mm_maskstore_epi64(p, m, a) __builtin_ia32_maskstoreq((void *)(p), m, a)
+#define _mm256_maskstore_epi32(p, m, a) __builtin_ia32_maskstored256((void *)(p), m, a)
+#define _mm256_maskstore_epi64(p, m, a) __builtin_ia32_maskstoreq256((void *)(p), m, a)
+/* gathers: element i from base + index[i] * scale (1, 2, 4 or 8, a
+   constant); the masked ones only where mask[i]'s top bit is set, src[i]
+   elsewhere */
+#define __PECC_ONES128 ((__v2di){ -1, -1 })
+#define __PECC_ONES256 ((__v4di){ -1, -1, -1, -1 })
+#define _mm_mask_i32gather_pd(src, b, i, m, s) ((__m128d)__builtin_ia32_gathersiv2df(src, (void *)(b), i, m, s))
+#define _mm256_mask_i32gather_pd(src, b, i, m, s) ((__m256d)__builtin_ia32_gathersiv4df(src, (void *)(b), i, m, s))
+#define _mm_mask_i64gather_pd(src, b, i, m, s) ((__m128d)__builtin_ia32_gatherdiv2df(src, (void *)(b), i, m, s))
+#define _mm256_mask_i64gather_pd(src, b, i, m, s) ((__m256d)__builtin_ia32_gatherdiv4df(src, (void *)(b), i, m, s))
+#define _mm_mask_i32gather_ps(src, b, i, m, s) ((__m128)__builtin_ia32_gathersiv4sf(src, (void *)(b), i, m, s))
+#define _mm256_mask_i32gather_ps(src, b, i, m, s) ((__m256)__builtin_ia32_gathersiv8sf(src, (void *)(b), i, m, s))
+#define _mm_mask_i64gather_ps(src, b, i, m, s) ((__m128)__builtin_ia32_gatherdiv4sf(src, (void *)(b), i, m, s))
+#define _mm256_mask_i64gather_ps(src, b, i, m, s) ((__m128)__builtin_ia32_gatherdiv4sf256(src, (void *)(b), i, m, s))
+#define _mm_mask_i32gather_epi64(src, b, i, m, s) ((__m128i)__builtin_ia32_gathersiv2di(src, (void *)(b), i, m, s))
+#define _mm256_mask_i32gather_epi64(src, b, i, m, s) ((__m256i)__builtin_ia32_gathersiv4di(src, (void *)(b), i, m, s))
+#define _mm_mask_i64gather_epi64(src, b, i, m, s) ((__m128i)__builtin_ia32_gatherdiv2di(src, (void *)(b), i, m, s))
+#define _mm256_mask_i64gather_epi64(src, b, i, m, s) ((__m256i)__builtin_ia32_gatherdiv4di(src, (void *)(b), i, m, s))
+#define _mm_mask_i32gather_epi32(src, b, i, m, s) ((__m128i)__builtin_ia32_gathersiv4si(src, (void *)(b), i, m, s))
+#define _mm256_mask_i32gather_epi32(src, b, i, m, s) ((__m256i)__builtin_ia32_gathersiv8si(src, (void *)(b), i, m, s))
+#define _mm_mask_i64gather_epi32(src, b, i, m, s) ((__m128i)__builtin_ia32_gatherdiv4si(src, (void *)(b), i, m, s))
+#define _mm256_mask_i64gather_epi32(src, b, i, m, s) ((__m128i)__builtin_ia32_gatherdiv4si256(src, (void *)(b), i, m, s))
+#define _mm_i32gather_pd(b, i, s) _mm_mask_i32gather_pd(_mm_setzero_pd(), b, i, __PECC_ONES128, s)
+#define _mm256_i32gather_pd(b, i, s) _mm256_mask_i32gather_pd(_mm256_setzero_pd(), b, i, __PECC_ONES256, s)
+#define _mm_i64gather_pd(b, i, s) _mm_mask_i64gather_pd(_mm_setzero_pd(), b, i, __PECC_ONES128, s)
+#define _mm256_i64gather_pd(b, i, s) _mm256_mask_i64gather_pd(_mm256_setzero_pd(), b, i, __PECC_ONES256, s)
+#define _mm_i32gather_ps(b, i, s) _mm_mask_i32gather_ps(_mm_setzero_ps(), b, i, __PECC_ONES128, s)
+#define _mm256_i32gather_ps(b, i, s) _mm256_mask_i32gather_ps(_mm256_setzero_ps(), b, i, __PECC_ONES256, s)
+#define _mm_i64gather_ps(b, i, s) _mm_mask_i64gather_ps(_mm_setzero_ps(), b, i, __PECC_ONES128, s)
+#define _mm256_i64gather_ps(b, i, s) _mm256_mask_i64gather_ps(_mm_setzero_ps(), b, i, __PECC_ONES128, s)
+#define _mm_i32gather_epi64(b, i, s) _mm_mask_i32gather_epi64(_mm_setzero_si128(), b, i, __PECC_ONES128, s)
+#define _mm256_i32gather_epi64(b, i, s) _mm256_mask_i32gather_epi64(_mm256_setzero_si256(), b, i, __PECC_ONES256, s)
+#define _mm_i64gather_epi64(b, i, s) _mm_mask_i64gather_epi64(_mm_setzero_si128(), b, i, __PECC_ONES128, s)
+#define _mm256_i64gather_epi64(b, i, s) _mm256_mask_i64gather_epi64(_mm256_setzero_si256(), b, i, __PECC_ONES256, s)
+#define _mm_i32gather_epi32(b, i, s) _mm_mask_i32gather_epi32(_mm_setzero_si128(), b, i, __PECC_ONES128, s)
+#define _mm256_i32gather_epi32(b, i, s) _mm256_mask_i32gather_epi32(_mm256_setzero_si256(), b, i, __PECC_ONES256, s)
+#define _mm_i64gather_epi32(b, i, s) _mm_mask_i64gather_epi32(_mm_setzero_si128(), b, i, __PECC_ONES128, s)
+#define _mm256_i64gather_epi32(b, i, s) _mm256_mask_i64gather_epi32(_mm_setzero_si128(), b, i, __PECC_ONES128, s)
+
+/* the reductions of 8 or 16 elements to one (gcc's macros: the halves
+   combined, then their halves ...; the value of the statement expression) */
+#define _MM_REDUCE_OPERATOR_BASIC_EPI16(op) \
+  __v8hi __T1 = (__v8hi)__W; \
+  __v8hi __T2 = __builtin_shufflevector (__T1, __T1, 4, 5, 6, 7, 4, 5, 6, 7); \
+  __v8hi __T3 = __T1 op __T2; \
+  __v8hi __T4 = __builtin_shufflevector (__T3, __T3, 2, 3, 2, 3, 4, 5, 6, 7); \
+  __v8hi __T5 = __T3 op __T4; \
+  __v8hi __T6 = __builtin_shufflevector (__T5, __T5, 1, 1, 2, 3, 4, 5, 6, 7); \
+  __v8hi __T7 = __T5 op __T6; \
+  __T7[0]
+
+#define _MM_REDUCE_OPERATOR_MAX_MIN_EP16(op) \
+  __m128i __T1 = (__m128i)__builtin_shufflevector ((__v8hi)__V, \
+    (__v8hi)__V, 4, 5, 6, 7, 4, 5, 6, 7); \
+  __m128i __T2 = _mm_##op (__V, __T1); \
+  __m128i __T3 = (__m128i)__builtin_shufflevector ((__v8hi)__T2, \
+    (__v8hi)__T2, 2, 3, 2, 3, 4, 5, 6, 7); \
+  __m128i __T4 = _mm_##op (__T2, __T3); \
+  __m128i __T5 = (__m128i)__builtin_shufflevector ((__v8hi)__T4, \
+    (__v8hi)__T4, 1, 1, 2, 3, 4, 5, 6, 7); \
+  __v8hi __T6 = (__v8hi)_mm_##op (__T4, __T5); \
+  __T6[0]
+
+#define _MM256_REDUCE_OPERATOR_BASIC_EPI16(op) \
+  __v8hi __T1 = (__v8hi)_mm256_extracti128_si256 (__W, 0); \
+  __v8hi __T2 = (__v8hi)_mm256_extracti128_si256 (__W, 1); \
+  __v8hi __T3 = __T1 op __T2; \
+  __v8hi __T4 = __builtin_shufflevector (__T3, __T3, 4, 5, 6, 7, 4, 5, 6, 7); \
+  __v8hi __T5 = __T3 op __T4; \
+  __v8hi __T6 = __builtin_shufflevector (__T5, __T5, 2, 3, 2, 3, 4, 5, 6, 7); \
+  __v8hi __T7 = __T5 op __T6; \
+  __v8hi __T8 = __builtin_shufflevector (__T7, __T7, 1, 1, 2, 3, 4, 5, 6, 7); \
+  __v8hi __T9 = __T7 op __T8; \
+  __T9[0]
+
+#define _MM256_REDUCE_OPERATOR_MAX_MIN_EP16(op) \
+  __m128i __T1 = _mm256_extracti128_si256 (__V, 0); \
+  __m128i __T2 = _mm256_extracti128_si256 (__V, 1); \
+  __m128i __T3 = _mm_##op (__T1, __T2); \
+  __m128i __T4 = (__m128i)__builtin_shufflevector ((__v8hi)__T3, \
+    (__v8hi)__T3, 4, 5, 6, 7, 4, 5, 6, 7); \
+  __m128i __T5 = _mm_##op (__T3, __T4); \
+  __m128i __T6 = (__m128i)__builtin_shufflevector ((__v8hi)__T5, \
+    (__v8hi)__T5, 2, 3, 2, 3, 4, 5, 6, 7); \
+  __m128i __T7 = _mm_##op (__T5, __T6); \
+  __m128i __T8 = (__m128i)__builtin_shufflevector ((__v8hi)__T7, \
+    (__v8hi)__T7, 1, 1, 2, 3, 4, 5, 6, 7); \
+  __v8hi __T9 = (__v8hi)_mm_##op (__T7, __T8); \
+  __T9[0]
+
+#define _MM_REDUCE_OPERATOR_BASIC_EPI8(op) \
+  __v16qi __T1 = (__v16qi)__W; \
+  __v16qi __T2 = __builtin_shufflevector (__T1, __T1, \
+    8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T3 = __T1 op __T2; \
+  __v16qi __T4 = __builtin_shufflevector (__T3, __T3, \
+    4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T5 = __T3 op __T4; \
+  __v16qi __T6 = __builtin_shufflevector (__T5, __T5, \
+    2, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T7 = __T5 op __T6; \
+  __v16qi __T8 = __builtin_shufflevector (__T7, __T7, \
+    1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T9 = __T7 op __T8; \
+  __T9[0]
+
+#define _MM_REDUCE_OPERATOR_MAX_MIN_EP8(op) \
+  __m128i __T1 = (__m128i)__builtin_shufflevector ((__v16qi)__V, (__v16qi)__V, \
+    8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __m128i __T2 = _mm_##op (__V, __T1); \
+  __m128i __T3 = (__m128i)__builtin_shufflevector ((__v16qi)__T2, \
+    (__v16qi)__T2, \
+    4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __m128i __T4 = _mm_##op (__T2, __T3); \
+  __m128i __T5 = (__m128i)__builtin_shufflevector ((__v16qi)__T4, \
+    (__v16qi)__T4, \
+    2, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __m128i __T6 = _mm_##op (__T4, __T5); \
+  __m128i __T7 = (__m128i)__builtin_shufflevector ((__v16qi)__T6, \
+    (__v16qi)__T6, \
+    1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T8 = (__v16qi)_mm_##op (__T6, __T7); \
+  __T8[0]
+
+#define _MM256_REDUCE_OPERATOR_BASIC_EPI8(op) \
+  __v16qi __T1 = (__v16qi)_mm256_extracti128_si256 (__W, 0); \
+  __v16qi __T2 = (__v16qi)_mm256_extracti128_si256 (__W, 1); \
+  __v16qi __T3 = __T1 op __T2; \
+  __v16qi __T4 = __builtin_shufflevector (__T3, __T3, \
+    8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T5 = __T3 op __T4; \
+  __v16qi __T6 = __builtin_shufflevector (__T5, __T5, \
+    4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T7 = __T5 op __T6; \
+  __v16qi __T8 = __builtin_shufflevector (__T7, __T7, \
+    2, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T9 = __T7 op __T8; \
+  __v16qi __T10 = __builtin_shufflevector (__T9, __T9, \
+    1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T11 = __T9 op __T10; \
+  __T11[0]
+
+#define _MM256_REDUCE_OPERATOR_MAX_MIN_EP8(op) \
+  __m128i __T1 = _mm256_extracti128_si256 (__V, 0); \
+  __m128i __T2 = _mm256_extracti128_si256 (__V, 1); \
+  __m128i __T3 = _mm_##op (__T1, __T2); \
+  __m128i __T4 = (__m128i)__builtin_shufflevector ((__v16qi)__T3, \
+    (__v16qi)__T3, \
+    8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __m128i __T5 = _mm_##op (__T3, __T4); \
+  __m128i __T6 = (__m128i)__builtin_shufflevector ((__v16qi)__T5, \
+    (__v16qi)__T5, \
+    4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __m128i __T7 = _mm_##op (__T5, __T6); \
+  __m128i __T8 = (__m128i)__builtin_shufflevector ((__v16qi)__T7, \
+    (__v16qi)__T5, \
+    2, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __m128i __T9 = _mm_##op (__T7, __T8); \
+  __m128i __T10 = (__m128i)__builtin_shufflevector ((__v16qi)__T9, \
+    (__v16qi)__T9, \
+    1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15); \
+  __v16qi __T11 = (__v16qi)_mm_##op (__T9, __T10); \
+  __T11[0]
+
+#define _mm_reduce_add_epi16(w) ((short)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI16(+); }))
+#define _mm_reduce_mul_epi16(w) ((short)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI16(*); }))
+#define _mm_reduce_and_epi16(w) ((short)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI16(&); }))
+#define _mm_reduce_or_epi16(w) ((short)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI16(|); }))
+#define _mm_reduce_max_epi16(v) ((short)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP16(max_epi16); }))
+#define _mm_reduce_max_epu16(v) ((unsigned short)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP16(max_epu16); }))
+#define _mm_reduce_min_epi16(v) ((short)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP16(min_epi16); }))
+#define _mm_reduce_min_epu16(v) ((unsigned short)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP16(min_epu16); }))
+#define _mm256_reduce_add_epi16(w) ((short)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI16(+); }))
+#define _mm256_reduce_mul_epi16(w) ((short)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI16(*); }))
+#define _mm256_reduce_and_epi16(w) ((short)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI16(&); }))
+#define _mm256_reduce_or_epi16(w) ((short)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI16(|); }))
+#define _mm256_reduce_max_epi16(v) ((short)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP16(max_epi16); }))
+#define _mm256_reduce_max_epu16(v) ((unsigned short)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP16(max_epu16); }))
+#define _mm256_reduce_min_epi16(v) ((short)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP16(min_epi16); }))
+#define _mm256_reduce_min_epu16(v) ((unsigned short)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP16(min_epu16); }))
+#define _mm_reduce_add_epi8(w) ((char)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI8(+); }))
+#define _mm_reduce_mul_epi8(w) ((char)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI8(*); }))
+#define _mm_reduce_and_epi8(w) ((char)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI8(&); }))
+#define _mm_reduce_or_epi8(w) ((char)__extension__ ({ __m128i __W = (w); _MM_REDUCE_OPERATOR_BASIC_EPI8(|); }))
+#define _mm_reduce_max_epi8(v) ((signed char)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP8(max_epi8); }))
+#define _mm_reduce_max_epu8(v) ((unsigned char)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP8(max_epu8); }))
+#define _mm_reduce_min_epi8(v) ((signed char)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP8(min_epi8); }))
+#define _mm_reduce_min_epu8(v) ((unsigned char)__extension__ ({ __m128i __V = (v); _MM_REDUCE_OPERATOR_MAX_MIN_EP8(min_epu8); }))
+#define _mm256_reduce_add_epi8(w) ((char)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI8(+); }))
+#define _mm256_reduce_mul_epi8(w) ((char)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI8(*); }))
+#define _mm256_reduce_and_epi8(w) ((char)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI8(&); }))
+#define _mm256_reduce_or_epi8(w) ((char)__extension__ ({ __m256i __W = (w); _MM256_REDUCE_OPERATOR_BASIC_EPI8(|); }))
+#define _mm256_reduce_max_epi8(v) ((signed char)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP8(max_epi8); }))
+#define _mm256_reduce_max_epu8(v) ((unsigned char)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP8(max_epu8); }))
+#define _mm256_reduce_min_epi8(v) ((signed char)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP8(min_epi8); }))
+#define _mm256_reduce_min_epu8(v) ((unsigned char)__extension__ ({ __m256i __V = (v); _MM256_REDUCE_OPERATOR_MAX_MIN_EP8(min_epu8); }))
+
 /* ---- FMA ------------------------------------------------------------------ */
 #define _mm_fmadd_ps(a, b, c) ((__m128)__builtin_ia32_vfmaddps(a, b, c))
 #define _mm_fmadd_pd(a, b, c) ((__m128d)__builtin_ia32_vfmaddpd(a, b, c))
@@ -440,5 +696,33 @@ typedef unsigned char __v32qu __attribute__((__vector_size__(32)));
 #define _mm_fmadd_sd(a, b, c) ((__m128d)__builtin_ia32_vfmaddsd3(a, b, c))
 #define _mm_fmsub_ss(a, b, c) ((__m128)__builtin_ia32_vfmsubss3(a, b, c))
 #define _mm_fmsub_sd(a, b, c) ((__m128d)__builtin_ia32_vfmsubsd3(a, b, c))
+#define _mm_fnmadd_ss(a, b, c) ((__m128)__builtin_ia32_vfnmaddss3(a, b, c))
+#define _mm_fnmadd_sd(a, b, c) ((__m128d)__builtin_ia32_vfnmaddsd3(a, b, c))
+#define _mm_fnmsub_ss(a, b, c) ((__m128)__builtin_ia32_vfnmsubss3(a, b, c))
+#define _mm_fnmsub_sd(a, b, c) ((__m128d)__builtin_ia32_vfnmsubsd3(a, b, c))
+/* the even elements a * b - c, the odd ones a * b + c (fmaddsub); the
+   other way round (fmsubadd: fmaddsub of -c, as gcc has it, so a NaN c
+   comes out with its sign flipped) */
+#define _mm_fmaddsub_ps(a, b, c) ((__m128)__builtin_ia32_vfmaddsubps(a, b, c))
+#define _mm_fmaddsub_pd(a, b, c) ((__m128d)__builtin_ia32_vfmaddsubpd(a, b, c))
+#define _mm256_fmaddsub_ps(a, b, c) ((__m256)__builtin_ia32_vfmaddsubps256(a, b, c))
+#define _mm256_fmaddsub_pd(a, b, c) ((__m256d)__builtin_ia32_vfmaddsubpd256(a, b, c))
+#define _mm_fmsubadd_ps(a, b, c) ((__m128)__builtin_ia32_vfmaddsubps(a, b, -__PECC_PS(c)))
+#define _mm_fmsubadd_pd(a, b, c) ((__m128d)__builtin_ia32_vfmaddsubpd(a, b, -__PECC_PD(c)))
+#define _mm256_fmsubadd_ps(a, b, c) ((__m256)__builtin_ia32_vfmaddsubps256(a, b, -__PECC_PS256(c)))
+#define _mm256_fmsubadd_pd(a, b, c) ((__m256d)__builtin_ia32_vfmaddsubpd256(a, b, -__PECC_PD256(c)))
+
+/* ---- F16C (target("f16c")): half precision ------------------------------ */
+#define _mm_cvtph_ps(a) ((__m128)__builtin_ia32_vcvtph2ps(a))
+#define _mm256_cvtph_ps(a) ((__m256)__builtin_ia32_vcvtph2ps256(a))
+/* (i: _MM_FROUND_TO_NEAREST_INT ... or _MM_FROUND_CUR_DIRECTION) */
+#define _mm_cvtps_ph(a, i) ((__m128i)__builtin_ia32_vcvtps2ph(a, i))
+#define _mm256_cvtps_ph(a, i) ((__m128i)__builtin_ia32_vcvtps2ph256(a, i))
+/* (the half and the float go through registers: a movd and a splat; a
+   vector made of the value and zeros would be built in memory and read
+   back whole, a store the load cannot take over) */
+#define _cvtsh_ss(x) (((__v4sf)__builtin_ia32_vcvtph2ps((__v8hi)_mm_cvtsi32_si128((unsigned short)(x))))[0])
+#define _cvtss_sh(x, i) ((unsigned short)_mm_cvtsi128_si32((__m128i)__builtin_ia32_vcvtps2ph( \
+    (__v4sf)_mm_set1_ps((float)(x)), i)))
 
 #endif

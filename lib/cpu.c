@@ -35,7 +35,10 @@ static u64 xgetbv0(void)
 enum {
     SSE3 = 1, SSSE3, SSE41, SSE42, POPCNT, AESNI, PCLMUL, RDRAND, RDSEED, SHA, ADX,
     BMI1, BMI2, GFNI, AVX, F16C, FMA, AVX2, VAES, VPCLMULQDQ,
-    AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL, AVX512VNNI, ERMS, FSRM, LZCNT, MOVBE
+    AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL, AVX512VNNI, ERMS, FSRM, LZCNT, MOVBE,
+    /* pecc's own (os.h has no such bits): cmpxchg16b, lahf and sahf in
+       64-bit mode, xsave, the system's XSAVE on (osxsave) */
+    CX16 = 40, LAHF, XSAVE, OSXSAVE
 };
 
 #define BIT(f) (1ull << (f))
@@ -59,6 +62,9 @@ static u64 probe(void)
     if (c1 & (1u << 1))  h |= BIT(PCLMUL);
     if (c1 & (1u << 30)) h |= BIT(RDRAND);
     if (c1 & (1u << 22)) h |= BIT(MOVBE);
+    if (c1 & (1u << 13)) h |= BIT(CX16);
+    if (c1 & (1u << 26)) h |= BIT(XSAVE);
+    if (c1 & (1u << 27)) h |= BIT(OSXSAVE);
     xcr0 = (c1 & (1u << 27)) ? xgetbv0() : 0; /* OSXSAVE: XGETBV works */
     avx = (c1 & (1u << 28)) && (xcr0 & 6) == 6;
     avx512 = avx && (xcr0 & 0xe0) == 0xe0;
@@ -94,6 +100,7 @@ static u64 probe(void)
     if (r[0] >= 0x80000001u) {
         cpuid(0x80000001u, 0, r);
         if (r[2] & (1u << 5)) h |= BIT(LZCNT);
+        if (r[2] & (1u << 0)) h |= BIT(LAHF);
     }
     return h;
 }

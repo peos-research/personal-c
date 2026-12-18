@@ -30,6 +30,13 @@ void *__va_arg(__builtin_va_list ap,
                int arg_type,
                int size, int align)
 {
+    /* pecc: an argument on the stack has its alignment there above
+       the low byte (gcc's: a vector of 32 bytes at 32, which pecc's
+       __alignof__ makes 16) */
+    if (arg_type >> 8) {
+        align = arg_type >> 8;
+        arg_type &= 255;
+    }
     size = (size + 7) & ~7;
     align = (align + 7) & ~7;
     switch ((enum __va_arg_type)arg_type) {

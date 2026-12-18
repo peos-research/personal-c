@@ -894,7 +894,7 @@ LIBPECCAPI PECCState *pecc_new(void)
     s->unwind_tables = 1;
     s->opt_limit = -1; /* -fopt-limit=N: none */
 #ifdef PECC_TARGET_X86_64
-    s->isa = PECC_DEFAULT_ISA; /* pecc: -march= replaces it */
+    s->isa = s->isa_arch = PECC_DEFAULT_ISA; /* pecc: -march= replaces it */
 #endif
 
 #ifdef CHAR_IS_UNSIGNED
@@ -1888,25 +1888,17 @@ PUB_FUNC int pecc_parse_args(PECCState *s, int *pargc, char ***pargv)
             if (x > 0)
                 break;
 #ifdef PECC_TARGET_X86_64
-            /* pecc: -march=x86-64-v3 sets the level (the
+            /* pecc: -march=x86-64-v3 or a CPU sets the level (the
                extensions of -m options kept), -mssse3, -msse4.1,
-               -mavx2, ... add theirs (peccvec.c); -mtune= is taken */
-            x = 0;
-            if (!strncmp(optarg, "arch=", 5)) {
-                if (!strcmp(optarg + 5, "native"))
-                    x = vec_isa_native();
-                else if (strncmp(optarg + 5, "x86-64", 6) || !vec_isa_parse(optarg + 5, &x))
-                    goto unsupported_option;
-                s->isa = x | s->isa_m;
-                break;
-            }
+               -mavx2, ... add theirs, -mno-avx2, ... take them away
+               (peccvec.c); -mtune= is taken */
             if (!strncmp(optarg, "tune=", 5))
                 break;
-            if (vec_isa_parse(optarg, &x) && x) {
-                s->isa |= x;
-                s->isa_m |= x;
+            x = vec_isa_option(s, optarg);
+            if (x < 0)
+                return -1;
+            if (x > 0)
                 break;
-            }
 #endif
             if (set_flag(s, options_m, optarg) < 0) {
                 /* -m64 is what every target is; there is no -m32 */
