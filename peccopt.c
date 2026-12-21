@@ -649,8 +649,7 @@ ST_FUNC void rv_call(void)
     if (rv_state == RV_SCAN && !rv_nocall) {
         rv_calls = 1;
         rv_callw += (uint64_t)1 << 3 * (rv_depth < 10 ? rv_depth : 10);
-    }
-    else if (rv_leafmask && !nocode_wanted)
+    } else if (rv_leafmask && !nocode_wanted)
         rv_error("a call in a function with caller-saved register variables");
 }
 

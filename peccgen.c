@@ -292,7 +292,7 @@ static int nr_in_else;          /* generating such a third operand */
 
 /* no code output after unconditional jumps such as with if (0) ... */
 #define CODE_OFF_BIT 0x20000000
-#define CODE_OFF() if(!nocode_wanted)(nocode_wanted |= CODE_OFF_BIT)
+#define CODE_OFF() if (!nocode_wanted)(nocode_wanted |= CODE_OFF_BIT)
 #define CODE_ON() (nocode_wanted &= ~CODE_OFF_BIT)
 
 /* no code output when parsing sizeof()/typeof() etc. (using nocode_wanted++/--) */
@@ -380,10 +380,10 @@ static struct switch_t {
 #define MAX_TEMP_LOCAL_VARIABLE_NUMBER 8
 /*list of temporary local variables on the stack in current function. */
 static struct temp_local_variable {
-	int location; //offset on stack. Svalue.c.i
-	short size;
-	short align;
-	short kind; /* pecc: what it holds (temp_kind) */
+        int location; //offset on stack. Svalue.c.i
+        short size;
+        short align;
+        short kind; /* pecc: what it holds (temp_kind) */
 } arr_temp_local_vars[MAX_TEMP_LOCAL_VARIABLE_NUMBER];
 static int nb_temp_local_vars;
 /* pecc, OPTI_IR: the type of the value get_temp_local_var's slot
@@ -900,7 +900,6 @@ ST_FUNC void update_storage(Sym *sym)
         esym->st_info = ELFW(ST_INFO)(sym_bind, ELFW(ST_TYPE)(esym->st_info));
     }
 
-
 #if 0
     printf("storage %s: bind=%c vis=%d exp=%d imp=%d\n",
         get_tok_str(sym->v, NULL),
@@ -944,7 +943,6 @@ ST_FUNC void put_extern_sym2(Sym *sym, int sh_num,
         else
             sym_bind = STB_GLOBAL;
         other = 0;
-
 
         if (sym->asm_label) {
             name = get_tok_str(sym->asm_label, NULL);
@@ -1027,7 +1025,7 @@ static Sym *__sym_malloc(void)
 
     last_sym = sym_free_first;
     sym = sym_pool;
-    for(i = 0; i < SYM_POOL_NB; i++) {
+    for (i = 0; i < SYM_POOL_NB; i++) {
         sym->next = last_sym;
         last_sym = sym;
         sym++;
@@ -1180,18 +1178,18 @@ ST_FUNC void sym_pop(Sym **ptop, Sym *b, int keep)
     int v;
 
     s = *ptop;
-    while(s != b) {
+    while (s != b) {
         ss = s->prev;
         v = s->v;
         /* remove symbol in token array */
         if ((v & ~SYM_STRUCT) < SYM_FIRST_ANOM)
             sym_link(s, 0);
-	if (!keep)
-	    sym_free(s);
+        if (!keep)
+            sym_free(s);
         s = ss;
     }
     if (!keep)
-	*ptop = b;
+        *ptop = b;
 }
 
 /* label lookup */
@@ -1225,7 +1223,7 @@ ST_FUNC Sym *label_push(Sym **ptop, int v, int flags)
 ST_FUNC void label_pop(Sym **ptop, Sym *slast, int keep)
 {
     Sym *s, *s1;
-    for(s = *ptop; s != slast; s = s1) {
+    for (s = *ptop; s != slast; s = s1) {
         s1 = s->prev;
         if (s->r == LABEL_DECLARED) {
             pecc_warning_c(warn_all)("label '%s' declared but not used", get_tok_str(s->v, NULL));
@@ -1976,8 +1974,7 @@ static int gvtst(int inv, int t)
            way when that is what __builtin_expect said */
         if (ex && !nocode_wanted)
             ir_hint_note(ind, (ex == 1) == !inv);
-    }
-    else if (op != inv)
+    } else if (op != inv)
         t = gjmp(t);
     /* resolve complementary jumps to here */
     gsym(u);
@@ -2033,7 +2030,7 @@ ST_FUNC Sym *get_sym_ref(CType *type, Section *sec, unsigned long offset, unsign
 /* push a reference to a section offset by adding a dummy symbol */
 static void vpush_ref(CType *type, Section *sec, unsigned long offset, unsigned long size)
 {
-    vpushsym(type, get_sym_ref(type, sec, offset, size));  
+    vpushsym(type, get_sym_ref(type, sec, offset, size));
 }
 
 /* define a new external reference to a symbol 'v' of type 'u' */
@@ -2077,11 +2074,11 @@ static void merge_symattr(struct SymAttr *sa, struct SymAttr *sa1)
     sa->weak |= sa1->weak;
     sa->nodebug |= sa1->nodebug;
     if (sa1->visibility != STV_DEFAULT) {
-	int vis = sa->visibility;
-	if (vis == STV_DEFAULT
-	    || vis > sa1->visibility)
-	  vis = sa1->visibility;
-	sa->visibility = vis;
+        int vis = sa->visibility;
+        if (vis == STV_DEFAULT
+            || vis > sa1->visibility)
+          vis = sa1->visibility;
+        sa->visibility = vis;
     }
     sa->dllexport |= sa1->dllexport;
     sa->nodecorate |= sa1->nodecorate;
@@ -2323,7 +2320,7 @@ static Sym *external_sym(int v, CType *type, int r, AttributeDef *ad)
 ST_FUNC void save_regs(int n)
 {
     SValue *p, *p1;
-    for(p = vstack, p1 = vtop - n; p <= p1; p++)
+    for (p = vstack, p1 = vtop - n; p <= p1; p++)
         save_reg(p->r);
 }
 
@@ -2345,7 +2342,7 @@ ST_FUNC void save_reg_upstack(int r, int n)
     if (nocode_wanted)
         return;
     l = r2 = 0;
-    for(p = vstack, p1 = vtop - n; p <= p1; p++) {
+    for (p = vstack, p1 = vtop - n; p <= p1; p++) {
         if ((p->r & VT_VALMASK) == r || p->r2 == r) {
 #ifdef PECC_TARGET_X86_64
             if (p->r & VT_ADDRX) {
@@ -2376,7 +2373,7 @@ ST_FUNC void save_reg_upstack(int r, int n)
                 l = get_temp_local_var(size, align, &r2);
                 sv.r = VT_LOCAL | VT_LVAL;
                 sv.c.i = l;
-		sv.sym = NULL;
+                sv.sym = NULL;
 #ifdef PECC_TARGET_X86_64
                 if (bt == VT_QLONG)
                     sv.type.t = VT_LLONG; /* (__int128: word by word) */
@@ -2418,11 +2415,11 @@ ST_FUNC int get_reg(int rc)
     SValue *p;
 
     /* find a free register */
-    for(r=0;r<NB_REGS;r++) {
+    for (r=0;r<NB_REGS;r++) {
         if (reg_classes[r] & rc) {
             if (nocode_wanted)
                 return r;
-            for(p=vstack;p<=vtop;p++) {
+            for (p=vstack;p<=vtop;p++) {
                 if ((p->r & VT_VALMASK) == r ||
                     p->r2 == r)
                     goto notfound;
@@ -2431,11 +2428,11 @@ ST_FUNC int get_reg(int rc)
         }
     notfound: ;
     }
-    
+
     /* no register left : free the first one on the stack (VERY
        IMPORTANT to start from the bottom to ensure that we don't
        spill registers used in gen_opi()) */
-    for(p=vstack;p<=vtop;p++) {
+    for (p=vstack;p<=vtop;p++) {
         /* look at second register (if long long) */
         r = p->r2;
         if (r < VT_CONST && (reg_classes[r] & rc))
@@ -2463,37 +2460,37 @@ static int get_temp_local_var(int size,int align, int *r2)
 
     /* mark locations that are still in use */
     for (p = vstack; p <= vtop; p++) {
-	r = p->r & VT_VALMASK;
-	if (r == VT_LOCAL || r == VT_LLOCAL) {
-	    r = p->r2 - (VT_CONST + 1);
-	    if (r >= 0 && r < MAX_TEMP_LOCAL_VARIABLE_NUMBER)
-	        used |= 1<<r;
-	}
+        r = p->r & VT_VALMASK;
+        if (r == VT_LOCAL || r == VT_LLOCAL) {
+            r = p->r2 - (VT_CONST + 1);
+            if (r >= 0 && r < MAX_TEMP_LOCAL_VARIABLE_NUMBER)
+                used |= 1<<r;
+        }
     }
     for (i=0;i<nb_temp_local_vars;i++) {
-	temp_var=&arr_temp_local_vars[i];
-	if(!(used & 1<<i)
-	 && temp_var->size>=size
-	 && temp_var->align>=align
-	 && (!pecc_opt_on(pecc_state, OPTI_IR)
-	     || (temp_var->kind == temp_kind && temp_var->size == size))) {
+        temp_var=&arr_temp_local_vars[i];
+        if (!(used & 1<<i)
+         && temp_var->size>=size
+         && temp_var->align>=align
+         && (!pecc_opt_on(pecc_state, OPTI_IR)
+             || (temp_var->kind == temp_kind && temp_var->size == size))) {
 ret_tmp:
-	    *r2 = (VT_CONST + 1) + i;
-	    return temp_var->location;
-	}
+            *r2 = (VT_CONST + 1) + i;
+            return temp_var->location;
+        }
     }
     /* (under the IR, below what inline expansions gave back: inl_back_low) */
     if (pecc_opt_on(pecc_state, OPTI_IR) && inl_back_low < loc)
         loc = inl_back_low;
     loc = (ir_frame_note((loc - size) & -align, loc), (loc - size) & -align);
     if (nb_temp_local_vars<MAX_TEMP_LOCAL_VARIABLE_NUMBER) {
-	temp_var=&arr_temp_local_vars[i];
-	temp_var->location=loc;
-	temp_var->size=size;
-	temp_var->align=align;
-	temp_var->kind=temp_kind;
-	nb_temp_local_vars++;
-	goto ret_tmp;
+        temp_var=&arr_temp_local_vars[i];
+        temp_var->location=loc;
+        temp_var->size=size;
+        temp_var->align=align;
+        temp_var->kind=temp_kind;
+        nb_temp_local_vars++;
+        goto ret_tmp;
     }
     *r2 = VT_CONST;
     return loc;
@@ -2539,7 +2536,6 @@ ST_FUNC void gaddrof(void)
     if ((vtop->r & VT_VALMASK) == VT_LLOCAL)
         vtop->r = (vtop->r & ~VT_VALMASK) | VT_LOCAL | VT_LVAL;
 }
-
 
 /* add debug info for locals or function parameters, optionally
    register bounds */
@@ -2691,7 +2687,7 @@ ST_FUNC int gv(int rc)
         }
         r = gv(rc);
     } else {
-        if (is_float(vtop->type.t) && 
+        if (is_float(vtop->type.t) &&
             (vtop->r & (VT_VALMASK | VT_LVAL)) == VT_CONST) {
             /* CPUs usually cannot use float constants, so we store them
                generically in data segment */
@@ -2704,9 +2700,9 @@ ST_FUNC int gv(int rc)
                 p.sec = merge_section(pecc_state, size, 0); /* OPTI_MERGE */
             offset = section_add(p.sec, size, align);
             vpush_ref(&vtop->type, p.sec, offset, size);
-	    vswap();
-	    init_putv(&p, &vtop->type, offset);
-	    vtop->r |= VT_LVAL;
+            vswap();
+            init_putv(&p, &vtop->type, offset);
+            vtop->r |= VT_LVAL;
         }
 
         bt = vtop->type.t & VT_BTYPE;
@@ -2938,7 +2934,7 @@ static void gen_opl(int op)
     unsigned short reg_lret = REG_IRE2;
     SValue tmp;
 
-    switch(op) {
+    switch (op) {
     case '/':
     case TOK_PDIV:
         func = TOK___divdi3;
@@ -2989,7 +2985,7 @@ static void gen_opl(int op)
             gen_op(TOK_UMULL);
             lexpand();
             /* stack: H1 H2 L1 L2 ML MH */
-            for(i=0;i<4;i++)
+            for (i=0;i<4;i++)
                 vrotb(6);
             /* stack: ML MH H1 H2 L1 L2 */
             tmp = vtop[0];
@@ -3083,7 +3079,7 @@ static void gen_opl(int op)
             lbuild(t);
         } else {
             /* XXX: should provide a faster fallback on x86 ? */
-            switch(op) {
+            switch (op) {
             case TOK_SAR:
                 func = TOK___ashrdi3;
                 goto gen_func;
@@ -3597,7 +3593,7 @@ static void gen_opic(int op)
     int r;
 
     if (c1 && c2) {
-        switch(op) {
+        switch (op) {
         case '+': l1 += l2; break;
         case '-': l1 -= l2; break;
         case '&': l1 &= l2; break;
@@ -3616,7 +3612,7 @@ static void gen_opic(int op)
                     pecc_error("division by zero in constant");
                 goto general_case;
             }
-            switch(op) {
+            switch (op) {
             default: l1 = gen_opic_sdiv(l1, l2); break;
             case '%': l1 = l1 - l2 * gen_opic_sdiv(l1, l2); break;
             case TOK_UDIV: l1 = l1 / l2; break;
@@ -3650,7 +3646,7 @@ static void gen_opic(int op)
         vtop--;
     } else {
         /* if commutative ops, put c2 as constant */
-        if (c1 && (op == '+' || op == '&' || op == '^' || 
+        if (c1 && (op == '+' || op == '&' || op == '^' ||
                    op == '|' || op == '*' || op == TOK_EQ || op == TOK_NE)) {
             vswap();
             c2 = c1; //c = c1, c1 = c2, c2 = c;
@@ -3708,11 +3704,11 @@ static void gen_opic(int op)
             /* symbol + constant case */
             if (op == '-')
                 l2 = -l2;
-	    l2 += vtop[-1].c.i;
-	    /* The backends can't always deal with addends to symbols
-	       larger than +-1<<31.  Don't construct such.  */
-	    if ((int)l2 != l2)
-	        goto general_case;
+            l2 += vtop[-1].c.i;
+            /* The backends can't always deal with addends to symbols
+               larger than +-1<<31.  Don't construct such.  */
+            if ((int)l2 != l2)
+                goto general_case;
             vtop--;
             vtop->c.i = l2;
         } else {
@@ -3795,15 +3791,15 @@ static void gen_opif(int op)
            NaN or infinity) (ANSI spec) */
         if (!(ieee_finite(f1) || !ieee_finite(f2)) && !CONST_WANTED)
             goto general_case;
-        switch(op) {
+        switch (op) {
         case '+': f1 += f2; break;
         case '-': f1 -= f2; break;
         case '*': f1 *= f2; break;
-        case '/': 
+        case '/':
             if (f2 == 0.0) {
                 union { float f; unsigned u; } x1, x2, y;
-		/* If not in initializer we need to potentially generate
-		   FP exceptions at runtime, otherwise we want to fold.  */
+                /* If not in initializer we need to potentially generate
+                   FP exceptions at runtime, otherwise we want to fold.  */
                 if (!CONST_WANTED)
                     goto general_case;
                 /* the run-time result of 0.0/0.0 on x87, also of other compilers
@@ -3824,25 +3820,25 @@ static void gen_opif(int op)
             goto unary_result;
         case TOK_EQ:
             i = f1 == f2;
-	make_int:
+        make_int:
             vtop -= 2;
             vpushi(i);
             return;
         case TOK_NE:
             i = f1 != f2;
-	    goto make_int;
+            goto make_int;
         case TOK_LT:
             i = f1 < f2;
-	    goto make_int;
+            goto make_int;
         case TOK_GE:
             i = f1 >= f2;
-	    goto make_int;
+            goto make_int;
         case TOK_LE:
             i = f1 <= f2;
-	    goto make_int;
+            goto make_int;
         case TOK_GT:
             i = f1 > f2;
-	    goto make_int;
+            goto make_int;
         default:
             goto general_case;
         }
@@ -3923,7 +3919,7 @@ static void type_to_str(char *buf, int buf_size,
     buf_size -= strlen(buf);
     buf += strlen(buf);
 
-    switch(bt) {
+    switch (bt) {
     case VT_VOID:
         tstr = "void";
         goto add_tstr;
@@ -4362,19 +4358,19 @@ redo:
     t2 = vtop[0].type.t;
     bt1 = t1 & VT_BTYPE;
     bt2 = t2 & VT_BTYPE;
-        
+
     if (bt1 == VT_FUNC || bt2 == VT_FUNC) {
-	if (bt2 == VT_FUNC) {
-	    mk_pointer(&vtop->type);
-	    gaddrof();
-	}
-	if (bt1 == VT_FUNC) {
-	    vswap();
-	    mk_pointer(&vtop->type);
-	    gaddrof();
-	    vswap();
-	}
-	goto redo;
+        if (bt2 == VT_FUNC) {
+            mk_pointer(&vtop->type);
+            gaddrof();
+        }
+        if (bt1 == VT_FUNC) {
+            vswap();
+            mk_pointer(&vtop->type);
+            gaddrof();
+            vswap();
+        }
+        goto redo;
     } else if (!combine_types(&combtype, vtop - 1, vtop, op_class)) {
 op_err:
         pecc_error("invalid operand types for binary operation");
@@ -4506,7 +4502,7 @@ op_err:
 /* generic itof for unsigned long long case */
 static void gen_cvt_itof1(int t)
 {
-    if ((vtop->type.t & (VT_BTYPE | VT_UNSIGNED)) == 
+    if ((vtop->type.t & (VT_BTYPE | VT_UNSIGNED)) ==
         (VT_LLONG | VT_UNSIGNED)) {
 
         if (t == VT_FLOAT)
@@ -4761,7 +4757,7 @@ error:
                         vtop->c.ld = vtop->c.i;
                     else
                         vtop->c.ld = -(long double)-vtop->c.i;
-                } else if(!sf) {
+                } else if (!sf) {
                     if ((sbt & VT_UNSIGNED) || !(vtop->c.i >> 31))
                         vtop->c.ld = (uint32_t)vtop->c.i;
                     else
@@ -4775,13 +4771,12 @@ error:
             } else if (sf && dbt == VT_BOOL) {
                 vtop->c.i = (vtop->c.ld != 0);
             } else {
-                if(sf) {
+                if (sf) {
                     if (dbt & VT_UNSIGNED)
                         vtop->c.i = (uint64_t)vtop->c.ld;
                     else
                         vtop->c.i = (int64_t)vtop->c.ld;
-                }
-                else if (sbt_bt == VT_LLONG || (PTR_SIZE == 8 && sbt == VT_PTR))
+                } else if (sbt_bt == VT_LLONG || (PTR_SIZE == 8 && sbt == VT_PTR))
                     ;
                 else if (sbt & VT_UNSIGNED)
                     vtop->c.i = (uint32_t)vtop->c.i;
@@ -5050,7 +5045,7 @@ ST_FUNC void mk_pointer(CType *type)
 }
 
 /* return true if type1 and type2 are exactly the same (including
-   qualifiers). 
+   qualifiers).
 */
 static int is_compatible_types(CType *type1, CType *type2)
 {
@@ -5080,7 +5075,7 @@ static void verify_assign_cast(CType *dt)
     sbt = st->t & VT_BTYPE;
     if (dt->t & VT_CONSTANT)
         pecc_warning("assignment of read-only location");
-    switch(dbt) {
+    switch (dbt) {
     case VT_VOID:
         if (sbt != dbt)
             pecc_error("assignment to void expression");
@@ -5123,10 +5118,10 @@ static void verify_assign_cast(CType *dt)
                 && is_integer_btype(sbt & VT_BTYPE)
                 && IS_ENUM(type1->t) + IS_ENUM(type2->t)
                     + !!((type1->t ^ type2->t) & VT_UNSIGNED) < 2) {
-		/* Like GCC don't warn by default for merely changes
-		   in pointer target signedness.  Do warn for different
-		   base types, though, in particular for unsigned enums
-		   and signed int targets.  */
+                /* Like GCC don't warn by default for merely changes
+                   in pointer target signedness.  Do warn for different
+                   base types, though, in particular for unsigned enums
+                   and signed int targets.  */
             } else {
                 pecc_warning("assignment from incompatible pointer type");
                 break;
@@ -5315,7 +5310,7 @@ ST_FUNC void vstore(void)
                 sv.type.t = VT_PTRDIFF_T;
                 sv.r = VT_LOCAL | VT_LVAL;
                 sv.c.i = vtop[-1].c.i;
-		sv.sym = NULL;
+                sv.sym = NULL;
                 load(r, &sv);
                 vtop[-1].r = r | VT_LVAL;
             }
@@ -5365,7 +5360,7 @@ ST_FUNC void inc(int post, int c)
         vrotb(3);
     }
     /* add constant */
-    vpushi(c - TOK_MID); 
+    vpushi(c - TOK_MID);
     gen_op('+');
     vstore(); /* store value */
     if (post)
@@ -5642,26 +5637,26 @@ static int attribute_one(AttributeDef *ad, int t)
     int n;
     char *astr;
 
-        switch(t) {
-	case TOK_CLEANUP1:
-	case TOK_CLEANUP2:
-	{
-	    Sym *s;
+        switch (t) {
+        case TOK_CLEANUP1:
+        case TOK_CLEANUP2:
+        {
+            Sym *s;
 
-	    skip('(');
-	    s = sym_find(tok);
-	    if (!s) {
+            skip('(');
+            s = sym_find(tok);
+            if (!s) {
                 RV_SCAN_STOP();
-	        pecc_warning_c(warn_implicit_function_declaration)(
+                pecc_warning_c(warn_implicit_function_declaration)(
                     "implicit declaration of function '%s'", get_tok_str(tok, &tokc));
-	        s = external_global_sym(tok, &func_old_type);
+                s = external_global_sym(tok, &func_old_type);
             } else if ((s->type.t & VT_BTYPE) != VT_FUNC)
                 pecc_error("'%s' is not declared as function", get_tok_str(tok, &tokc));
-	    ad->cleanup_func = s;
-	    next();
+            ad->cleanup_func = s;
+            next();
             skip(')');
-	    break;
-	}
+            break;
+        }
         case TOK_CONSTRUCTOR1:
         case TOK_CONSTRUCTOR2:
             ad->f.func_ctor = 1;
@@ -5681,7 +5676,7 @@ static int attribute_one(AttributeDef *ad, int t)
         case TOK_SECTION1:
         case TOK_SECTION2:
             skip('(');
-	    astr = parse_mult_str("section name")->data;
+            astr = parse_mult_str("section name")->data;
             n = pecc_state->nb_sections;
             ad->section = find_section(pecc_state, astr);
             ad->new_section = n < pecc_state->nb_sections;
@@ -5690,24 +5685,24 @@ static int attribute_one(AttributeDef *ad, int t)
         case TOK_ALIAS1:
         case TOK_ALIAS2:
             skip('(');
-	    astr = parse_mult_str("alias(\"target\")")->data;
+            astr = parse_mult_str("alias(\"target\")")->data;
             /* save string as token, for later */
             ad->alias_target = tok_alloc_const(astr);
             skip(')');
             break;
-	case TOK_VISIBILITY1:
-	case TOK_VISIBILITY2:
+        case TOK_VISIBILITY1:
+        case TOK_VISIBILITY2:
             skip('(');
-	    astr = parse_mult_str("visibility(\"default|hidden|internal|protected\")")->data;
-	    if (!strcmp (astr, "default"))
-	        ad->a.visibility = STV_DEFAULT;
-	    else if (!strcmp (astr, "hidden"))
-	        ad->a.visibility = STV_HIDDEN;
-	    else if (!strcmp (astr, "internal"))
-	        ad->a.visibility = STV_INTERNAL;
-	    else if (!strcmp (astr, "protected"))
-	        ad->a.visibility = STV_PROTECTED;
-	    else
+            astr = parse_mult_str("visibility(\"default|hidden|internal|protected\")")->data;
+            if (!strcmp (astr, "default"))
+                ad->a.visibility = STV_DEFAULT;
+            else if (!strcmp (astr, "hidden"))
+                ad->a.visibility = STV_HIDDEN;
+            else if (!strcmp (astr, "internal"))
+                ad->a.visibility = STV_INTERNAL;
+            else if (!strcmp (astr, "protected"))
+                ad->a.visibility = STV_PROTECTED;
+            else
                 expect("visibility(\"default|hidden|internal|protected\")");
             skip(')');
             break;
@@ -5716,15 +5711,15 @@ static int attribute_one(AttributeDef *ad, int t)
             if (tok == '(') {
                 next();
                 n = expr_const();
-                if (n <= 0 || (n & (n - 1)) != 0) 
+                if (n <= 0 || (n & (n - 1)) != 0)
                     pecc_error("alignment must be a positive power of two");
                 skip(')');
             } else {
                 n = MAX_ALIGN;
             }
             ad->a.aligned = exact_log2p1(n);
-	    if (n != 1 << (ad->a.aligned - 1))
-	      pecc_error("alignment of %d is larger than implemented", n);
+            if (n != 1 << (ad->a.aligned - 1))
+              pecc_error("alignment of %d is larger than implemented", n);
             break;
         case TOK_PACKED1:
         case TOK_PACKED2:
@@ -5757,7 +5752,7 @@ static int attribute_one(AttributeDef *ad, int t)
         case TOK_CONST3:
         case TOK_PURE1:
         case TOK_PURE2:
-	    /* ignored */
+            /* ignored */
             break;
         case TOK_NOINLINE:
         case TOK_NOINLINE2:
@@ -5767,10 +5762,10 @@ static int attribute_one(AttributeDef *ad, int t)
         case TOK_NOIPA2:
             /* pecc: no expansion of a call (OPTI_INLINE) */
             ad->f.func_noinl = 1;
-	    break;
+            break;
         case TOK_FORMAT1:
         case TOK_FORMAT2:
-	    /* ignored */
+            /* ignored */
             goto skip_param;
         case TOK_NORETURN1:
         case TOK_NORETURN2:
@@ -6125,28 +6120,28 @@ static void struct_layout(CType *type, AttributeDef *ad)
             align = a;
 
         if (type->ref->type.t == VT_UNION) {
-	    if (pcc && bit_size >= 0)
-	        size = (bit_size + 7) >> 3;
-	    offset = 0;
-	    if (size > c)
-	        c = size;
+            if (pcc && bit_size >= 0)
+                size = (bit_size + 7) >> 3;
+            offset = 0;
+            if (size > c)
+                c = size;
 
-	} else if (bit_size < 0) {
+        } else if (bit_size < 0) {
             if (pcc)
                 c += (bit_pos + 7) >> 3;
-	    c = (c + align - 1) & -align;
-	    offset = c;
-	    if (size > 0)
-	        c += size;
-	    bit_pos = 0;
-	    prevbt = VT_STRUCT;
-	    prev_bit_size = 0;
+            c = (c + align - 1) & -align;
+            offset = c;
+            if (size > 0)
+                c += size;
+            bit_pos = 0;
+            prevbt = VT_STRUCT;
+            prev_bit_size = 0;
 
-	} else {
-	    /* A bit-field.  Layout is more complicated.  There are two
-	       options: PCC (GCC) compatible and MS compatible */
+        } else {
+            /* A bit-field.  Layout is more complicated.  There are two
+               options: PCC (GCC) compatible and MS compatible */
             if (pcc) {
-		/* In PCC layout a bit-field is placed adjacent to the
+                /* In PCC layout a bit-field is placed adjacent to the
                    preceding bit-fields, except if:
                    - it has zero-width
                    - an individual alignment was given
@@ -6154,13 +6149,13 @@ static void struct_layout(CType *type, AttributeDef *ad)
                      there is no packing */
                 if (bit_size == 0) {
             new_field:
-		    c = (c + ((bit_pos + 7) >> 3) + align - 1) & -align;
-		    bit_pos = 0;
+                    c = (c + ((bit_pos + 7) >> 3) + align - 1) & -align;
+                    bit_pos = 0;
                 } else if (f->a.aligned) {
                     goto new_field;
                 } else if (!packed) {
                     int a8 = align * 8;
-	            int ofs = ((c * 8 + bit_pos) % a8 + bit_size + a8 - 1) / a8;
+                    int ofs = ((c * 8 + bit_pos) % a8 + bit_size + a8 - 1) / a8;
                     if (ofs > size / align)
                         goto new_field;
                 }
@@ -6173,60 +6168,60 @@ static void struct_layout(CType *type, AttributeDef *ad)
                     c += align, bit_pos -= align * 8;
                 offset = c;
 
-		/* In PCC layout named bit-fields influence the alignment
-		   of the containing struct using the base types alignment,
-		   except for packed fields (which here have correct align).  */
-		if (f->v & SYM_FIRST_ANOM
+                /* In PCC layout named bit-fields influence the alignment
+                   of the containing struct using the base types alignment,
+                   except for packed fields (which here have correct align).  */
+                if (f->v & SYM_FIRST_ANOM
                     // && bit_size // ??? gcc on ARM/rpi does that
                     )
-		    align = 1;
+                    align = 1;
 
-	    } else {
-		bt = f->type.t & VT_BTYPE;
-		if ((bit_pos + bit_size > size * 8)
+            } else {
+                bt = f->type.t & VT_BTYPE;
+                if ((bit_pos + bit_size > size * 8)
                     || (bit_size > 0) == (bt != prevbt)
                     ) {
-		    c = (c + align - 1) & -align;
-		    offset = c;
-		    bit_pos = 0;
-		    /* In MS bitfield mode a bit-field run always uses
-		       at least as many bits as the underlying type.
-		       To start a new run it's also required that this
-		       or the last bit-field had non-zero width.  */
-		    if (bit_size || prev_bit_size)
-		        c += size;
-		}
-		/* In MS layout the records alignment is normally
-		   influenced by the field, except for a zero-width
-		   field at the start of a run (but by further zero-width
-		   fields it is again).  */
-		if (bit_size == 0 && prevbt != bt)
-		    align = 1;
-		prevbt = bt;
+                    c = (c + align - 1) & -align;
+                    offset = c;
+                    bit_pos = 0;
+                    /* In MS bitfield mode a bit-field run always uses
+                       at least as many bits as the underlying type.
+                       To start a new run it's also required that this
+                       or the last bit-field had non-zero width.  */
+                    if (bit_size || prev_bit_size)
+                        c += size;
+                }
+                /* In MS layout the records alignment is normally
+                   influenced by the field, except for a zero-width
+                   field at the start of a run (but by further zero-width
+                   fields it is again).  */
+                if (bit_size == 0 && prevbt != bt)
+                    align = 1;
+                prevbt = bt;
                 prev_bit_size = bit_size;
-	    }
+            }
 
-	    f->type.t = (f->type.t & ~(0x3f << VT_STRUCT_SHIFT))
-		        | (bit_pos << VT_STRUCT_SHIFT);
-	    bit_pos += bit_size;
-	}
-	if (align > maxalign)
-	    maxalign = align;
+            f->type.t = (f->type.t & ~(0x3f << VT_STRUCT_SHIFT))
+                        | (bit_pos << VT_STRUCT_SHIFT);
+            bit_pos += bit_size;
+        }
+        if (align > maxalign)
+            maxalign = align;
 
 #ifdef BF_DEBUG
-	printf("set field %s offset %-2d size %-2d align %-2d",
-	       get_tok_str(f->v & ~SYM_FIELD, NULL), offset, size, align);
-	if (f->type.t & VT_BITFIELD) {
-	    printf(" pos %-2d bits %-2d",
+        printf("set field %s offset %-2d size %-2d align %-2d",
+               get_tok_str(f->v & ~SYM_FIELD, NULL), offset, size, align);
+        if (f->type.t & VT_BITFIELD) {
+            printf(" pos %-2d bits %-2d",
                     BIT_POS(f->type.t),
                     BIT_SIZE(f->type.t)
                     );
-	}
-	printf("\n");
+        }
+        printf("\n");
 #endif
 
         f->c = offset;
-	f->r = 0;
+        f->r = 0;
     }
 
     if (pcc)
@@ -6298,8 +6293,8 @@ static void struct_layout(CType *type, AttributeDef *ad)
             /* update offset and bit position */
             f->c = cx;
             bit_pos = px;
-	    f->type.t = (f->type.t & ~(0x3f << VT_STRUCT_SHIFT))
-		        | (bit_pos << VT_STRUCT_SHIFT);
+            f->type.t = (f->type.t & ~(0x3f << VT_STRUCT_SHIFT))
+                        | (bit_pos << VT_STRUCT_SHIFT);
             if (s != size)
                 f->auxtype = t.t;
 #ifdef BF_DEBUG
@@ -6574,14 +6569,14 @@ do_decl:
         if (u == VT_ENUM) {
             long long ll = 0, pl = 0, nl = 0;
             int et = VT_INT; /* C23: a constant's type during the list */
-	    CType t;
+            CType t;
             t.ref = s;
             s->sym_scope = local_scope; /* anonymous symbol won't have set */
             /* enum symbols have static storage */
             t.t = VT_INT|VT_STATIC|VT_ENUM_VAL;
             if (bt)
                 t.t = bt|VT_STATIC|VT_ENUM_VAL;
-            for(;;) {
+            for (;;) {
                 v = tok;
                 if (v < TOK_UIDENT)
                     expect("identifier");
@@ -6600,15 +6595,15 @@ do_decl:
                             ? VT_INT : vtop->type.t & (VT_BTYPE | VT_UNSIGNED | VT_LONG);
                         vpop();
                     } else
-		        ll = expr_const64();
+                        ll = expr_const64();
                 } else if (ll == (int)ll)
                     et = VT_INT;
                 else if (et == VT_INT || !in_range(ll, et))
                     /* the previous one's type if it holds it */
                     et = VT_LLONG | (LONG_SIZE == 8 ? VT_LONG : 0);
                 if (bt && !in_range(ll, t.t))
-		    pecc_error("enumerator '%s' out of range of its type",
-			get_tok_str(v, NULL));
+                    pecc_error("enumerator '%s' out of range of its type",
+                        get_tok_str(v, NULL));
                 if (redef) {
                     /* the same enumerators with the same values */
                     if (!oe || oe->v != v || oe->enum_val != ll)
@@ -6682,41 +6677,41 @@ do_decl:
                         do_Static_assert();
                         continue;
                     }
-		    skip(';');
-		    continue;
-		}
+                    skip(';');
+                    continue;
+                }
                 while (1) {
-		    if (flexible)
-		        pecc_error("flexible array member '%s' not at the end of struct",
+                    if (flexible)
+                        pecc_error("flexible array member '%s' not at the end of struct",
                               get_tok_str(v, NULL));
                     bit_size = -1;
                     v = 0;
                     type1 = btype;
                     if (tok != ':') {
-			if (tok != ';')
+                        if (tok != ';')
                             type_decl(&type1, &ad1, &v, TYPE_DIRECT);
                         if (v == 0) {
-                    	    if ((type1.t & VT_BTYPE) != VT_STRUCT)
-                        	expect("identifier");
-                    	    else {
-				int v = btype.ref->v;
-				if ((v & ~SYM_STRUCT) < SYM_FIRST_ANOM) {
-				    if (pecc_state->ms_extensions == 0)
-                        		expect("identifier");
-				}
-                    	    }
+                            if ((type1.t & VT_BTYPE) != VT_STRUCT)
+                                expect("identifier");
+                            else {
+                                int v = btype.ref->v;
+                                if ((v & ~SYM_STRUCT) < SYM_FIRST_ANOM) {
+                                    if (pecc_state->ms_extensions == 0)
+                                        expect("identifier");
+                                }
+                            }
                         }
                         if (type_size(&type1, &align) < 0) {
-			    if ((u == VT_STRUCT) && (type1.t & VT_ARRAY) && c)
-			        flexible = 1;
-			    else
-			        pecc_error("field '%s' has incomplete type",
+                            if ((u == VT_STRUCT) && (type1.t & VT_ARRAY) && c)
+                                flexible = 1;
+                            else
+                                pecc_error("field '%s' has incomplete type",
                                       get_tok_str(v, NULL));
                         }
                         if ((type1.t & VT_BTYPE) == VT_FUNC ||
-			    (type1.t & VT_BTYPE) == VT_VOID ||
+                            (type1.t & VT_BTYPE) == VT_VOID ||
                             (type1.t & VT_STORAGE))
-                            pecc_error("invalid type for '%s'", 
+                            pecc_error("invalid type for '%s'",
                                   get_tok_str(v, NULL));
                     }
                     if (tok == ':') {
@@ -6724,18 +6719,18 @@ do_decl:
                         bit_size = expr_const();
                         /* XXX: handle v = 0 case for messages */
                         if (bit_size < 0)
-                            pecc_error("negative width in bit-field '%s'", 
+                            pecc_error("negative width in bit-field '%s'",
                                   get_tok_str(v, NULL));
                         if (v && bit_size == 0)
-                            pecc_error("zero width for bit-field '%s'", 
+                            pecc_error("zero width for bit-field '%s'",
                                   get_tok_str(v, NULL));
-			parse_attribute(&ad1);
+                        parse_attribute(&ad1);
                     }
                     size = type_size(&type1, &align);
                     if (bit_size >= 0) {
                         bt = type1.t & VT_BTYPE;
-                        if (bt != VT_INT && 
-                            bt != VT_BYTE && 
+                        if (bt != VT_INT &&
+                            bt != VT_BYTE &&
                             bt != VT_SHORT &&
                             bt != VT_BOOL &&
                             bt != VT_LLONG)
@@ -6745,7 +6740,7 @@ do_decl:
                             pecc_error("width of '%s' exceeds its type",
                                   get_tok_str(v, NULL));
                         } else if (bit_size == bsize
-				    && !*pecc_state->pack_stack_ptr
+                                    && !*pecc_state->pack_stack_ptr
                                     && !ad.a.packed && !ad1.a.packed) {
                             /* no need for bit fields */
                             ;
@@ -6759,16 +6754,16 @@ do_decl:
                     }
                     if (v != 0 || (type1.t & VT_BTYPE) == VT_STRUCT) {
                         /* Remember we've seen a real field to check
-			   for placement of flexible array member. */
-			c = 1;
+                           for placement of flexible array member. */
+                        c = 1;
                     }
-		    /* If member is a struct or bit-field, enforce
-		       placing into the struct (as anonymous).  */
+                    /* If member is a struct or bit-field, enforce
+                       placing into the struct (as anonymous).  */
                     if (v == 0 &&
-			((type1.t & VT_BTYPE) == VT_STRUCT ||
-			 bit_size >= 0)) {
-		        v = anon_sym++;
-		    }
+                        ((type1.t & VT_BTYPE) == VT_STRUCT ||
+                         bit_size >= 0)) {
+                        v = anon_sym++;
+                    }
                     if (v) {
                         ss = sym_push(v | SYM_FIELD, &type1, 0, 0);
                         ss->a = ad1.a;
@@ -6782,12 +6777,12 @@ do_decl:
                 skip(';');
             }
             skip('}');
-	    parse_attribute(&ad);
+            parse_attribute(&ad);
             if (ad.cleanup_func) {
                 pecc_warning("attribute '__cleanup__' ignored on type");
             }
-	    check_fields(type, 1);
-	    check_fields(type, 0);
+            check_fields(type, 1);
+            check_fields(type, 0);
             struct_layout(type, &ad);
         }
         if (redef) {
@@ -6829,7 +6824,7 @@ static void parse_btype_qualify(CType *type, int qualifiers)
 }
 
 /* return 0 if no type declaration. otherwise, return the basic type
-   and skip it. 
+   and skip it.
  */
 static int parse_btype(CType *type, AttributeDef *ad, int ignore_label)
 {
@@ -6844,8 +6839,8 @@ static int parse_btype(CType *type, AttributeDef *ad, int ignore_label)
     bt = st = -1;
     type->ref = NULL;
 
-    while(1) {
-        switch(tok) {
+    while (1) {
+        switch (tok) {
         case TOK_EXTENSION:
             /* currently, we really ignore extension */
             next();
@@ -7229,8 +7224,8 @@ static int post_type(CType *type, AttributeDef *ad, int storage, int td)
     if (tok == '(') {
         /* function type, or recursive declarator (return if so) */
         next();
-	if (TYPE_DIRECT == (td & (TYPE_DIRECT|TYPE_ABSTRACT)))
-	  return 0;
+        if (TYPE_DIRECT == (td & (TYPE_DIRECT|TYPE_ABSTRACT)))
+          return 0;
 
         /* we push a anonymous symbol which will contain the function prototype */
         /* it also serves as a boundary for the function parameter scope */
@@ -7238,30 +7233,30 @@ static int post_type(CType *type, AttributeDef *ad, int storage, int td)
         ++local_scope;
         sr = sym_push2(ps, SYM_FIELD, 0, 0);
 
-	if (tok == ')')
-	  l = 0;
-	else if (tok == TOK_DOTS && C23) {
-	  /* C23: f(...), no named parameter */
-	  next();
-	  l = -1;
-	} else if (parse_btype(&pt, &ad1, 0))
-	  l = FUNC_NEW;
-	else if (td & (TYPE_DIRECT|TYPE_ABSTRACT)) {
+        if (tok == ')')
+          l = 0;
+        else if (tok == TOK_DOTS && C23) {
+          /* C23: f(...), no named parameter */
+          next();
+          l = -1;
+        } else if (parse_btype(&pt, &ad1, 0))
+          l = FUNC_NEW;
+        else if (td & (TYPE_DIRECT|TYPE_ABSTRACT)) {
             sym_pop(ps, sr->prev, 0);
             --local_scope;
-	    merge_attr (ad, &ad1);
-	    return 0;
-	} else if (C23)
-	  pecc_error("identifier list in a function declarator (C23 has none)");
-	else
-	  l = FUNC_OLD;
+            merge_attr (ad, &ad1);
+            return 0;
+        } else if (C23)
+          pecc_error("identifier list in a function declarator (C23 has none)");
+        else
+          l = FUNC_OLD;
 
         first = NULL;
         plast = &first;
         if (l < 0) {
             l = FUNC_ELLIPSIS;
         } else if (l) {
-            for(;;) {
+            for (;;) {
                 /* read param name and compute offset */
                 if (l != FUNC_OLD) {
                     if ((pt.t & VT_BTYPE) == VT_VOID && tok == ')')
@@ -7293,8 +7288,8 @@ static int post_type(CType *type, AttributeDef *ad, int storage, int td)
                     next();
                     break;
                 }
-		if (l == FUNC_NEW && !parse_btype(&pt, &ad1, 0))
-		    pecc_error("invalid type");
+                if (l == FUNC_NEW && !parse_btype(&pt, &ad1, 0))
+                    pecc_error("invalid type");
             }
         } else
             /* if no parameters, then old type prototype; in C23, () is
@@ -7306,7 +7301,7 @@ static int post_type(CType *type, AttributeDef *ad, int storage, int td)
            declared type. */
         type->t &= ~VT_QUAL;
         /* some ancient pre-K&R C allows a function to return an array
-           and the array brackets to be put after the arguments, such 
+           and the array brackets to be put after the arguments, such
            that "int c()[]" means something like "int[] c()" */
         if (tok == '[') {
             next();
@@ -7325,53 +7320,53 @@ static int post_type(CType *type, AttributeDef *ad, int storage, int td)
         --local_scope;
 
     } else if (tok == '[') {
-	int saved_nocode_wanted = nocode_wanted;
+        int saved_nocode_wanted = nocode_wanted;
         int array_qualifiers = 0;
         /* array definition */
         next();
         n = -1;
         t1 = 0;
         if (td & TYPE_PARAM) while (1) {
-	    /* XXX The optional type-quals and static should only be accepted
-	       in parameter decls.  The '*' as well, and then even only
-	       in prototypes (not function defs).  */
-	    switch (tok) {
-	    case TOK_CONST1: case TOK_CONST2: case TOK_CONST3:
-		array_qualifiers |= VT_CONSTANT;
-		next();
-		continue;
-	    case TOK_VOLATILE1: case TOK_VOLATILE2: case TOK_VOLATILE3:
-		array_qualifiers |= VT_VOLATILE;
-		next();
-		continue;
-	    case TOK_RESTRICT1: case TOK_RESTRICT2: case TOK_RESTRICT3:
-		array_qualifiers |= VT_RESTRICT;
-		next();
-		continue;
-	    case TOK_STATIC:
-	    case '*':
-		next();
-		continue;
-	    default:
-		break;
-	    }
+            /* XXX The optional type-quals and static should only be accepted
+               in parameter decls.  The '*' as well, and then even only
+               in prototypes (not function defs).  */
+            switch (tok) {
+            case TOK_CONST1: case TOK_CONST2: case TOK_CONST3:
+                array_qualifiers |= VT_CONSTANT;
+                next();
+                continue;
+            case TOK_VOLATILE1: case TOK_VOLATILE2: case TOK_VOLATILE3:
+                array_qualifiers |= VT_VOLATILE;
+                next();
+                continue;
+            case TOK_RESTRICT1: case TOK_RESTRICT2: case TOK_RESTRICT3:
+                array_qualifiers |= VT_RESTRICT;
+                next();
+                continue;
+            case TOK_STATIC:
+            case '*':
+                next();
+                continue;
+            default:
+                break;
+            }
             if (tok != ']') {
-		/* Code generation is not done now but has to be done
-		   at start of function. Save code here for later use. */
-	        nocode_wanted = 1;
-		skip_or_save_block(&vla_array_tok);
-		unget_tok(0);
-		vla_array_str = vla_array_tok->str;
-		begin_macro(vla_array_tok, 2);
-		next();
-	        gexpr();
-		end_macro();
-		next();
-		goto check;
+                /* Code generation is not done now but has to be done
+                   at start of function. Save code here for later use. */
+                nocode_wanted = 1;
+                skip_or_save_block(&vla_array_tok);
+                unget_tok(0);
+                vla_array_str = vla_array_tok->str;
+                begin_macro(vla_array_tok, 2);
+                next();
+                gexpr();
+                end_macro();
+                next();
+                goto check;
             }
             break;
 
-	} else if (tok != ']') {
+        } else if (tok != ']') {
             if (!local_stack || (storage & VT_STATIC)
 #ifdef PECC_INLINE
                 /* OPTI_INLINE's inl_dry parses without code: no VLA there */
@@ -7380,13 +7375,13 @@ static int post_type(CType *type, AttributeDef *ad, int storage, int td)
                 )
                 vpushi(expr_const());
             else {
-		/* VLAs (which can only happen with local_stack && !VT_STATIC)
-		   length must always be evaluated, even under nocode_wanted,
-		   so that its size slot is initialized (e.g. under sizeof
-		   or typeof).  */
-		nocode_wanted &= RV_SCAN_WANTED; /* (none in pass 1 of OPTI_REGVARS) */
-		gexpr();
-	    }
+                /* VLAs (which can only happen with local_stack && !VT_STATIC)
+                   length must always be evaluated, even under nocode_wanted,
+                   so that its size slot is initialized (e.g. under sizeof
+                   or typeof).  */
+                nocode_wanted &= RV_SCAN_WANTED; /* (none in pass 1 of OPTI_REGVARS) */
+                gexpr();
+            }
 check:
             if ((vtop->r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST) {
                 n = vtop->c.i;
@@ -7413,10 +7408,9 @@ check:
 
         if (t1 & VT_VLA) {
             if (n < 0) {
-		if  (td & TYPE_NEST)
+                if  (td & TYPE_NEST)
                     pecc_error("need explicit inner array size in VLAs");
-	    }
-	    else {
+            } else {
                 ss_pin(); /* OPTI_STACKSHARE: the size's slot */
                 loc -= type_size(&int_type, &align);
                 loc &= -align;
@@ -7428,12 +7422,12 @@ check:
                 vset(&int_type, VT_LOCAL|VT_LVAL, n);
                 vswap();
                 vstore();
-	    }
+            }
         }
         if (n != -1)
             vpop();
-	nocode_wanted = saved_nocode_wanted;
-                
+        nocode_wanted = saved_nocode_wanted;
+
         /* we push an anonymous symbol which will contain the array
            element type */
         s = sym_push(SYM_FIELD, type, 0, n);
@@ -7443,11 +7437,11 @@ check:
 
         if (vla_array_str) {
             /* for function args, the top dimension is converted to pointer */
-	    if ((t1 & VT_VLA) && (td & TYPE_NEST))
-	        s->vla_array_str = vla_array_str;
-	    else
-	        tok_str_free_str(vla_array_str);
-	}
+            if ((t1 & VT_VLA) && (td & TYPE_NEST))
+                s->vla_array_str = vla_array_str;
+            else
+                tok_str_free_str(vla_array_str);
+        }
     }
     return 1;
 }
@@ -7473,7 +7467,7 @@ static CType *type_decl(CType *type, AttributeDef *ad, int *v, int td)
         qualifiers = 0;
     redo:
         next();
-        switch(tok) {
+        switch (tok) {
         case TOK__Atomic:
             qualifiers |= VT_ATOMIC;
             goto redo;
@@ -7492,41 +7486,41 @@ static CType *type_decl(CType *type, AttributeDef *ad, int *v, int td)
         case TOK_RESTRICT3:
             qualifiers |= VT_RESTRICT;
             goto redo;
-	/* XXX: clarify attribute handling */
-	case TOK_ATTRIBUTE1:
-	case TOK_ATTRIBUTE2:
-	    parse_attribute(ad);
-	    break;
+        /* XXX: clarify attribute handling */
+        case TOK_ATTRIBUTE1:
+        case TOK_ATTRIBUTE2:
+            parse_attribute(ad);
+            break;
         }
         mk_pointer(type);
         type->t |= qualifiers;
-	if (ret == type)
-	    /* innermost pointed to type is the one for the first derivation */
-	    ret = pointed_type(type);
+        if (ret == type)
+            /* innermost pointed to type is the one for the first derivation */
+            ret = pointed_type(type);
     }
 
     if (tok == '(') {
-	/* This is possibly a parameter type list for abstract declarators
-	   ('int ()'), use post_type for testing this.  */
-	if (!post_type(type, ad, 0, td)) {
-	    /* It's not, so it's a nested declarator, and the post operations
-	       apply to the innermost pointed to type (if any).  */
-	    /* XXX: this is not correct to modify 'ad' at this point, but
-	       the syntax is not clear */
-	    parse_attribute(ad);
-	    post = type_decl(type, ad, v, td);
-	    skip(')');
-	} else
-	  goto abstract;
+        /* This is possibly a parameter type list for abstract declarators
+           ('int ()'), use post_type for testing this.  */
+        if (!post_type(type, ad, 0, td)) {
+            /* It's not, so it's a nested declarator, and the post operations
+               apply to the innermost pointed to type (if any).  */
+            /* XXX: this is not correct to modify 'ad' at this point, but
+               the syntax is not clear */
+            parse_attribute(ad);
+            post = type_decl(type, ad, v, td);
+            skip(')');
+        } else
+          goto abstract;
     } else if (tok >= TOK_IDENT && (td & TYPE_DIRECT)) {
-	/* type identifier */
-	*v = tok;
-	next();
+        /* type identifier */
+        *v = tok;
+        next();
     } else {
   abstract:
-	if (!(td & TYPE_ABSTRACT))
-	  expect("identifier");
-	*v = 0;
+        if (!(td & TYPE_ABSTRACT))
+          expect("identifier");
+        *v = 0;
     }
     post_type(post, ad, post != ret ? 0 : storage,
               td & ~(TYPE_DIRECT|TYPE_ABSTRACT));
@@ -7577,7 +7571,7 @@ static void gfunc_param_typed(Sym *func, Sym *arg)
             gen_cast_s(VT_DOUBLE);
         } else if (vtop->type.t & VT_BITFIELD) {
             type.t = vtop->type.t & (VT_BTYPE | VT_UNSIGNED);
-	    type.ref = vtop->type.ref;
+            type.ref = vtop->type.ref;
             gen_cast(&type);
         } else if (vtop->r & VT_MUSTCAST) {
             force_charshort_cast();
@@ -7860,42 +7854,42 @@ static void parse_builtin_params(int nc, const char *args)
         nocode_wanted++;
     next();
     if (*args == 0)
-	skip(sep);
+        skip(sep);
     while ((c = *args++)) {
-	skip(sep);
-	sep = ',';
+        skip(sep);
+        sep = ',';
         if (c == 't') {
             parse_type(&type);
-	    vpush(&type);
-	    continue;
+            vpush(&type);
+            continue;
         }
         expr_eq();
         type.ref = NULL;
         type.t = 0;
-	switch (c) {
-	    case 'e':
-		continue;
-	    case 'V':
+        switch (c) {
+            case 'e':
+                continue;
+            case 'V':
                 type.t = VT_CONSTANT;
-	    case 'v':
+            case 'v':
                 type.t |= VT_VOID;
                 mk_pointer (&type);
                 break;
-	    case 'S':
+            case 'S':
                 type.t = VT_CONSTANT;
-	    case 's':
+            case 's':
                 type.t |= char_type.t;
                 mk_pointer (&type);
                 break;
-	    case 'i':
+            case 'i':
                 type.t = VT_INT;
                 break;
-	    case 'l':
+            case 'l':
                 type.t = VT_SIZE_T;
                 break;
-	    default:
+            default:
                 break;
-	}
+        }
         gen_assign_cast(&type);
     }
     skip(')');
@@ -8710,17 +8704,17 @@ ST_FUNC void unary(void)
     /* XXX: GCC 2.95.3 does not generate a table although it should be
        better here */
  tok_next:
-    switch(tok) {
+    switch (tok) {
     case TOK_EXTENSION:
         next();
         goto tok_next;
     case TOK_LCHAR:
     case TOK_CINT:
-    case TOK_CCHAR: 
-	t = VT_INT;
+    case TOK_CCHAR:
+        t = VT_INT;
  push_tokc:
-	type.t = t;
-	vsetc(&type, VT_CONST, &tokc);
+        type.t = t;
+        vsetc(&type, VT_CONST, &tokc);
         next();
         break;
     case TOK_CUINT:
@@ -8753,25 +8747,25 @@ ST_FUNC void unary(void)
         break;
     case TOK_CLLONG:
         t = VT_LLONG;
-	goto push_tokc;
+        goto push_tokc;
     case TOK_CULLONG:
         t = VT_LLONG | VT_UNSIGNED;
-	goto push_tokc;
+        goto push_tokc;
     case TOK_CFLOAT:
         t = VT_FLOAT;
-	goto push_tokc;
+        goto push_tokc;
     case TOK_CDOUBLE:
         t = VT_DOUBLE;
-	goto push_tokc;
+        goto push_tokc;
     case TOK_CLDOUBLE:
         t = VT_LDOUBLE;
-	goto push_tokc;
+        goto push_tokc;
     case TOK_CLONG:
         t = (LONG_SIZE == 8 ? VT_LLONG : VT_INT) | VT_LONG;
-	goto push_tokc;
+        goto push_tokc;
     case TOK_CULONG:
         t = (LONG_SIZE == 8 ? VT_LLONG : VT_INT) | VT_LONG | VT_UNSIGNED;
-	goto push_tokc;
+        goto push_tokc;
     case TOK___FUNCTION__:
         if (!gnu_ext)
             goto tok_identifier;
@@ -8862,7 +8856,7 @@ ST_FUNC void unary(void)
                 gen_cast(&type);
             }
         } else if (tok == '{') {
-	    int saved_nocode_wanted = nocode_wanted;
+            int saved_nocode_wanted = nocode_wanted;
             if (CONST_WANTED && !NOEVAL_WANTED)
                 expect("constant");
             if (0 == local_scope)
@@ -8871,9 +8865,9 @@ ST_FUNC void unary(void)
             save_regs(0);
             /* statement expression : we do not accept break/continue
                inside as GCC does.  We do retain the nocode_wanted state,
-	       as statement expressions can't ever be entered from the
-	       outside, so any reactivation of code emission (from labels
-	       or loop heads) can be disabled again after the end of it. */
+               as statement expressions can't ever be entered from the
+               outside, so any reactivation of code emission (from labels
+               or loop heads) can be disabled again after the end of it. */
             /* default return value is (void) */
             vpushi(0), vtop->type.t = VT_VOID;
             block(STMT_EXPR);
@@ -8946,15 +8940,15 @@ ST_FUNC void unary(void)
         if (IS_VECTOR(vtop->type.t)) /* pecc, peccvec.c */
             break;
         /* In order to force cast, we add zero, except for floating point
-	   where we really need an noop (otherwise -0.0 will be transformed
-	   into +0.0).  */
-	if (!is_float(vtop->type.t)) {
+           where we really need an noop (otherwise -0.0 will be transformed
+           into +0.0).  */
+        if (!is_float(vtop->type.t)) {
             t = vtop->type.t;
-	    vpushi(0);
-	    gen_op('+');
+            vpushi(0);
+            gen_op('+');
             if (IS_BITINT(t)) /* not promoted */
                 gen_cast_s(t & ~VT_QUAL);
-	}
+        }
         break;
     case TOK_SIZEOF:
     case TOK_ALIGNOF1:
@@ -9010,10 +9004,10 @@ ST_FUNC void unary(void)
         /* (OPTI_IRHINT) the value e, which c says it likely is: noted on
            e for the jump a test of it makes (gvtst) */
         int ex = 0;
-	parse_builtin_params(0, "ee");
+        parse_builtin_params(0, "ee");
         if ((vtop->r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST && pecc_opt_on(pecc_state, OPTI_IRHINT))
             ex = vtop->c.i ? 1 : 2;
-	vpop();
+        vpop();
         vtop->expect = ex;
         break;
     }
@@ -9089,50 +9083,50 @@ ST_FUNC void unary(void)
         vpop();
         break;
     case TOK_builtin_types_compatible_p:
-	parse_builtin_params(0, "tt");
-	n = compare_types(&vtop[-1].type, &vtop[0].type, 1);
-	vtop -= 2;
-	vpushi(n);
+        parse_builtin_params(0, "tt");
+        n = compare_types(&vtop[-1].type, &vtop[0].type, 1);
+        vtop -= 2;
+        vpushi(n);
         break;
     case TOK_builtin_choose_expr:
-	{
-	    int64_t c;
-	    next();
-	    skip('(');
-	    c = expr_const64();
-	    skip(',');
-	    if (!c) {
-		nocode_wanted++;
-	    }
-	    expr_eq();
-	    if (!c) {
-		vpop();
-		nocode_wanted--;
-	    }
-	    skip(',');
-	    if (c) {
-		nocode_wanted++;
-	    }
-	    expr_eq();
-	    if (c) {
-		vpop();
-		nocode_wanted--;
-	    }
-	    skip(')');
-	}
+        {
+            int64_t c;
+            next();
+            skip('(');
+            c = expr_const64();
+            skip(',');
+            if (!c) {
+                nocode_wanted++;
+            }
+            expr_eq();
+            if (!c) {
+                vpop();
+                nocode_wanted--;
+            }
+            skip(',');
+            if (c) {
+                nocode_wanted++;
+            }
+            expr_eq();
+            if (c) {
+                vpop();
+                nocode_wanted--;
+            }
+            skip(')');
+        }
         break;
     case TOK_builtin_constant_p:
-	parse_builtin_params(1, "e");
-	n = 1;
-	if ((vtop->r & (VT_VALMASK | VT_LVAL)) != VT_CONST
-	    || ((vtop->r & VT_SYM) && vtop->sym->a.addrtaken)
-	    )
-	    n = 0;
-	vtop--;
-	vpushi(n);
+        parse_builtin_params(1, "e");
+        n = 1;
+        if ((vtop->r & (VT_VALMASK | VT_LVAL)) != VT_CONST
+            || ((vtop->r & VT_SYM) && vtop->sym->a.addrtaken)
+            )
+            n = 0;
+        vtop--;
+        vpushi(n);
         break;
     case TOK_builtin_unreachable:
-	parse_builtin_params(0, ""); /* just skip '()' */
+        parse_builtin_params(0, ""); /* just skip '()' */
         type.t = VT_VOID;
         vpush(&type);
         CODE_OFF();
@@ -9166,16 +9160,16 @@ ST_FUNC void unary(void)
         break;
 #ifdef PECC_TARGET_X86_64
     case TOK_builtin_va_arg_types:
-	parse_builtin_params(0, "t");
-	vpushi(classify_x86_64_va_arg(&vtop->type));
-	vswap();
-	vpop();
-	break;
+        parse_builtin_params(0, "t");
+        vpushi(classify_x86_64_va_arg(&vtop->type));
+        vswap();
+        vpop();
+        break;
 #endif
 
 #ifdef PECC_TARGET_ARM64
     case TOK_builtin_va_start: {
-	parse_va_start();
+        parse_va_start();
         //xx check types
         gen_va_start();
         vpushi(0);
@@ -9183,9 +9177,9 @@ ST_FUNC void unary(void)
         break;
     }
     case TOK_builtin_va_arg: {
-	parse_builtin_params(0, "et");
-	type = vtop->type;
-	vpop();
+        parse_builtin_params(0, "et");
+        type = vtop->type;
+        vpop();
         //xx check types
         gen_va_arg(&type);
         vtop->type = type;
@@ -9194,7 +9188,7 @@ ST_FUNC void unary(void)
 #endif
 #ifdef PECC_TARGET_ARM64
     case TOK___arm64_clear_cache: {
-	parse_builtin_params(0, "ee");
+        parse_builtin_params(0, "ee");
         gen_clear_cache();
         vpushi(0);
         vtop->type.t = VT_VOID;
@@ -9237,9 +9231,9 @@ ST_FUNC void unary(void)
             vec_unary('-');
             break;
         }
-	if (is_float(vtop->type.t)) {
+        if (is_float(vtop->type.t)) {
             gen_opif(TOK_NEG);
-	} else {
+        } else {
             t = vtop->type.t;
             vpushi(0);
             vswap();
@@ -9286,89 +9280,89 @@ ST_FUNC void unary(void)
 
     case TOK_GENERIC:
     {
-	CType controlling_type;
-	int has_default = 0;
-	int has_match = 0;
-	int learn = 0;
-	TokenString *str = NULL;
-	int saved_nocode_wanted = nocode_wanted;
+        CType controlling_type;
+        int has_default = 0;
+        int has_match = 0;
+        int learn = 0;
+        TokenString *str = NULL;
+        int saved_nocode_wanted = nocode_wanted;
         nocode_wanted &= ~CONST_WANTED_MASK;
 
         next();
-	skip('(');
+        skip('(');
         if (parse_btype(&controlling_type, &ad, 0)) {
             /* C2y: _Generic(type, ...), the type as it is */
             int v;
             type_decl(&controlling_type, &ad, &v, TYPE_ABSTRACT);
             controlling_type.t &= ~VT_STORAGE;
         } else {
-	    expr_type(&controlling_type, expr_eq);
-	    convert_expression_type(&controlling_type);
+            expr_type(&controlling_type, expr_eq);
+            convert_expression_type(&controlling_type);
         }
 
         nocode_wanted = saved_nocode_wanted;
 
         for (;;) {
-	    learn = 0;
-	    skip(',');
-	    if (tok == TOK_DEFAULT) {
-		if (has_default)
-		    pecc_error("too many 'default'");
-		has_default = 1;
-		if (!has_match)
-		    learn = 1;
-		next();
-	    } else {
-		int v;
-		parse_btype(&type, &ad, 0);
-		type_decl(&type, &ad, &v, TYPE_ABSTRACT);
-		if (compare_types(&controlling_type, &type, 0)) {
-		    if (has_match) {
-		      pecc_error("type match twice");
-		    }
-		    has_match = 1;
-		    learn = 1;
-		}
-	    }
-	    skip(':');
-	    if (learn) {
-		if (str)
-		    tok_str_free(str);
-		skip_or_save_block(&str);
-	    } else {
-		skip_or_save_block(NULL);
-	    }
-	    if (tok == ')')
-		break;
-	}
-	if (!str) {
-	    char buf[60];
-	    type_to_str(buf, sizeof buf, &controlling_type, NULL);
-	    pecc_error("type '%s' does not match any association", buf);
-	}
-	begin_macro(str, 1);
-	next();
-	expr_eq();
-	if (tok != TOK_EOF)
-	    expect(",");
-	end_macro();
+            learn = 0;
+            skip(',');
+            if (tok == TOK_DEFAULT) {
+                if (has_default)
+                    pecc_error("too many 'default'");
+                has_default = 1;
+                if (!has_match)
+                    learn = 1;
+                next();
+            } else {
+                int v;
+                parse_btype(&type, &ad, 0);
+                type_decl(&type, &ad, &v, TYPE_ABSTRACT);
+                if (compare_types(&controlling_type, &type, 0)) {
+                    if (has_match) {
+                      pecc_error("type match twice");
+                    }
+                    has_match = 1;
+                    learn = 1;
+                }
+            }
+            skip(':');
+            if (learn) {
+                if (str)
+                    tok_str_free(str);
+                skip_or_save_block(&str);
+            } else {
+                skip_or_save_block(NULL);
+            }
+            if (tok == ')')
+                break;
+        }
+        if (!str) {
+            char buf[60];
+            type_to_str(buf, sizeof buf, &controlling_type, NULL);
+            pecc_error("type '%s' does not match any association", buf);
+        }
+        begin_macro(str, 1);
         next();
-	break;
+        expr_eq();
+        if (tok != TOK_EOF)
+            expect(",");
+        end_macro();
+        next();
+        break;
     }
     // special qnan , snan and infinity values
     case TOK___NAN__:
         n = 0x7fc00000;
 special_math_val:
-	vpushi(n);
-	vtop->type.t = VT_FLOAT;
+        vpushi(n);
+        vtop->type.t = VT_FLOAT;
         next();
         break;
     case TOK___SNAN__:
-	n = 0x7f800001;
-	goto special_math_val;
+        n = 0x7f800001;
+        goto special_math_val;
     case TOK___INF__:
-	n = 0x7f800000;
-	goto special_math_val;
+        n = 0x7f800000;
+        goto special_math_val;
 
     default:
     tok_identifier:
@@ -9419,9 +9413,9 @@ special_math_val:
 
         vset(&s->type, r, s->c);
         /* Point to s as backpointer (even without r&VT_SYM).
-	   Will be used by at least the x86 inline asm parser for
-	   regvars.  */
-	vtop->sym = s;
+           Will be used by at least the x86 inline asm parser for
+           regvars.  */
+        vtop->sym = s;
         /* OPTI_IR: its address, while unchanged, is the object's own */
         if ((r & (VT_VALMASK | VT_SYM)) == VT_LOCAL && s->c < 0)
             vtop->lstart = 1, vtop->lstart_c = s->c;
@@ -9441,7 +9435,7 @@ special_math_val:
 #endif
         break;
     }
-    
+
     /* post operations */
     while (1) {
         if (tok == TOK_INC || tok == TOK_DEC) {
@@ -9456,7 +9450,7 @@ special_math_val:
             test_lvalue();
             /* expect pointer on structure */
             next();
-	    s = find_field(&vtop->type, tok, &cumofs);
+            s = find_field(&vtop->type, tok, &cumofs);
             osize = (vtop->type.t & VT_BTYPE) == VT_STRUCT ? type_size(&vtop->type, &al) : 0;
 #ifdef PECC_TARGET_X86_64
             /* pecc: the offset into the address mode */
@@ -9654,7 +9648,7 @@ special_math_val:
             p = NULL;
             if (tok != ')') {
                 r = pecc_state->reverse_funcargs;
-                for(;;) {
+                for (;;) {
                     if (r) {
                         skip_or_save_block(&p2);
                         p2->prev = p, p = p2;
@@ -9932,18 +9926,18 @@ static int precedence(int tok)
     switch (tok) {
         case TOK_LOR: return 1;
         case TOK_LAND: return 2;
-	case '|': return 3;
-	case '^': return 4;
-	case '&': return 5;
-	case TOK_EQ: case TOK_NE: return 6;
+        case '|': return 3;
+        case '^': return 4;
+        case '&': return 5;
+        case TOK_EQ: case TOK_NE: return 6;
  relat: case TOK_ULT: case TOK_UGE: return 7;
-	case TOK_SHL: case TOK_SAR: return 8;
-	case '+': case '-': return 9;
-	case '*': case '/': case '%': return 10;
-	default:
-	    if (tok >= TOK_ULE && tok <= TOK_GT)
-	        goto relat;
-	    return 0;
+        case TOK_SHL: case TOK_SAR: return 8;
+        case '+': case '-': return 9;
+        case '*': case '/': case '%': return 10;
+        default:
+            if (tok >= TOK_ULE && tok <= TOK_GT)
+                goto relat;
+            return 0;
     }
 }
 static unsigned char prec[256];
@@ -9951,7 +9945,7 @@ static void init_prec(void)
 {
     int i;
     for (i = 0; i < 256; i++)
-	prec[i] = precedence(i);
+        prec[i] = precedence(i);
 }
 #define precedence(i) ((unsigned)i < 256 ? prec[i] : 0)
 
@@ -10072,11 +10066,11 @@ static int condition_3way(void)
 {
     int c = -1;
     if ((vtop->r & (VT_VALMASK | VT_LVAL)) == VT_CONST &&
-	(!(vtop->r & VT_SYM) || !vtop->sym->a.weak)) {
-	vdup();
+        (!(vtop->r & VT_SYM) || !vtop->sym->a.weak)) {
+        vdup();
         gen_cast_s(VT_BOOL);
-	c = vtop->c.i;
-	vpop();
+        c = vtop->c.i;
+        vpop();
     }
     return c;
 }
@@ -10084,7 +10078,7 @@ static int condition_3way(void)
 static void expr_landor(int op)
 {
     int t = 0, cc = 1, f = 0, i = op == TOK_LAND, c;
-    for(;;) {
+    for (;;) {
         c = f ? i : condition_3way();
         if (c < 0)
             save_regs(1), cc = 0;
@@ -10347,7 +10341,7 @@ static void expr_cond(void)
             vtop->sym = NULL;
         }
 #endif
-	c = condition_3way();
+        c = condition_3way();
         g = (tok == ':' && gnu_ext);
 #ifdef PECC_REGVARS
         if (!g && c < 0 && nr_cond_begin()) {
@@ -10477,7 +10471,7 @@ static void expr_cond(void)
 static void expr_eq(void)
 {
     int t;
-    
+
     expr_cond();
     if ((t = tok) == '=' || TOK_ASSIGN(t)) {
         test_lvalue();
@@ -10573,14 +10567,14 @@ static void gfunc_return(CType *func_type)
             int size, addr, align, rc, n;
             size = type_size(func_type,&align);
             if (ret_nregs * regsize > size ||
-		((align & (ret_align - 1))
+                ((align & (ret_align - 1))
                  && ((vtop->r & VT_VALMASK) < VT_CONST /* pointer to struct */
                      || (vtop->c.i & (ret_align - 1))
                      ))) {
-		if (ret_nregs * regsize > size)
-		    size = ret_nregs * regsize;
-		if (ret_align > align)
-		    align = ret_align;
+                if (ret_nregs * regsize > size)
+                    size = ret_nregs * regsize;
+                if (ret_align > align)
+                    align = ret_align;
                 loc = (ir_frame_note((loc - size) & -align, loc), (loc - size) & -align);
                 addr = loc;
                 type = *func_type;
@@ -10808,18 +10802,17 @@ static void try_call_scope_cleanup(Sym *stop)
 {
     Sym *cls = cur_scope->cl.s;
     for (; cls != stop; cls = cls->next) {
-	Sym *fs = cls->cleanup_func;
-	Sym *vs = cls->cleanup_sym;
-	save_lvalues();
-	vpushsym(&fs->type, fs);
-	vset(&vs->type, vs->r, vs->c);
-	vtop->sym = vs;
+        Sym *fs = cls->cleanup_func;
+        Sym *vs = cls->cleanup_sym;
+        save_lvalues();
+        vpushsym(&fs->type, fs);
+        vset(&vs->type, vs->r, vs->c);
+        vtop->sym = vs;
         mk_pointer(&vtop->type);
-	gaddrof();
-	gfunc_call(1);
+        gaddrof();
+        gfunc_call(1);
     }
 }
-
 
 static void try_call_cleanup_goto(Sym *cleanupstate)
 {
@@ -10827,7 +10820,7 @@ static void try_call_cleanup_goto(Sym *cleanupstate)
     int ocd, ccd;
 
     if (!cur_scope->cl.s)
-	return;
+        return;
 
     /* search NCA of both cleanup chains given parents and initial depth */
     ocd = cleanupstate ? cleanupstate->v & ~SYM_FIELD : 0;
@@ -13362,7 +13355,7 @@ again:
         }
 
         while (tok != '}') {
-	    decl(VT_LOCAL);
+            decl(VT_LOCAL);
             if (tok != '}') {
                 block(flags | STMT_COMPOUND);
             }
@@ -13517,7 +13510,7 @@ again:
         gsym(b);
         skip(TOK_WHILE);
         skip('(');
-	gexpr();
+        gexpr();
         c = gvtst(0, 0);
         skip(')');
         inl_cond--;
@@ -13526,7 +13519,7 @@ again:
 #ifdef PECC_REGVARS
         gsym_back(c, d); /* OPTI_SHORTJMP */
 #else
-	gsym_addr(c, d);
+        gsym_addr(c, d);
 #endif
         gsym(a);
         prev_scope_s(&o);
@@ -13618,27 +13611,27 @@ again:
             ggoto();
 
         } else if (tok >= TOK_UIDENT) {
-	    s = label_find(tok);
-	    /* put forward definition if needed */
+            s = label_find(tok);
+            /* put forward definition if needed */
             if (!s)
               s = label_push(&global_label_stack, tok, LABEL_FORWARD);
             else if (s->r == LABEL_DECLARED)
               s->r = LABEL_FORWARD;
 
-	    if (s->r & LABEL_FORWARD) {
-		/* start new goto chain for cleanups, linked via label->next */
-		if (cur_scope->cl.s && !nocode_wanted) {
+            if (s->r & LABEL_FORWARD) {
+                /* start new goto chain for cleanups, linked via label->next */
+                if (cur_scope->cl.s && !nocode_wanted) {
                     sym_push2(&pending_gotos, SYM_FIELD, 0, cur_scope->cl.n);
                     pending_gotos->cleanup_label = s;
                     s = sym_push2(&s->next, SYM_FIELD, 0, 0);
                     pending_gotos->next = s;
                 }
-		s->jnext = gjmp(s->jnext);
-	    } else {
-		try_call_cleanup_goto(s->cleanupstate);
-		gjmp_addr(s->jind);
-	    }
-	    next();
+                s->jnext = gjmp(s->jnext);
+            } else {
+                try_call_cleanup_goto(s->cleanupstate);
+                gjmp_addr(s->jind);
+            }
+            next();
 
         } else {
             expect("label identifier");
@@ -13654,19 +13647,19 @@ again:
     } else {
         if (tok == ':' && t >= TOK_UIDENT) {
             /* label case */
-	    next();
+            next();
             s = label_find(t);
             if (s) {
                 if (s->r == LABEL_DEFINED)
                     pecc_error("duplicate label '%s'", get_tok_str(s->v, NULL));
                 s->r = LABEL_DEFINED;
-		if (s->next) {
-		    Sym *pcl; /* pending cleanup goto */
-		    for (pcl = s->next; pcl; pcl = pcl->prev)
-		      gsym(pcl->jnext);
-		    sym_pop(&s->next, NULL, 0);
-		} else
-		  gsym(s->jnext);
+                if (s->next) {
+                    Sym *pcl; /* pending cleanup goto */
+                    for (pcl = s->next; pcl; pcl = pcl->prev)
+                      gsym(pcl->jnext);
+                    sym_pop(&s->next, NULL, 0);
+                } else
+                  gsym(s->jnext);
             } else {
                 s = label_push(&global_label_stack, t, LABEL_DEFINED);
             }
@@ -13811,7 +13804,7 @@ static void skip_or_save_block(TokenString **str)
       *str = tok_str_alloc();
 
     while (1) {
-	int t = tok;
+        int t = tok;
         if (level == 0
             && (t == ','
              || t == ';'
@@ -13819,25 +13812,25 @@ static void skip_or_save_block(TokenString **str)
              || t == ')'
              || t == ']'))
              break;
-	if (t == TOK_EOF) {
-	     if (str || level > 0)
-	       pecc_error("unexpected end of file");
-	     else
-	       break;
-	}
-	if (str)
-	  tok_str_add_tok(*str);
-	next();
-	if (t == '{' || t == '(' || t == '[') {
-	    level++;
-	} else if (t == '}' || t == ')' || t == ']') {
-	    level--;
-	    if (level == 0 && braces && t == '}')
-	      break;
-	}
+        if (t == TOK_EOF) {
+             if (str || level > 0)
+               pecc_error("unexpected end of file");
+             else
+               break;
+        }
+        if (str)
+          tok_str_add_tok(*str);
+        next();
+        if (t == '{' || t == '(' || t == '[') {
+            level++;
+        } else if (t == '}' || t == ')' || t == ']') {
+            level--;
+            if (level == 0 && braces && t == '}')
+              break;
+        }
     }
     if (str)
-	tok_str_add(*str, TOK_EOF);
+        tok_str_add(*str, TOK_EOF);
 }
 
 #define EXPR_CONST 1
@@ -13846,7 +13839,7 @@ static void skip_or_save_block(TokenString **str)
 static void parse_init_elem(int expr_type)
 {
     int saved_global_expr;
-    switch(expr_type) {
+    switch (expr_type) {
     case EXPR_CONST:
         /* compound literals must be allocated globally in this case */
         saved_global_expr = global_expr;
@@ -13854,7 +13847,7 @@ static void parse_init_elem(int expr_type)
         expr_const1();
         global_expr = saved_global_expr;
         /* NOTE: symbols are accepted, as well as lvalue for anon symbols
-	   (compound literals).  */
+           (compound literals).  */
         /* C23: and constexpr objects (an aggregate one here) */
         if (((vtop->r & (VT_VALMASK | VT_LVAL)) != VT_CONST
              && ((vtop->r & (VT_SYM|VT_LVAL)) != (VT_SYM|VT_LVAL)
@@ -14169,9 +14162,9 @@ static int decl_designator(init_params *p, CType *type, unsigned long c,
             s = type->ref;
             decl_design_flex(p, s, index_last);
             if (index < 0 || index_last >= s->c || index_last < index)
-	        pecc_error("index exceeds array bounds or range is empty");
+                pecc_error("index exceeds array bounds or range is empty");
             if (cur_field)
-		(*cur_field)->c = index_last;
+                (*cur_field)->c = index_last;
             type = pointed_type(type);
             elem_size = type_size(type, &align);
             c += index * elem_size;
@@ -14182,10 +14175,10 @@ static int decl_designator(init_params *p, CType *type, unsigned long c,
             l = tok;
         struct_field:
             next();
-	    f = find_field(type, l, &cumofs);
+            f = find_field(type, l, &cumofs);
             if (cur_field)
                 *cur_field = f;
-	    type = &f->type;
+            type = &f->type;
             c += cumofs;
         }
         cur_field = NULL;
@@ -14194,12 +14187,12 @@ static int decl_designator(init_params *p, CType *type, unsigned long c,
         if (tok == '=') {
             next();
         } else if (!gnu_ext) {
-	    expect("=");
+            expect("=");
         }
     } else {
     no_designator:
         if ((type->t & VT_ARRAY) || IS_VECTOR(type->t)) { /* pecc: a vector too */
-	    index = (*cur_field)->c;
+            index = (*cur_field)->c;
             s = type->ref;
             decl_design_flex(p, s, index);
             if (index >= s->c)
@@ -14209,13 +14202,13 @@ static int decl_designator(init_params *p, CType *type, unsigned long c,
             c += index * elem_size;
         } else {
             f = *cur_field;
-	    /* Skip bitfield padding. Also with size 32 and 64. */
-	    while (f && (f->v & SYM_FIRST_ANOM) &&
-		   is_integer_btype(f->type.t & VT_BTYPE))
-	        *cur_field = f = f->next;
+            /* Skip bitfield padding. Also with size 32 and 64. */
+            while (f && (f->v & SYM_FIRST_ANOM) &&
+                   is_integer_btype(f->type.t & VT_BTYPE))
+                *cur_field = f = f->next;
             if (!f)
                 pecc_error("too many initializers");
-	    type = &f->type;
+            type = &f->type;
             c += f->c;
         }
     }
@@ -14246,11 +14239,11 @@ static int decl_designator(init_params *p, CType *type, unsigned long c,
         if (p->sec)
             vpush_ref(type, p->sec, c, elem_size);
         else
-	    vset(type, VT_LOCAL|VT_LVAL, c);
+            vset(type, VT_LOCAL|VT_LVAL, c);
         for (i = 1; i < nb_elems; i++) {
             vdup();
             init_putv(p, type, c + elem_size * i);
-	}
+        }
         vpop();
     }
 
@@ -14368,44 +14361,44 @@ static void init_putv(init_params *p, CType *type, unsigned long c)
         ptr = sec->data + c;
         val = vtop->c.i;
 
-	if ((vtop->r & (VT_SYM|VT_CONST)) == (VT_SYM|VT_CONST)
+        if ((vtop->r & (VT_SYM|VT_CONST)) == (VT_SYM|VT_CONST)
             && (vtop->sym->v >= SYM_FIRST_ANOM || vtop->sym->a.constexpr_)
             && ((vtop->r & VT_LVAL) /* compound literal, constexpr */
                 || bt == VT_STRUCT /* designator */
                 )) {
-	    /* memcpy stuff over.  */
-	    Section *ssec;
-	    ElfSym *esym;
-	    ElfW_Rel *rel;
-	    esym = elfsym(vtop->sym);
-	    ssec = pecc_state->sections[esym->st_shndx];
-	    memmove (ptr, ssec->data + esym->st_value + (int)vtop->c.i, size);
-	    if (ssec->reloc) {
-		/* We need to copy over all memory contents, and that
-		   includes relocations.  Use the fact that relocs are
-		   created it order, so look from the end of relocs
-		   until we hit one before the copied region.  */
+            /* memcpy stuff over.  */
+            Section *ssec;
+            ElfSym *esym;
+            ElfW_Rel *rel;
+            esym = elfsym(vtop->sym);
+            ssec = pecc_state->sections[esym->st_shndx];
+            memmove (ptr, ssec->data + esym->st_value + (int)vtop->c.i, size);
+            if (ssec->reloc) {
+                /* We need to copy over all memory contents, and that
+                   includes relocations.  Use the fact that relocs are
+                   created it order, so look from the end of relocs
+                   until we hit one before the copied region.  */
                 unsigned long relofs = ssec->reloc->data_offset;
-		while (relofs >= sizeof(*rel)) {
+                while (relofs >= sizeof(*rel)) {
                     relofs -= sizeof(*rel);
                     rel = (ElfW_Rel*)(ssec->reloc->data + relofs);
-		    if (rel->r_offset >= esym->st_value + size)
-		      continue;
-		    if (rel->r_offset < esym->st_value)
-		      break;
-		    put_elf_reloca(symtab_section, sec,
-				   c + rel->r_offset - esym->st_value,
-				   ELFW(R_TYPE)(rel->r_info),
-				   ELFW(R_SYM)(rel->r_info),
+                    if (rel->r_offset >= esym->st_value + size)
+                      continue;
+                    if (rel->r_offset < esym->st_value)
+                      break;
+                    put_elf_reloca(symtab_section, sec,
+                                   c + rel->r_offset - esym->st_value,
+                                   ELFW(R_TYPE)(rel->r_info),
+                                   ELFW(R_SYM)(rel->r_info),
 #if PTR_SIZE == 8
-				   rel->r_addend
+                                   rel->r_addend
 #else
-				   0
+                                   0
 #endif
-				  );
-		}
-	    }
-	} else {
+                                  );
+                }
+            }
+        } else {
             if (type->t & VT_BITFIELD) {
                 int bit_pos, bit_size, bits, n;
                 unsigned char *p, v, m;
@@ -14423,35 +14416,35 @@ static void init_putv(init_params *p, CType *type, unsigned long c)
                     bits += n, bit_size -= n, bit_pos = 0, ++p;
                 }
             } else
-            switch(bt) {
-	    case VT_BOOL:
-		*(char *)ptr = val != 0;
+            switch (bt) {
+            case VT_BOOL:
+                *(char *)ptr = val != 0;
                 break;
-	    case VT_BYTE:
-		*(char *)ptr = val;
-		break;
-	    case VT_SHORT:
+            case VT_BYTE:
+                *(char *)ptr = val;
+                break;
+            case VT_SHORT:
                 write16le(ptr, val);
-		break;
-	    case VT_FLOAT:
+                break;
+            case VT_FLOAT:
                 write32le(ptr, val);
-		break;
-	    case VT_DOUBLE:
+                break;
+            case VT_DOUBLE:
                 write64le(ptr, val);
-		break;
-	    case VT_LDOUBLE:
+                break;
+            case VT_LDOUBLE:
                 write_ldouble(ptr, &vtop->c.ld);
-		break;
+                break;
 
 #if PTR_SIZE == 8
             /* intptr_t may need a reloc too, see pecctest.c:relocation_test() */
-	    case VT_LLONG:
-	    case VT_PTR:
-	        if (vtop->r & VT_SYM)
-	          greloca(sec, vtop->sym, c, R_DATA_PTR, val);
-	        else
-	          write64le(ptr, val);
-	        break;
+            case VT_LLONG:
+            case VT_PTR:
+                if (vtop->r & VT_SYM)
+                  greloca(sec, vtop->sym, c, R_DATA_PTR, val);
+                else
+                  write64le(ptr, val);
+                break;
             case VT_INT:
                 write32le(ptr, val);
                 break;
@@ -14463,21 +14456,21 @@ static void init_putv(init_params *p, CType *type, unsigned long c)
                 break;
 #endif
 #else
-	    case VT_LLONG:
+            case VT_LLONG:
                 write64le(ptr, val);
                 break;
             case VT_PTR:
             case VT_INT:
-	        if (vtop->r & VT_SYM)
-	          greloc(sec, vtop->sym, c, R_DATA_PTR);
-	        write32le(ptr, val);
-	        break;
+                if (vtop->r & VT_SYM)
+                  greloc(sec, vtop->sym, c, R_DATA_PTR);
+                write32le(ptr, val);
+                break;
 #endif
-	    default:
+            default:
                 //pecc_internal_error("unexpected type");
                 break;
-	    }
-	}
+            }
+        }
         vtop--;
     } else {
         vset(&dtype, VT_LOCAL|VT_LVAL, c);
@@ -14505,11 +14498,11 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
         pecc_debug_line(pecc_state);
 
     if (!(flags & DIF_HAVE_ELEM) && tok != '{' &&
-	/* In case of strings we have special handling for arrays, so
-	   don't consume them as initializer value (which would commit them
-	   to some anonymous symbol).  */
-	!TOK_IS_STR(tok) &&
-	(!(flags & DIF_SIZE_ONLY)
+        /* In case of strings we have special handling for arrays, so
+           don't consume them as initializer value (which would commit them
+           to some anonymous symbol).  */
+        !TOK_IS_STR(tok) &&
+        (!(flags & DIF_SIZE_ONLY)
             /* a struct may be initialized from a struct of same type, as in
                     struct {int x,y;} a = {1,2}, b = {3,4}, c[] = {a,b};
                In that case we need to parse the element in order to check
@@ -14519,7 +14512,7 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
         int ncw_prev = nocode_wanted;
         if ((flags & DIF_SIZE_ONLY) && !p->sec)
             ++nocode_wanted;
-	parse_init_elem(!p->sec ? EXPR_ANY : EXPR_CONST);
+        parse_init_elem(!p->sec ? EXPR_ANY : EXPR_CONST);
         nocode_wanted = ncw_prev;
         flags |= DIF_HAVE_ELEM;
     }
@@ -14549,7 +14542,7 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
             && is_integer_btype(t1->t & VT_BTYPE)
             && (t1->t & VT_BTYPE) != VT_BOOL) {
             int stok = tok;
-	    len = 0;
+            len = 0;
             cstr_reset(&initstr);
             while (TOK_IS_STR(tok)) {
                 if (initstr.size)
@@ -14583,7 +14576,7 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
                     if (!NODATA_WANTED)
                       memcpy(p->sec->data + c, initstr.data, nb);
                 } else {
-                    for(i=0;i<n;i++) {
+                    for (i=0;i<n;i++) {
                         if (i >= nb) {
                           /* only add trailing zero if enough storage (no
                              warning in this case since it is standard) */
@@ -14610,8 +14603,8 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
         } else {
 
           do_init_array:
-	    indexsym.c = 0;
-	    f = &indexsym;
+            indexsym.c = 0;
+            f = &indexsym;
 
           do_init_list:
             /* zero memory once in advance */
@@ -14623,34 +14616,34 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
                 flags |= DIF_CLEAR;
             }
 
-	    len = 0;
+            len = 0;
             /* GNU extension: if the initializer is empty for a flex array,
                it's size is zero.  We won't enter the loop, so set the size
                now.  */
             decl_design_flex(p, s, len - 1);
-	    while (tok != '}' || (flags & DIF_HAVE_ELEM)) {
-		len = decl_designator(p, type, c, &f, flags, len);
-		flags &= ~DIF_HAVE_ELEM;
-		if ((type->t & VT_ARRAY) || IS_VECTOR(type->t)) {
-		    ++indexsym.c;
-		    /* special test for multi dimensional arrays (may not
-		       be strictly correct if designators are used at the
-		       same time) */
-		    if (no_oblock && len >= n*size1)
-		        break;
-		} else {
-		    if (s->type.t == VT_UNION)
-		        f = NULL;
-		    else
-		        f = f->next;
-		    if (no_oblock && f == NULL)
-		        break;
-		}
+            while (tok != '}' || (flags & DIF_HAVE_ELEM)) {
+                len = decl_designator(p, type, c, &f, flags, len);
+                flags &= ~DIF_HAVE_ELEM;
+                if ((type->t & VT_ARRAY) || IS_VECTOR(type->t)) {
+                    ++indexsym.c;
+                    /* special test for multi dimensional arrays (may not
+                       be strictly correct if designators are used at the
+                       same time) */
+                    if (no_oblock && len >= n*size1)
+                        break;
+                } else {
+                    if (s->type.t == VT_UNION)
+                        f = NULL;
+                    else
+                        f = f->next;
+                    if (no_oblock && f == NULL)
+                        break;
+                }
 
-		if (tok == '}')
-		    break;
-		skip(',');
-	    }
+                if (tok == '}')
+                    break;
+                skip(',');
+            }
         }
         if (!no_oblock)
             skip('}');
@@ -14672,7 +14665,7 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
         f = s->next;
         n = s->c;
         size1 = 1;
-	goto do_init_list;
+        goto do_init_list;
 
     } else if (tok == '{') {
         if (flags & DIF_HAVE_ELEM)
@@ -14689,12 +14682,12 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
         skip('}');
 
     } else one_elem: if ((flags & DIF_SIZE_ONLY)) {
-	/* If we supported only ISO C we wouldn't have to accept calling
-	   this on anything than an array if DIF_SIZE_ONLY (and even then
-	   only on the outermost level, so no recursion would be needed),
-	   because initializing a flex array member isn't supported.
-	   But GNU C supports it, so we need to recurse even into
-	   subfields of structs and arrays when DIF_SIZE_ONLY is set.  */
+        /* If we supported only ISO C we wouldn't have to accept calling
+           this on anything than an array if DIF_SIZE_ONLY (and even then
+           only on the outermost level, so no recursion would be needed),
+           because initializing a flex array member isn't supported.
+           But GNU C supports it, so we need to recurse even into
+           subfields of structs and arrays when DIF_SIZE_ONLY is set.  */
         /* just skip expression */
         if (flags & DIF_HAVE_ELEM)
             vpop();
@@ -14702,14 +14695,14 @@ static void decl_initializer(init_params *p, CType *type, unsigned long c, int f
             skip_or_save_block(NULL);
 
     } else {
-	if (!(flags & DIF_HAVE_ELEM)) {
-	    /* This should happen only when we haven't parsed
-	       the init element above for fear of committing a
-	       string constant to memory too early.  */
-	    if (!TOK_IS_STR(tok))
-	      expect("string constant");
-	    parse_init_elem(!p->sec ? EXPR_ANY : EXPR_CONST);
-	}
+        if (!(flags & DIF_HAVE_ELEM)) {
+            /* This should happen only when we haven't parsed
+               the init element above for fear of committing a
+               string constant to memory too early.  */
+            if (!TOK_IS_STR(tok))
+              expect("string constant");
+            parse_init_elem(!p->sec ? EXPR_ANY : EXPR_CONST);
+        }
         if (!p->sec && (flags & DIF_CLEAR) /* container was already zero'd */
             && (vtop->r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST
             && vtop->c.i == 0
@@ -14789,7 +14782,7 @@ static const char *data_section_name(char *buf, int size, int v, AttributeDef *a
     return buf;
 }
 
-static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r, 
+static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
                                    int has_init, int v, int scope)
 {
     int size, align, addr, over_slot = 0;
@@ -14909,7 +14902,7 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
 
     /* take into account specified alignment if bigger */
     if (ad->a.aligned) {
-	int speca = 1 << (ad->a.aligned - 1);
+        int speca = 1 << (ad->a.aligned - 1);
         if (speca > align)
             align = speca;
     } else if (ad->a.packed) {
@@ -14982,15 +14975,15 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
         if (v) {
             /* local variable */
 #ifdef CONFIG_PECC_ASM
-	    if (ad->asm_label) {
-		int reg = asm_parse_regvar(ad->asm_label);
-		if (reg >= 0)
-		    r = (r & ~VT_VALMASK) | reg;
+            if (ad->asm_label) {
+                int reg = asm_parse_regvar(ad->asm_label);
+                if (reg >= 0)
+                    r = (r & ~VT_VALMASK) | reg;
 #ifdef PECC_REGVARS
                 if (rv_state == RV_SCAN)
                     rv_reserve(reg); /* an explicit register variable's */
 #endif
-	    }
+            }
 #endif
 #ifdef PECC_REGVARS
             if (rv_state == RV_SCAN && inl_let.on != 2) {
@@ -15003,14 +14996,14 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
                 inl_let.k2++;
 #endif
             sym = sym_push(v, type, r, addr);
-	    if (ad->cleanup_func) {
-		Sym *cls = sym_push2(&all_cleanups,
+            if (ad->cleanup_func) {
+                Sym *cls = sym_push2(&all_cleanups,
                     SYM_FIELD | ++cur_scope->cl.n, 0, 0);
-		cls->cleanup_sym = sym;
-		cls->cleanup_func = ad->cleanup_func;
-		cls->next = cur_scope->cl.s;
-		cur_scope->cl.s = cls;
-	    }
+                cls->cleanup_sym = sym;
+                cls->cleanup_func = ad->cleanup_func;
+                cls->next = cur_scope->cl.s;
+                cur_scope->cl.s = cls;
+            }
 
             sym->a = ad->a;
         } else {
@@ -15042,9 +15035,9 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
                 sec->sh_flags = SHF_ALLOC | SHF_WRITE | SHF_TLS;
                 sec->sh_type = has_init ? SHT_PROGBITS : SHT_NOBITS;
             } else if (is_const) {
-		sec = rodata_section;
+                sec = rodata_section;
             } else if (has_init) {
-		sec = data_section;
+                sec = data_section;
                 /*if (g_debug & 4)
                     pecc_warning("rw data: %s", get_tok_str(v, 0));*/
             } else if (pecc_state->nocommon)
@@ -15069,10 +15062,10 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
         }
 
         if (sec) {
-	    addr = section_add(sec, size, align);
+            addr = section_add(sec, size, align);
         } else {
             addr = align; /* SHN_COMMON is special, symbol value is align */
-	    sec = common_section;
+            sec = common_section;
         }
 
         if (v) {
@@ -15081,12 +15074,12 @@ static void decl_initializer_alloc(CType *type, AttributeDef *ad, int r,
                 patch_storage(sym, ad, NULL);
             }
             /* update symbol definition */
-	    put_extern_sym(sym, sec, addr, size);
+            put_extern_sym(sym, sec, addr, size);
         } else {
             /* push global reference */
             vpush_ref(type, sec, addr, size);
             sym = vtop->sym;
-	    vtop->r |= r;
+            vtop->r |= r;
         }
 
     }
@@ -15207,24 +15200,24 @@ static void func_vla_arg_code(Sym *arg)
         func_vla_arg_code(arg->type.ref);
 
     if ((arg->type.t & VT_VLA) && arg->type.ref->vla_array_str) {
-	loc -= type_size(&int_type, &align);
-	loc &= -align;
-	arg->type.ref->c = loc;
+        loc -= type_size(&int_type, &align);
+        loc &= -align;
+        arg->type.ref->c = loc;
 
-	unget_tok(0);
-	vla_array_tok = tok_str_alloc();
-	vla_array_tok->str = arg->type.ref->vla_array_str;
-	begin_macro(vla_array_tok, 1);
-	next();
-	gexpr();
-	end_macro();
-	next();
-	vpush_type_size(&arg->type.ref->type, &align);
-	gen_op('*');
-	vset(&int_type, VT_LOCAL|VT_LVAL, arg->type.ref->c);
-	vswap();
-	vstore();
-	vpop();
+        unget_tok(0);
+        vla_array_tok = tok_str_alloc();
+        vla_array_tok->str = arg->type.ref->vla_array_str;
+        begin_macro(vla_array_tok, 1);
+        next();
+        gexpr();
+        end_macro();
+        next();
+        vpush_type_size(&arg->type.ref->type, &align);
+        gen_op('*');
+        vset(&int_type, VT_LOCAL|VT_LVAL, arg->type.ref->c);
+        vswap();
+        vstore();
+        vpop();
     }
 }
 
@@ -15563,9 +15556,9 @@ static void gen_function(Sym *sym)
 
     ind = cur_text_section->data_offset;
     if (sym->a.aligned) {
-	size_t newoff = section_add(cur_text_section, 0,
-				    1 << (sym->a.aligned - 1));
-	gen_fill_nops(newoff - ind);
+        size_t newoff = section_add(cur_text_section, 0,
+                                    1 << (sym->a.aligned - 1));
+        gen_fill_nops(newoff - ind);
     }
 
     funcname = get_tok_str(sym->v, NULL);
@@ -15660,8 +15653,7 @@ static void gen_function(Sym *sym)
                 }
             ir_function(sym, ir_rel, pecc_state->ir_dump);
             ir_nlbls = 0;
-        }
-        else
+        } else
             pecc_debug_ir_end(pecc_state);
     }
 #endif
@@ -15813,7 +15805,6 @@ static void do_Static_assert(void)
     skip(';');
 }
 
-
 /* C23 auto x = initializer: the type of the initializer after lvalue,
    array and function conversion, with the declaration's storage class
    and qualifiers. The initializer is read twice: '=' is the next token */
@@ -15960,7 +15951,7 @@ static int decl(int l)
 
         while (1) { /* iterate thru each declaration */
             type = btype;
-	    ad = adbase;
+            ad = adbase;
             type_decl(&type, &ad, &v, l == VT_CMP ? TYPE_DIRECT | TYPE_PARAM : TYPE_DIRECT);
             if (ad.auto_type) {
                 if (type.t != btype.t || type.ref != btype.ref)
@@ -15978,9 +15969,9 @@ static int decl(int l)
                 sym = type.ref;
                 if (sym->f.func_type == FUNC_OLD && l == VT_CONST) {
                     func_vt = type;
-		    ++local_scope;
+                    ++local_scope;
                     decl(VT_CMP);
-		    --local_scope;
+                    --local_scope;
                 }
                 if ((type.t & (VT_EXTERN|VT_INLINE)) == (VT_EXTERN|VT_INLINE)) {
                     /* always_inline functions must be handled as if they
@@ -16051,7 +16042,7 @@ static int decl(int l)
                     strcpy(fn->filename, file->filename);
                     fn->sym = sym;
                     dynarray_add(&pecc_state->inline_fns,
-				 &pecc_state->nb_inline_fns, fn);
+                                 &pecc_state->nb_inline_fns, fn);
                     skip_or_save_block(&fn->func_str);
                 } else {
                     Section *sec;
@@ -16084,23 +16075,23 @@ static int decl(int l)
                 break;
             } else {
                 has_init = 0;
-		if (l == VT_CMP) {
-		    /* find parameter in function parameter list */
-		    for (sym = func_vt.ref->next; sym; sym = sym->next)
-			if ((sym->v & ~SYM_FIELD) == v)
-			    goto found;
-		    pecc_error("declaration for parameter '%s' but no such parameter",
-			      get_tok_str(v, NULL));
+                if (l == VT_CMP) {
+                    /* find parameter in function parameter list */
+                    for (sym = func_vt.ref->next; sym; sym = sym->next)
+                        if ((sym->v & ~SYM_FIELD) == v)
+                            goto found;
+                    pecc_error("declaration for parameter '%s' but no such parameter",
+                              get_tok_str(v, NULL));
                 found:
-		    if (type.t & VT_STORAGE) /* 'register' is okay */
-		        pecc_error("storage class specified for '%s'",
-				  get_tok_str(v, NULL));
-		    if (!(sym->type.t & VT_EXTERN))
-		        pecc_error("redefinition of parameter '%s'",
-				  get_tok_str(v, NULL));
-		    convert_parameter_type(&type);
-		    sym->type = type;
-		} else if (type.t & VT_TYPEDEF) {
+                    if (type.t & VT_STORAGE) /* 'register' is okay */
+                        pecc_error("storage class specified for '%s'",
+                                  get_tok_str(v, NULL));
+                    if (!(sym->type.t & VT_EXTERN))
+                        pecc_error("redefinition of parameter '%s'",
+                                  get_tok_str(v, NULL));
+                    convert_parameter_type(&type);
+                    sym->type = type;
+                } else if (type.t & VT_TYPEDEF) {
                     /* save typedefed type  */
                     /* XXX: test storage specifiers ? */
                     sym = sym_find(v);
@@ -16118,9 +16109,9 @@ static int decl(int l)
                       merge_funcattr(&sym->type.ref->f, &ad.f);
                     if (debug_modes)
                         pecc_debug_typedef (pecc_state, sym);
-		} else if ((type.t & VT_BTYPE) == VT_VOID
-			   && !(type.t & VT_EXTERN)) {
-		    pecc_error("declaration of void object");
+                } else if ((type.t & VT_BTYPE) == VT_VOID
+                           && !(type.t & VT_EXTERN)) {
+                    pecc_error("declaration of void object");
                 } else {
                     r = 0;
                     if ((type.t & VT_BTYPE) == VT_FUNC) {
@@ -16157,7 +16148,7 @@ static int decl(int l)
                     }
 
                     if (((type.t & VT_EXTERN) && (!has_init || l != VT_CONST))
-		        || (type.t & VT_BTYPE) == VT_FUNC
+                        || (type.t & VT_BTYPE) == VT_FUNC
                         /* as with GCC, uninitialized global arrays with no size
                            are considered extern: */
                         || ((type.t & VT_ARRAY) && !has_init

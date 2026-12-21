@@ -36,7 +36,6 @@
 extern float strtof (const char *__nptr, char **__endptr);
 extern long double strtold (const char *__nptr, char **__endptr);
 
-
 #ifndef O_BINARY
 # define O_BINARY 0
 #endif
@@ -799,9 +798,6 @@ struct PECCState {
 
     addr_t tls_start, tls_end;
 
-
-
-
     int nb_sym_versions;
     struct sym_version *sym_versions;
     int nb_sym_to_version;
@@ -809,8 +805,6 @@ struct PECCState {
     int dt_verneednum;
     Section *versym_section;
     Section *verneed_section;
-
-
 
     /* benchmark info */
     int total_idents;
@@ -1277,7 +1271,6 @@ ST_FUNC void skip(int c);
 ST_FUNC NORETURN void expect(const char *msg);
 ST_FUNC void pp_error(CString *cs);
 
-
 /* space excluding newline */
 static inline int is_space(int ch) {
     return ch == ' ' || ch == '\t' || ch == '\v' || ch == '\f' || ch == '\r';
@@ -1570,10 +1563,10 @@ ST_FUNC int gotplt_entry_type (int reloc_type);
 /* Whether to generate a GOT/PLT entry and when. NO_GOTPLT_ENTRY is first so
    that unknown relocation don't create a GOT or PLT entry */
 enum gotplt_entry {
-    NO_GOTPLT_ENTRY,	/* never generate (eg. GLOB_DAT & JMP_SLOT relocs) */
-    BUILD_GOT_ONLY,	/* only build GOT (eg. TPOFF relocs) */
-    AUTO_GOTPLT_ENTRY,	/* generate if sym is UNDEF */
-    ALWAYS_GOTPLT_ENTRY	/* always generate (eg. PLTOFF relocs) */
+    NO_GOTPLT_ENTRY,    /* never generate (eg. GLOB_DAT & JMP_SLOT relocs) */
+    BUILD_GOT_ONLY,     /* only build GOT (eg. TPOFF relocs) */
+    AUTO_GOTPLT_ENTRY,  /* generate if sym is UNDEF */
+    ALWAYS_GOTPLT_ENTRY /* always generate (eg. PLTOFF relocs) */
 };
 #define NEED_RELOC_TYPE
 ST_FUNC unsigned create_plt_entry(PECCState *s1, unsigned got_offset, struct sym_attr *attr);
@@ -1733,7 +1726,6 @@ ST_FUNC void rv_asm_scan(ASMOperand *operands, int nb_operands, int nb_outputs, 
 
 /* ------------ peccpe.c -------------- */
 #define ST_ASM_SET 0x04
-
 
 /* ------------ pecctools.c ----------------- */
 #if 0 /* included in pecc.c */
@@ -1991,7 +1983,6 @@ ST_FUNC void pecc_eh_frame_end(PECCState *s1);
 ST_FUNC void pecc_eh_frame_hdr(PECCState *s1, int final);
 #define PECC_EH_FRAME 1
 
-
 #define eh_frame_section        s1->eh_frame_section
 #define eh_frame_hdr_section    s1->eh_frame_hdr_section
 #define dwarf_info_section      s1->dwarf_info_section
@@ -2001,15 +1992,15 @@ ST_FUNC void pecc_eh_frame_hdr(PECCState *s1, int final);
 #define dwarf_str_section       s1->dwarf_str_section
 #define dwarf_line_str_section  s1->dwarf_line_str_section
 
-#define DWARF_MAX_128	((8 * sizeof (int64_t) + 6) / 7)
-#define	dwarf_read_1(ln,end) \
-	((ln) < (end) ? *(ln)++ : 0)
-#define	dwarf_read_2(ln,end) \
-	((ln) + 1 < (end) ? read16le(((ln)+=2) - 2) : 0)
-#define	dwarf_read_4(ln,end) \
-	((ln) + 3 < (end) ? read32le(((ln)+=4) - 4) : 0)
-#define	dwarf_read_8(ln,end) \
-	((ln) + 7 < (end) ? read64le(((ln)+=8) - 8) : 0)
+#define DWARF_MAX_128   ((8 * sizeof (int64_t) + 6) / 7)
+#define dwarf_read_1(ln,end) \
+        ((ln) < (end) ? *(ln)++ : 0)
+#define dwarf_read_2(ln,end) \
+        ((ln) + 1 < (end) ? read16le(((ln)+=2) - 2) : 0)
+#define dwarf_read_4(ln,end) \
+        ((ln) + 3 < (end) ? read32le(((ln)+=4) - 4) : 0)
+#define dwarf_read_8(ln,end) \
+        ((ln) + 7 < (end) ? read64le(((ln)+=8) - 8) : 0)
 static inline uint64_t
 dwarf_read_uleb128(unsigned char **ln, unsigned char *end)
 {
@@ -2017,10 +2008,10 @@ dwarf_read_uleb128(unsigned char **ln, unsigned char *end)
     uint64_t retval = 0;
     int i;
     for (i = 0; i < DWARF_MAX_128; i++) {
-	uint64_t byte = dwarf_read_1(cp, end);
+        uint64_t byte = dwarf_read_1(cp, end);
         retval |= (byte & 0x7f) << (i * 7);
-	if ((byte & 0x80) == 0)
-	    break;
+        if ((byte & 0x80) == 0)
+            break;
     }
     *ln = cp;
     return retval;
@@ -2032,13 +2023,13 @@ dwarf_read_sleb128(unsigned char **ln, unsigned char *end)
     int64_t retval = 0;
     int i;
     for (i = 0; i < DWARF_MAX_128; i++) {
-	uint64_t byte = dwarf_read_1(cp, end);
+        uint64_t byte = dwarf_read_1(cp, end);
         retval |= (byte & 0x7f) << (i * 7);
-	if ((byte & 0x80) == 0) {
-	    if ((byte & 0x40) && (i + 1) * 7 < 64)
-		retval |= (uint64_t)-1LL << ((i + 1) * 7);
-	    break;
-	}
+        if ((byte & 0x80) == 0) {
+            if ((byte & 0x40) && (i + 1) * 7 < 64)
+                retval |= (uint64_t)-1LL << ((i + 1) * 7);
+            break;
+        }
     }
     *ln = cp;
     return retval;

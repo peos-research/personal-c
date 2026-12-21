@@ -99,53 +99,53 @@ ST_FUNC int pecc_tool_ar(int argc, char **argv)
             goto finish;
         }
         fread(stmp, 1, 8, fh);
-	if (memcmp(stmp,ARMAG,8))
-	{
+        if (memcmp(stmp,ARMAG,8))
+        {
 no_ar:
             fprintf(stderr, "pecc: ar: not an ar archive %s\n", argv[i_lib]);
             goto finish;
-	}
-	while (fread(&arhdr, 1, sizeof(arhdr), fh) == sizeof(arhdr)) {
-	    char *p, *e;
+        }
+        while (fread(&arhdr, 1, sizeof(arhdr), fh) == sizeof(arhdr)) {
+            char *p, *e;
 
-	    if (memcmp(arhdr.ar_fmag, ARFMAG, 2))
-		goto no_ar;
-	    p = arhdr.ar_name;
-	    for (e = p + sizeof arhdr.ar_name; e > p && e[-1] == ' ';)
-		e--;
-	    *e = '\0';
-	    arhdr.ar_size[sizeof arhdr.ar_size-1] = 0;
-	    fsize = atoi(arhdr.ar_size);
-	    buf = pecc_malloc(fsize + 1);
-	    fread(buf, fsize, 1, fh);
-	    if (strcmp(arhdr.ar_name,"/") && strcmp(arhdr.ar_name,"/SYM64/")) {
-		if (e > p && e[-1] == '/')
-		    e[-1] = '\0';
-		/* tv not implemented */
-	        if (table || verbose)
-		    printf("%s%s\n", extract ? "x - " : "", arhdr.ar_name);
-		if (extract) {
-		    if ((fo = fopen(arhdr.ar_name, "wb")) == NULL)
-		    {
-			fprintf(stderr, "pecc: ar: can't create file %s\n",
-				arhdr.ar_name);
-		        pecc_free(buf);
-			goto finish;
-		    }
-		    fwrite(buf, fsize, 1, fo);
-		    fclose(fo);
-		    /* ignore date/uid/gid/mode */
-		}
-	    }
+            if (memcmp(arhdr.ar_fmag, ARFMAG, 2))
+                goto no_ar;
+            p = arhdr.ar_name;
+            for (e = p + sizeof arhdr.ar_name; e > p && e[-1] == ' ';)
+                e--;
+            *e = '\0';
+            arhdr.ar_size[sizeof arhdr.ar_size-1] = 0;
+            fsize = atoi(arhdr.ar_size);
+            buf = pecc_malloc(fsize + 1);
+            fread(buf, fsize, 1, fh);
+            if (strcmp(arhdr.ar_name,"/") && strcmp(arhdr.ar_name,"/SYM64/")) {
+                if (e > p && e[-1] == '/')
+                    e[-1] = '\0';
+                /* tv not implemented */
+                if (table || verbose)
+                    printf("%s%s\n", extract ? "x - " : "", arhdr.ar_name);
+                if (extract) {
+                    if ((fo = fopen(arhdr.ar_name, "wb")) == NULL)
+                    {
+                        fprintf(stderr, "pecc: ar: can't create file %s\n",
+                                arhdr.ar_name);
+                        pecc_free(buf);
+                        goto finish;
+                    }
+                    fwrite(buf, fsize, 1, fo);
+                    fclose(fo);
+                    /* ignore date/uid/gid/mode */
+                }
+            }
             if (fsize & 1)
                 fgetc(fh);
             pecc_free(buf);
-	}
-	ret = 0;
+        }
+        ret = 0;
 finish:
-	if (fh)
-		fclose(fh);
-	return ret;
+        if (fh)
+                fclose(fh);
+        return ret;
     }
 
     if ((fh = fopen(argv[i_lib], "wb")) == NULL)
@@ -314,7 +314,6 @@ the_end:
 /* -------------------------------------------------------------- */
 /* enable commandline wildcard expansion (pecc -o x.exe *.c) */
 
-
 /* -------------------------------------------------------------- */
 /* generate xxx.d file */
 
@@ -345,7 +344,7 @@ ST_FUNC int gen_makedeps(PECCState *s1, const char *target, const char *filename
         filename = buf;
     }
 
-    if(!strcmp(filename, "-"))
+    if (!strcmp(filename, "-"))
         depout = stdout;
     else
         /* XXX return err codes instead of error() ? */

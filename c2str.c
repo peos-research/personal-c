@@ -156,4 +156,3 @@ int main(int argc, char **argv)
 
 /* ----------------------------------------------------------------------- */
 /* get some information from the host compiler for configure */
-

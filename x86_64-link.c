@@ -73,9 +73,9 @@ ST_FUNC int gotplt_entry_type (int reloc_type)
         case R_X86_64_RELATIVE:
             return NO_GOTPLT_ENTRY;
 
-	/* The following relocs wouldn't normally need GOT or PLT
-	   slots, but we need them for simplicity in the link
-	   editor part.  See our caller for comments.  */
+        /* The following relocs wouldn't normally need GOT or PLT
+           slots, but we need them for simplicity in the link
+           editor part.  See our caller for comments.  */
         case R_X86_64_32:
         case R_X86_64_32S:
         case R_X86_64_64:
@@ -259,7 +259,7 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
             break;
 
         case R_X86_64_COPY:
-	    break;
+            break;
 
         case R_X86_64_PLTOFF64:
             add64le(ptr, val - s1->got->sh_addr + rel->r_addend);
@@ -335,8 +335,7 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
                     sec = s1->sections[sym->st_shndx];
                     x = sym->st_value - sec->sh_addr - sec->data_offset;
                     add32le(ptr + 8, x);
-                }
-                else
+                } else
                     pecc_error_noabort("unexpected R_X86_64_TLSGD pattern");
             }
             break;
@@ -355,8 +354,7 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
                 if (memcmp (ptr-3, expect, sizeof(expect)) == 0) {
                     memcpy(ptr-3, replace, sizeof(replace));
                     rel[1].r_info = ELFW(R_INFO)(0, R_X86_64_NONE);
-                }
-                else
+                } else
                     pecc_error_noabort("unexpected R_X86_64_TLSLD pattern");
             }
             break;

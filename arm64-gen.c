@@ -76,7 +76,6 @@ ST_DATA const int reg_classes[NB_REGS] = {
   RC_FLOAT | RC_F(7)
 };
 
-
 #define IS_FREG(x) ((x) >= TREG_F(0))
 
 static uint32_t intr(int r)
@@ -504,7 +503,7 @@ ST_FUNC void load(int r, SValue *sv)
     }
 
     if (svr == (VT_CONST | VT_LVAL)) {
-	arm64_movimm (30, svcul);
+        arm64_movimm (30, svcul);
         if (IS_FREG(r))
             arm64_ldrv(sz, fltr(r), 30, 0);
         else
@@ -610,7 +609,7 @@ ST_FUNC void store(int r, SValue *sv)
     }
 
     if (svr == (VT_CONST | VT_LVAL)) {
-	arm64_movimm (30, sv->c.i);
+        arm64_movimm (30, sv->c.i);
         if (IS_FREG(r))
             arm64_strv(sz, fltr(r), 30, 0);
         else
@@ -643,16 +642,13 @@ ST_FUNC void store(int r, SValue *sv)
 static void arm64_gen_bl_or_b(int b)
 {
     if ((vtop->r & (VT_VALMASK | VT_LVAL | VT_SYM)) == (VT_CONST | VT_SYM)) {
-	arm64_reloca(vtop->sym,
+        arm64_reloca(vtop->sym,
                 b ? R_AARCH64_JUMP26 :  R_AARCH64_CALL26, 0);
-	o(b ? ARM64_B : ARM64_BL); // b/bl .
-    }
-    else {
+        o(b ? ARM64_B : ARM64_BL); // b/bl .
+    } else {
         o((b ? ARM64_BR : ARM64_BLR) | intr(gv(RC_R30)) << 5); // br/blr
     }
 }
-
-
 
 static int arm64_hfa_aux(CType *type, int *fsize, int num)
 {
@@ -662,8 +658,7 @@ static int arm64_hfa_aux(CType *type, int *fsize, int num)
             return -1;
         *fsize = n;
         return num + 1;
-    }
-    else if ((type->t & VT_BTYPE) == VT_STRUCT) {
+    } else if ((type->t & VT_BTYPE) == VT_STRUCT) {
         Sym *field;
         if (!IS_UNION(type->t)) {
             int num0 = num;
@@ -677,8 +672,7 @@ static int arm64_hfa_aux(CType *type, int *fsize, int num)
             if (type->ref->c != (num - num0) * *fsize)
                 return -1;
             return num;
-        }
-        else { // union
+        } else { // union
             int num0 = num;
             for (field = type->ref->next; field; field = field->next) {
                 int num1 = arm64_hfa_aux(&field->type, fsize, num0);
@@ -690,8 +684,7 @@ static int arm64_hfa_aux(CType *type, int *fsize, int num)
                 return -1;
             return num;
         }
-    }
-    else if (type->t & VT_ARRAY) { /* handle float array within struct */
+    } else if (type->t & VT_ARRAY) { /* handle float array within struct */
         int num1;
         if (!type->ref->c)
             return num;
@@ -755,8 +748,7 @@ static unsigned long arm64_pcs_aux(int variadic, int n, CType **type, unsigned l
                 ns += 8;
             }
             continue;
-        }
-        else if (bt == VT_STRUCT)
+        } else if (bt == VT_STRUCT)
             // B.4
             size = (size + 7) & ~7;
 
@@ -931,7 +923,6 @@ ST_FUNC void gfunc_call(int nb_args)
 
     save_regs(nb_args + 1);
 
-
     return_type = &vtop[-nb_args].type.ref->type;
     if ((return_type->t & VT_BTYPE) == VT_STRUCT || VEC_SRET(return_type))
         --nb_args;
@@ -981,8 +972,7 @@ ST_FUNC void gfunc_call(int nb_args)
                 arm64_spoff(intr(r), a1[i]);
                 arm64_strx(3, intr(r), 31, (a[i] - 32) >> 1 << 1);
             }
-        }
-        else if (a[i] >= 32) {
+        } else if (a[i] >= 32) {
             // value on stack
             if (AV_AGGR(&vtop->type)) {
                 int r = get_reg(RC_INT);
@@ -990,13 +980,11 @@ ST_FUNC void gfunc_call(int nb_args)
                 vset(&vtop->type, r | VT_LVAL, 0);
                 vswap();
                 vstore();
-            }
-            else if (is_float(vtop->type.t) || IS_VECTOR(vtop->type.t)) {
+            } else if (is_float(vtop->type.t) || IS_VECTOR(vtop->type.t)) {
                 gv(RC_FLOAT);
                 arm64_strv(IS_VECTOR(vtop->type.t) ? av_sz(vtop) : arm64_type_size(vtop[0].type.t),
                            fltr(vtop[0].r), 31, a[i] - 32);
-            }
-            else {
+            } else {
                 gv(RC_INT);
                 arm64_strx(3, // arm64_type_size(vtop[0].type.t),
                            intr(vtop[0].r), 31, a[i] - 32);
@@ -1016,18 +1004,15 @@ ST_FUNC void gfunc_call(int nb_args)
                     o(ARM64_FMOV_XD | intr(a[i] / 2) | fltr(vtop->r) << 5); // fmov xN,dM
                 else
                     o(ARM64_FMOV_WS | intr(a[i] / 2) | fltr(vtop->r) << 5); // fmov wN,sM
-            }
-            else if (AV_AGGR(&vtop->type)) {
+            } else if (AV_AGGR(&vtop->type)) {
                 int align, size = type_size(&vtop->type, &align);
                 if (size) {
                     gv_addr(RC_R(a[i] / 2));
                     arm64_ldrs(a[i] / 2, size);
                 }
-            }
-            else
+            } else
                 gv(RC_R(a[i] / 2));
-        }
-        else if (a[i] < 16)
+        } else if (a[i] < 16)
             // struct replaced by pointer in register
             arm64_spoff(a[i] / 2, a1[i]);
         else if (a[i] < 32) {
@@ -1046,8 +1031,7 @@ ST_FUNC void gfunc_call(int nb_args)
                     /* Non-HFA struct in float register slot - shouldn't happen */
                     gv(RC_F(a[i] / 2 - 8));
                 }
-            }
-            else
+            } else
                 gv(RC_F(a[i] / 2 - 8));
         }
     }
@@ -1057,8 +1041,7 @@ ST_FUNC void gfunc_call(int nb_args)
             // indirect return: set x8 and discard the stack value
             gv_addr(RC_R(8));
             --vtop;
-        }
-        else
+        } else
             // return in registers: keep the address for after the call
             vswap();
     }
@@ -1085,8 +1068,7 @@ ST_FUNC void gfunc_call(int nb_args)
                 else if (size)
                     arm64_strx(size > 4 ? 3 : size > 2 ? 2 : size > 1, 0, 8, 0);
 
-            }
-            else if (a[0] == 16) {
+            } else if (a[0] == 16) {
                 /* HFA struct return - store from float registers to the address in x8 */
                 uint32_t j, sz, n = arm64_hfa(return_type, &sz);
                 for (j = 0; j < n; j++)
@@ -1111,7 +1093,6 @@ static int arm64_func_sub_sp_offset;
 static unsigned arm64_func_start_offset;
 #define ARM64_FUNC_STACK_SETUP_SLOTS 6
 
-
 ST_FUNC void gfunc_prolog(Sym *func_sym)
 {
     CType *func_type = &func_sym->type;
@@ -1131,15 +1112,12 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     for (sym = func_type->ref; sym; sym = sym->next)
         ++n;
 
-
     t = pecc_malloc(n * sizeof(*t));
     a = pecc_malloc(n * sizeof(*a));
     for (sym = func_type->ref; sym; sym = sym->next)
         t[i++] = &sym->type;
 
-
     arm64_func_va_list_stack = arm64_pcs(var_nb_arg, n, t, a);
-
 
     if (variadic) {
         use_x8 = 1;
@@ -1152,14 +1130,13 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     for (i = 1, sym = func_type->ref->next; sym; i++, sym = sym->next) {
         if (a[i] < 16) {
             int last, align, size = type_size(&sym->type, &align);
-	    last = a[i] / 4 + 1 + (size - 1) / 8;
-	    last_int = last > last_int ? last : last_int;
-	}
-        else if (a[i] < 32) {
+            last = a[i] / 4 + 1 + (size - 1) / 8;
+            last_int = last > last_int ? last : last_int;
+        } else if (a[i] < 32) {
             int last, hfa = arm64_hfa(&sym->type, 0);
-	    last = a[i] / 4 - 3 + (hfa ? hfa - 1 : 0);
-	    last_float = last > last_float ? last : last_float;
-	}
+            last = a[i] / 4 - 3 + (hfa ? hfa - 1 : 0);
+            last_float = last > last_float ? last : last_float;
+        }
     }
 
     last_int = last_int > 4 ? 4 : last_int;
@@ -1194,8 +1171,7 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
             int align, size = type_size(&sym->type, &align);
             arm64_func_va_list_gr_offs = (a[i] / 2 - 7 +
                                           (!(a[i] & 1) && size > 8)) * 8;
-        }
-        else if (a[i] < 32) {
+        } else if (a[i] < 32) {
             uint32_t hfa = arm64_hfa(&sym->type, 0);
             arm64_func_va_list_vr_offs = (a[i] / 2 - 16 +
                                           (hfa ? hfa : 1)) * 16;
@@ -1233,8 +1209,7 @@ ST_FUNC void gen_va_start(void)
         //xx could use add (immediate) here
         arm64_movimm(30, arm64_func_va_list_stack + 224);
         o(0x8b1e03be); // add x30,x29,x30
-    }
-    else
+    } else
         o(0x910383be); // add x30,x29,#224
     o(0xf900001e | r << 5); // str x30,[x(r)]
 
@@ -1303,8 +1278,7 @@ ST_FUNC void gen_va_arg(CType *t)
 
         if (size > 16)
             o(ARM64_LDR_X | ARM64_RN(r1) | r1); // ldr x(r1),[x(r1)]
-    }
-    else {
+    } else {
         uint32_t ssz = (size + 7) & -(uint32_t)8;
         uint32_t rsz = hfa << 4;
         uint32_t b1, b2;
@@ -1365,8 +1339,7 @@ ST_FUNC void gfunc_return(CType *func_type)
             int align, size = type_size(func_type, &align);
             gv_addr(RC_R(0));
             arm64_ldrs(0, size);
-        }
-        else
+        } else
             gv(RC_IRET);
         break;
     case 1: {
@@ -1387,8 +1360,7 @@ ST_FUNC void gfunc_return(CType *func_type)
               o(0x3d400000 |
                 (sz & 16) << 19 | -(sz & 8) << 27 | (sz & 4) << 29 |
                 (fltr(REG_FRET) + j) | j << 10); // ldr ([sdq])(j),[x0,#(j * sz)]
-        }
-        else
+        } else
             gv(RC_FRET);
         break;
     default:
@@ -1424,8 +1396,8 @@ ST_FUNC void gen_fill_nops(int bytes)
     if ((bytes & 3))
       pecc_error("alignment of code section not multiple of 4");
     while (bytes > 0) {
-	o(ARM64_NOP); // nop
-	bytes -= 4;
+        o(ARM64_NOP); // nop
+        bytes -= 4;
     }
 }
 
@@ -1509,13 +1481,11 @@ ST_FUNC int gjmp_cond(int op, int t)
         o(0xaa000400 | a | a << 5 | b << 16); // orr x(a),x(a),x(b),lsl #1
         o(0xb4000040 | a | !!inv << 24); // cbz/cbnz x(a),.+8
         --vtop;
-    }
-    else if (bt == VT_FLOAT || bt == VT_DOUBLE) {
+    } else if (bt == VT_FLOAT || bt == VT_DOUBLE) {
         uint32_t a = fltr(gv(RC_FLOAT));
         o(0x1e202008 | a << 5 | (bt != VT_FLOAT) << 22); // fcmp
         o(0x54000040 | !!inv); // b.eq/b.ne .+8
-    }
-    else {
+    } else {
         uint32_t ll = (bt == VT_PTR || bt == VT_LLONG);
         uint32_t a = intr(gv(RC_INT));
         o(0x34000040 | a | !!inv << 24 | ll << 31); // cbz/cbnz wA,.+8
@@ -1529,7 +1499,7 @@ static int arm64_iconst(uint64_t *val, SValue *sv)
         return 0;
     if (val) {
         int t = sv->type.t;
-	int bt = t & VT_BTYPE;
+        int bt = t & VT_BTYPE;
         *val = ((bt == VT_LLONG || bt == VT_PTR) ? sv->c.i :
                 (uint32_t)sv->c.i |
                 (t & VT_UNSIGNED ? 0 : -(sv->c.i & 0x80000000)));
@@ -1602,8 +1572,7 @@ static int arm64_gen_opic(int op, uint32_t l, int rev, uint64_t val,
             // pecc_warning("shift count >= width of type");
             o(0x2a0003e0 | l << 31 | a << 16);
             return 1;
-        }
-        else if (op == TOK_SHL)
+        } else if (op == TOK_SHL)
             o(0x53000000 | l << 31 | l << 22 | x | a << 5 |
               (n - val) << 16 | (n - 1 - val) << 10); // lsl
         else
@@ -1937,8 +1906,7 @@ ST_FUNC void gen_cvt_itof(int t)
         vtop->type.t = t;
         vtop->r = REG_FRET;
         return;
-    }
-    else {
+    } else {
         int d, n = intr(gv(RC_INT));
         int s = !(vtop->type.t & VT_UNSIGNED);
         uint32_t l = ((vtop->type.t & VT_BTYPE) == VT_LLONG);
@@ -1965,8 +1933,7 @@ ST_FUNC void gen_cvt_ftoi(int t)
         vtop->type.t = t;
         vtop->r = REG_IRET;
         return;
-    }
-    else {
+    } else {
         int d, n = fltr(gv(RC_FLOAT));
         uint32_t l = ((vtop->type.t & VT_BTYPE) != VT_FLOAT);
         --vtop;
@@ -1998,8 +1965,7 @@ ST_FUNC void gen_cvt_ftof(int t)
         vpushi(0);
         vtop->type.t = t;
         vtop->r = REG_FRET;
-    }
-    else {
+    } else {
         int x, a;
         gv(RC_FLOAT);
         assert(vtop[0].r < VT_CONST);

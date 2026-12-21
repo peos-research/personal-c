@@ -148,7 +148,7 @@ static void print_dirs(const char *msg, char **paths, int nb_paths)
 {
     int i;
     printf("%s:\n%s", msg, nb_paths ? "" : "  -\n");
-    for(i = 0; i < nb_paths; i++)
+    for (i = 0; i < nb_paths; i++)
         printf("  %s\n", paths[i]);
 }
 
@@ -170,15 +170,15 @@ static void set_environment(PECCState *s)
     char * path;
 
     path = getenv("C_INCLUDE_PATH");
-    if(path != NULL) {
+    if (path != NULL) {
         pecc_add_sysinclude_path(s, path);
     }
     path = getenv("CPATH");
-    if(path != NULL) {
+    if (path != NULL) {
         pecc_add_include_path(s, path);
     }
     path = getenv("LIBRARY_PATH");
-    if(path != NULL) {
+    if (path != NULL) {
         pecc_add_library_path(s, path);
     }
 }

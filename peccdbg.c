@@ -59,46 +59,46 @@ static const struct {
 #endif
 };
 
-#define	N_DEFAULT_DEBUG	(sizeof (default_debug) / sizeof (default_debug[0]))
+#define N_DEFAULT_DEBUG (sizeof (default_debug) / sizeof (default_debug[0]))
 
 /* dwarf debug */
 
-#define	DWARF_LINE_BASE				-5
-#define	DWARF_LINE_RANGE			14
-#define	DWARF_OPCODE_BASE			13
+#define DWARF_LINE_BASE                         -5
+#define DWARF_LINE_RANGE                        14
+#define DWARF_OPCODE_BASE                       13
 
 #if defined PECC_TARGET_ARM64
-#define	DWARF_MIN_INSTR_LEN			4
+#define DWARF_MIN_INSTR_LEN                     4
 #else
-#define	DWARF_MIN_INSTR_LEN			1
+#define DWARF_MIN_INSTR_LEN                     1
 #endif
 
-#define	DWARF_ABBREV_COMPILE_UNIT		1
-#define	DWARF_ABBREV_BASE_TYPE			2
-#define	DWARF_ABBREV_VARIABLE_EXTERNAL		3
-#define	DWARF_ABBREV_VARIABLE_STATIC		4
-#define	DWARF_ABBREV_VARIABLE_LOCAL		5
-#define	DWARF_ABBREV_FORMAL_PARAMETER		6
-#define	DWARF_ABBREV_POINTER			7
-#define	DWARF_ABBREV_ARRAY_TYPE			8
-#define	DWARF_ABBREV_SUBRANGE_TYPE		9
-#define	DWARF_ABBREV_TYPEDEF			10
-#define	DWARF_ABBREV_ENUMERATOR_SIGNED		11
-#define	DWARF_ABBREV_ENUMERATOR_UNSIGNED	12
-#define	DWARF_ABBREV_ENUMERATION_TYPE		13
-#define	DWARF_ABBREV_MEMBER			14
-#define	DWARF_ABBREV_MEMBER_BF			15
-#define	DWARF_ABBREV_STRUCTURE_TYPE		16
-#define	DWARF_ABBREV_STRUCTURE_EMPTY_TYPE	17
-#define	DWARF_ABBREV_UNION_TYPE			18
-#define	DWARF_ABBREV_UNION_EMPTY_TYPE		19
-#define	DWARF_ABBREV_SUBPROGRAM_EXTERNAL	20
-#define	DWARF_ABBREV_SUBPROGRAM_STATIC		21
-#define	DWARF_ABBREV_LEXICAL_BLOCK		22
-#define	DWARF_ABBREV_LEXICAL_EMPTY_BLOCK	23
-#define	DWARF_ABBREV_SUBROUTINE_TYPE		24
-#define	DWARF_ABBREV_SUBROUTINE_EMPTY_TYPE	25
-#define	DWARF_ABBREV_FORMAL_PARAMETER2		26
+#define DWARF_ABBREV_COMPILE_UNIT               1
+#define DWARF_ABBREV_BASE_TYPE                  2
+#define DWARF_ABBREV_VARIABLE_EXTERNAL          3
+#define DWARF_ABBREV_VARIABLE_STATIC            4
+#define DWARF_ABBREV_VARIABLE_LOCAL             5
+#define DWARF_ABBREV_FORMAL_PARAMETER           6
+#define DWARF_ABBREV_POINTER                    7
+#define DWARF_ABBREV_ARRAY_TYPE                 8
+#define DWARF_ABBREV_SUBRANGE_TYPE              9
+#define DWARF_ABBREV_TYPEDEF                    10
+#define DWARF_ABBREV_ENUMERATOR_SIGNED          11
+#define DWARF_ABBREV_ENUMERATOR_UNSIGNED        12
+#define DWARF_ABBREV_ENUMERATION_TYPE           13
+#define DWARF_ABBREV_MEMBER                     14
+#define DWARF_ABBREV_MEMBER_BF                  15
+#define DWARF_ABBREV_STRUCTURE_TYPE             16
+#define DWARF_ABBREV_STRUCTURE_EMPTY_TYPE       17
+#define DWARF_ABBREV_UNION_TYPE                 18
+#define DWARF_ABBREV_UNION_EMPTY_TYPE           19
+#define DWARF_ABBREV_SUBPROGRAM_EXTERNAL        20
+#define DWARF_ABBREV_SUBPROGRAM_STATIC          21
+#define DWARF_ABBREV_LEXICAL_BLOCK              22
+#define DWARF_ABBREV_LEXICAL_EMPTY_BLOCK        23
+#define DWARF_ABBREV_SUBROUTINE_TYPE            24
+#define DWARF_ABBREV_SUBROUTINE_EMPTY_TYPE      25
+#define DWARF_ABBREV_FORMAL_PARAMETER2          26
 
 /* all entries should have been generated with dwarf_uleb128 except
    has_children. All values are currently below 128 so this currently
@@ -236,7 +236,7 @@ static const unsigned char dwarf_abbrev_init[] = {
           DW_AT_high_pc, DW_FORM_data8,
 #endif
           DW_AT_sibling, DW_FORM_ref4,
-	  DW_AT_frame_base, DW_FORM_exprloc,
+          DW_AT_frame_base, DW_FORM_exprloc,
           0, 0,
     DWARF_ABBREV_SUBPROGRAM_STATIC, DW_TAG_subprogram, 1,
           DW_AT_name, DW_FORM_strp,
@@ -250,7 +250,7 @@ static const unsigned char dwarf_abbrev_init[] = {
           DW_AT_high_pc, DW_FORM_data8,
 #endif
           DW_AT_sibling, DW_FORM_ref4,
-	  DW_AT_frame_base, DW_FORM_exprloc,
+          DW_AT_frame_base, DW_FORM_exprloc,
           0, 0,
     DWARF_ABBREV_LEXICAL_BLOCK, DW_TAG_lexical_block, 1,
           DW_AT_low_pc, DW_FORM_addr,
@@ -429,7 +429,7 @@ struct _peccdbg {
 /* -ffunction-sections with DWARF: code in many sections */
 #define DWARF_SECTIONS            (s1->dwarf && s1->function_sections)
 
-#define	FDE_ENCODING        (DW_EH_PE_udata4 | DW_EH_PE_signed | DW_EH_PE_pcrel)
+#define FDE_ENCODING        (DW_EH_PE_udata4 | DW_EH_PE_signed | DW_EH_PE_pcrel)
 
 /* ------------------------------------------------------------------------- */
 ST_FUNC void pecc_debug_new(PECCState *s1)
@@ -438,60 +438,59 @@ ST_FUNC void pecc_debug_new(PECCState *s1)
     if (!s1->dState)
         s1->dState = pecc_mallocz(sizeof *s1->dState);
 
-
     if (s1->dwarf) {
-	int i;
-	/* The sections below are just to make reloctions with
-	   R_DATA_32DW work correctly. See peccelf.c */
-	static const char *const debug[] = {
-	    ".debug_macro",
-	    ".debug_loc",
-	    ".debug_ranges",
-	    ".debug_loclists",
-	    ".debug_rnglists",
-	    ".debug_str_offsets",
-	    ".debug_addr"
-	};
+        int i;
+        /* The sections below are just to make reloctions with
+           R_DATA_32DW work correctly. See peccelf.c */
+        static const char *const debug[] = {
+            ".debug_macro",
+            ".debug_loc",
+            ".debug_ranges",
+            ".debug_loclists",
+            ".debug_rnglists",
+            ".debug_str_offsets",
+            ".debug_addr"
+        };
 
         s1->dwlo = s1->nb_sections;
         dwarf_info_section =
-	    new_section(s1, ".debug_info", SHT_PROGBITS, shf);
+            new_section(s1, ".debug_info", SHT_PROGBITS, shf);
         dwarf_abbrev_section =
-	    new_section(s1, ".debug_abbrev", SHT_PROGBITS, shf);
+            new_section(s1, ".debug_abbrev", SHT_PROGBITS, shf);
         dwarf_line_section =
-	    new_section(s1, ".debug_line", SHT_PROGBITS, shf);
+            new_section(s1, ".debug_line", SHT_PROGBITS, shf);
         dwarf_aranges_section =
-	    new_section(s1, ".debug_aranges", SHT_PROGBITS, shf);
-	for (i = 0; i < sizeof(debug)/sizeof(debug[0]); i++)
-	    new_section(s1, debug[i], SHT_PROGBITS, 0)->sh_addralign = 1;
-	shf |= SHF_MERGE | SHF_STRINGS;
+            new_section(s1, ".debug_aranges", SHT_PROGBITS, shf);
+        for (i = 0; i < sizeof(debug)/sizeof(debug[0]); i++)
+            new_section(s1, debug[i], SHT_PROGBITS, 0)->sh_addralign = 1;
+        shf |= SHF_MERGE | SHF_STRINGS;
         dwarf_str_section =
-	    new_section(s1, ".debug_str", SHT_PROGBITS, shf);
-	dwarf_str_section->sh_entsize = 1;
-	dwarf_info_section->sh_addralign =
-	dwarf_abbrev_section->sh_addralign =
-	dwarf_line_section->sh_addralign =
-	dwarf_aranges_section->sh_addralign =
-	dwarf_str_section->sh_addralign = 1;
-	if (s1->dwarf >= 5) {
+            new_section(s1, ".debug_str", SHT_PROGBITS, shf);
+        dwarf_str_section->sh_entsize = 1;
+        dwarf_info_section->sh_addralign =
+        dwarf_abbrev_section->sh_addralign =
+        dwarf_line_section->sh_addralign =
+        dwarf_aranges_section->sh_addralign =
+        dwarf_str_section->sh_addralign = 1;
+        if (s1->dwarf >= 5) {
             dwarf_line_str_section =
-	        new_section(s1, ".debug_line_str", SHT_PROGBITS, shf);
-	    dwarf_line_str_section->sh_entsize = 1;
-	    dwarf_line_str_section->sh_addralign = 1;
-	}
+                new_section(s1, ".debug_line_str", SHT_PROGBITS, shf);
+            dwarf_line_str_section->sh_entsize = 1;
+            dwarf_line_str_section->sh_addralign = 1;
+        }
         s1->dwhi = s1->nb_sections;
     }
 }
 
 /* ------------------------------------------------------------------------- */
-#define	dwarf_data1(s,data) \
-	(*(uint8_t*)section_ptr_add((s), 1) = (data))
-#define	dwarf_data2(s,data) \
-	write16le(section_ptr_add((s), 2), (data))
-#define	dwarf_data4(s,data) \
-	write32le(section_ptr_add((s), 4), (data))
-#define	dwarf_data8(s,data) \
-	write64le(section_ptr_add((s), 8), (data))
+#define dwarf_data1(s,data) \
+        (*(uint8_t*)section_ptr_add((s), 1) = (data))
+#define dwarf_data2(s,data) \
+        write16le(section_ptr_add((s), 2), (data))
+#define dwarf_data4(s,data) \
+        write32le(section_ptr_add((s), 4), (data))
+#define dwarf_data8(s,data) \
+        write64le(section_ptr_add((s), 8), (data))
 
 static int dwarf_get_section_sym(Section *s)
 {
@@ -572,40 +571,40 @@ static void dwarf_string(Section *s, Section *dw, int sym, const char *str)
     char *ptr;
     struct dwarf_str_hash *new_hash;
     struct dwarf_str_hash **dw_hash =
-	dw == dwarf_str_section ? dwarf_str : dwarf_line_str;
+        dw == dwarf_str_section ? dwarf_str : dwarf_line_str;
 
     len = strlen(str) + 1;
     new_hash = dw_hash[hash];
     while (new_hash) {
-	if (new_hash->len == len &&
-	    !memcmp(str, dw->data + new_hash->data_offset, len))
-	    break;
-	new_hash = new_hash->next;
+        if (new_hash->len == len &&
+            !memcmp(str, dw->data + new_hash->data_offset, len))
+            break;
+        new_hash = new_hash->next;
     }
     if (new_hash == NULL) {
-	unsigned long offset = dw->data_offset;
+        unsigned long offset = dw->data_offset;
 
         new_hash = dw_hash[hash];
         while (new_hash) {
-	    unsigned long n = new_hash->data_offset + new_hash->len - len;
+            unsigned long n = new_hash->data_offset + new_hash->len - len;
 
-	    if (new_hash->len > len &&
-	        !memcmp(str, dw->data + n, len)) {
-		offset = n;
-		break;
-	    }
-	    new_hash = new_hash->next;
+            if (new_hash->len > len &&
+                !memcmp(str, dw->data + n, len)) {
+                offset = n;
+                break;
+            }
+            new_hash = new_hash->next;
         }
-	if (new_hash == NULL) {
-	    ptr = section_ptr_add(dw, len);
-	    memmove(ptr, str, len);
-	}
-	new_hash = (struct dwarf_str_hash *)
-	    pecc_malloc(sizeof(struct dwarf_str_hash));
-	new_hash->len = len;
-	new_hash->data_offset = offset;
-	new_hash->next = dw_hash[hash];
-	dw_hash[hash] = new_hash;
+        if (new_hash == NULL) {
+            ptr = section_ptr_add(dw, len);
+            memmove(ptr, str, len);
+        }
+        new_hash = (struct dwarf_str_hash *)
+            pecc_malloc(sizeof(struct dwarf_str_hash));
+        new_hash->len = len;
+        new_hash->data_offset = offset;
+        new_hash->next = dw_hash[hash];
+        dw_hash[hash] = new_hash;
     }
     put_elf_reloca(symtab_section, s, s->data_offset, R_DATA_32DW, sym,
                    PTR_SIZE == 4 ? 0 : new_hash->data_offset);
@@ -627,10 +626,10 @@ static void dwarf_line_strp(Section *s, const char *str)
 static void dwarf_line_op(PECCState *s1, unsigned char op)
 {
     if (dwarf_line.line_size >= dwarf_line.line_max_size) {
-	dwarf_line.line_max_size += 1024;
-	dwarf_line.line_data =
-	    (unsigned char *)pecc_realloc(dwarf_line.line_data,
-					 dwarf_line.line_max_size);
+        dwarf_line.line_max_size += 1024;
+        dwarf_line.line_data =
+            (unsigned char *)pecc_realloc(dwarf_line.line_data,
+                                         dwarf_line.line_max_size);
     }
     dwarf_line.line_data[dwarf_line.line_size++] = op;
 }
@@ -643,47 +642,46 @@ static void dwarf_file(PECCState *s1)
 
     if (!strcmp(file->filename, "<command line>")) {
         dwarf_line.cur_file = 1;
-	return;
+        return;
     }
     filename = strrchr(file->filename, '/');
     if (filename == NULL) {
         for (i = 1; i < dwarf_line.filename_size; i++)
             if (dwarf_line.filename_table[i].dir_entry == 0 &&
-		strcmp(dwarf_line.filename_table[i].name,
-		       file->filename) == 0) {
-		    dwarf_line.cur_file = i + index_offset;
-	            return;
-		}
-	i = -index_offset;
-	filename = file->filename;
-    }
-    else {
-	char *undo = filename;
-	char *dir = file->filename;
+                strcmp(dwarf_line.filename_table[i].name,
+                       file->filename) == 0) {
+                    dwarf_line.cur_file = i + index_offset;
+                    return;
+                }
+        i = -index_offset;
+        filename = file->filename;
+    } else {
+        char *undo = filename;
+        char *dir = file->filename;
 
-	*filename++ = '\0';
+        *filename++ = '\0';
         for (i = 0; i < dwarf_line.dir_size; i++)
-	    if (strcmp(dwarf_line.dir_table[i], dir) == 0) {
-		for (j = 1; j < dwarf_line.filename_size; j++)
-		    if (dwarf_line.filename_table[j].dir_entry - index_offset
-			== i &&
-			strcmp(dwarf_line.filename_table[j].name,
-			       filename) == 0) {
-			*undo = '/';
-		        dwarf_line.cur_file = j + index_offset;
-			return;
-		    }
-		break;
-	    }
-	if (i == dwarf_line.dir_size) {
-	    dwarf_line.dir_size++;
-	    dwarf_line.dir_table =
+            if (strcmp(dwarf_line.dir_table[i], dir) == 0) {
+                for (j = 1; j < dwarf_line.filename_size; j++)
+                    if (dwarf_line.filename_table[j].dir_entry - index_offset
+                        == i &&
+                        strcmp(dwarf_line.filename_table[j].name,
+                               filename) == 0) {
+                        *undo = '/';
+                        dwarf_line.cur_file = j + index_offset;
+                        return;
+                    }
+                break;
+            }
+        if (i == dwarf_line.dir_size) {
+            dwarf_line.dir_size++;
+            dwarf_line.dir_table =
                 (char **) pecc_realloc(dwarf_line.dir_table,
                                       dwarf_line.dir_size *
                                       sizeof (char *));
             dwarf_line.dir_table[i] = pecc_strdup(dir);
-	}
-	*undo = '/';
+        }
+        *undo = '/';
     }
     dwarf_line.filename_table =
         (struct dwarf_filename_struct *)
@@ -691,7 +689,7 @@ static void dwarf_file(PECCState *s1)
                     (dwarf_line.filename_size + 1) *
                     sizeof (struct dwarf_filename_struct));
     dwarf_line.filename_table[dwarf_line.filename_size].dir_entry =
-	i + index_offset;
+        i + index_offset;
     dwarf_line.filename_table[dwarf_line.filename_size].name =
         pecc_strdup(filename);
     dwarf_line.cur_file = dwarf_line.filename_size++ + index_offset;
@@ -746,7 +744,7 @@ static void dwarf_sleb128 (Section *s, long long value)
         unsigned char byte = value & 0x7f;
 
         value >>= 7;
-	more = value != end || (byte & 0x40) != last;
+        more = value != end || (byte & 0x40) != last;
         dwarf_data1(s, byte | (0x80 * more));
     } while (more);
 }
@@ -873,9 +871,9 @@ ST_FUNC void pecc_eh_frame_start(PECCState *s1)
     dwarf_uleb128(eh_frame_section, 0); // ofs 0
 #endif
     while ((eh_frame_section->data_offset - s1->eh_start) & 3)
-	dwarf_data1(eh_frame_section, DW_CFA_nop);
+        dwarf_data1(eh_frame_section, DW_CFA_nop);
     write32le(eh_frame_section->data + s1->eh_start, // length
-	      eh_frame_section->data_offset - s1->eh_start - 4);
+              eh_frame_section->data_offset - s1->eh_start - 4);
 }
 
 #if defined PECC_TARGET_X86_64
@@ -901,14 +899,14 @@ static void pecc_debug_frame_end(PECCState *s1, int size)
     unsigned long fde_start;
 
     if (!eh_frame_section)
-	return;
+        return;
     /* -ffunction-sections: against the function's own section */
     eh_section_sym = dwarf_get_section_sym(
         s1->function_sections && cur_text_section ? cur_text_section : text_section);
     fde_start = eh_frame_section->data_offset;
     dwarf_data4(eh_frame_section, 0); // length
     dwarf_data4(eh_frame_section,
-		fde_start - s1->eh_start + 4); // CIE Pointer
+                fde_start - s1->eh_start + 4); // CIE Pointer
 #if defined PECC_TARGET_X86_64
     dwarf_reloc_data(eh_frame_section, eh_section_sym, R_X86_64_PC32,
                      func_ind, 4); // PC Begin
@@ -1014,9 +1012,9 @@ static void pecc_debug_frame_end(PECCState *s1, int size)
   cfa_done:
 #endif
     while ((eh_frame_section->data_offset - fde_start) & 3)
-	dwarf_data1(eh_frame_section, DW_CFA_nop);
+        dwarf_data1(eh_frame_section, DW_CFA_nop);
     write32le(eh_frame_section->data + fde_start, // length
-	      eh_frame_section->data_offset - fde_start - 4);
+              eh_frame_section->data_offset - fde_start - 4);
 }
 
 #if defined PECC_TARGET_X86_64
@@ -1028,7 +1026,7 @@ ST_FUNC void pecc_debug_frame_cold(PECCState *s1, Section *s, int off, int size)
     unsigned long fde_start;
     int sym;
     if (!eh_frame_section)
-	return;
+        return;
     sym = dwarf_get_section_sym(s);
     fde_start = eh_frame_section->data_offset;
     dwarf_data4(eh_frame_section, 0); // length
@@ -1044,16 +1042,16 @@ ST_FUNC void pecc_debug_frame_cold(PECCState *s1, Section *s, int off, int size)
         dwarf_uleb128(eh_frame_section, 2); // cfa-16
     }
     while ((eh_frame_section->data_offset - fde_start) & 3)
-	dwarf_data1(eh_frame_section, DW_CFA_nop);
+        dwarf_data1(eh_frame_section, DW_CFA_nop);
     write32le(eh_frame_section->data + fde_start, // length
-	      eh_frame_section->data_offset - fde_start - 4);
+              eh_frame_section->data_offset - fde_start - 4);
 }
 #endif
 
 ST_FUNC void pecc_eh_frame_end(PECCState *s1)
 {
     if (!eh_frame_section)
-	return;
+        return;
     dwarf_data4(eh_frame_section, 0);
 }
 
@@ -1078,12 +1076,12 @@ ST_FUNC void pecc_eh_frame_hdr(PECCState *s1, int final)
     unsigned int last_cie_offset = 0xffffffff;
 
     if (!eh_frame_section || !eh_frame_section->data_offset)
-	return;
+        return;
     if (final && !eh_frame_hdr_section)
-	return;
+        return;
     if (final == 0)
         eh_frame_hdr_section =
-	    new_section(s1, ".eh_frame_hdr", SHT_PROGBITS, SHF_ALLOC);
+            new_section(s1, ".eh_frame_hdr", SHT_PROGBITS, SHF_ALLOC);
     eh_frame_hdr_section->data_offset = 0;
     dwarf_data1(eh_frame_hdr_section, 1); // Version
     // Pointer Encoding Format
@@ -1103,51 +1101,49 @@ ST_FUNC void pecc_eh_frame_hdr(PECCState *s1, int final)
     ln = eh_frame_section->data;
     end = eh_frame_section->data + eh_frame_section->data_offset;
     while (ln < end) {
-	unsigned char *fde = ln, *rd = ln;
-	unsigned int cie_offset, version, length = dwarf_read_4(rd, end);
-	unsigned int pc_offset, fde_offset;
+        unsigned char *fde = ln, *rd = ln;
+        unsigned int cie_offset, version, length = dwarf_read_4(rd, end);
+        unsigned int pc_offset, fde_offset;
 
-	if (length == 0)
-	    goto next;
+        if (length == 0)
+            goto next;
         cie_offset = dwarf_read_4(rd, end);
-	if (cie_offset == 0)
-	    goto next;
-	if (cie_offset != last_cie_offset) {
-	    unsigned char *cie = rd - cie_offset + 4;
+        if (cie_offset == 0)
+            goto next;
+        if (cie_offset != last_cie_offset) {
+            unsigned char *cie = rd - cie_offset + 4;
 
-	    if (cie < eh_frame_section->data)
-		goto next;
-	    version = dwarf_read_1(cie, end);
-	    if ((version == 1 || version == 3) &&
-	        dwarf_read_1(cie, end) == 'z' && // Augmentation String
-		dwarf_read_1(cie, end) == 'R' &&
-		dwarf_read_1(cie, end) == 0) {
-	        dwarf_read_uleb128(&cie, end); // code_alignment_factor
-	        dwarf_read_sleb128(&cie, end); // data_alignment_factor
-		dwarf_read_1(cie, end); // return address column
-		if (dwarf_read_uleb128(&cie, end) == 1 &&
-		    dwarf_read_1(cie, end) == FDE_ENCODING) {
-		    last_cie_offset = cie_offset;
-		}
-		else
-		    goto next;
-	    }
-	    else
-		goto next;
-	}
-	count++;
-	fde_offset = eh_frame_section->sh_addr +
-		     (fde - eh_frame_section->data) -
-		     eh_frame_hdr_section->sh_addr;
-	pc_offset = dwarf_read_4(rd, end) + fde_offset + 8;
-	dwarf_data4(eh_frame_hdr_section, pc_offset);
-	dwarf_data4(eh_frame_hdr_section, fde_offset);
+            if (cie < eh_frame_section->data)
+                goto next;
+            version = dwarf_read_1(cie, end);
+            if ((version == 1 || version == 3) &&
+                dwarf_read_1(cie, end) == 'z' && // Augmentation String
+                dwarf_read_1(cie, end) == 'R' &&
+                dwarf_read_1(cie, end) == 0) {
+                dwarf_read_uleb128(&cie, end); // code_alignment_factor
+                dwarf_read_sleb128(&cie, end); // data_alignment_factor
+                dwarf_read_1(cie, end); // return address column
+                if (dwarf_read_uleb128(&cie, end) == 1 &&
+                    dwarf_read_1(cie, end) == FDE_ENCODING) {
+                    last_cie_offset = cie_offset;
+                } else
+                    goto next;
+            } else
+                goto next;
+        }
+        count++;
+        fde_offset = eh_frame_section->sh_addr +
+                     (fde - eh_frame_section->data) -
+                     eh_frame_hdr_section->sh_addr;
+        pc_offset = dwarf_read_4(rd, end) + fde_offset + 8;
+        dwarf_data4(eh_frame_hdr_section, pc_offset);
+        dwarf_data4(eh_frame_hdr_section, fde_offset);
 next:
-	ln += length + 4;
+        ln += length + 4;
     }
     add32le(eh_frame_hdr_section->data + count_offset, count);
     qsort(eh_frame_hdr_section->data + tab_offset, count,
-	  sizeof(struct eh_search_table), sort_eh_table);
+          sizeof(struct eh_search_table), sort_eh_table);
 }
 #endif
 
@@ -1190,7 +1186,7 @@ ST_FUNC void pecc_debug_start(PECCState *s1)
         if (s1->dwarf) {
             int start_abbrev;
             unsigned char *ptr;
-	    char *undo;
+            char *undo;
 
             /* dwarf_abbrev */
             start_abbrev = dwarf_abbrev_section->data_offset;
@@ -1208,25 +1204,25 @@ ST_FUNC void pecc_debug_start(PECCState *s1)
             }
 
             if (s1->dwarf < 5) {
-    	        while (*ptr) {
-    	            ptr += 3;
-    	            while (*ptr) {
-    	                if (ptr[1] == DW_FORM_line_strp)
-    		            ptr[1] = DW_FORM_strp;
-		        if (s1->dwarf < 4) {
-			    /* These are compatable for DW_TAG_compile_unit
-			       DW_AT_stmt_list. */
-			    if  (ptr[1] == DW_FORM_sec_offset)
-			         ptr[1] = DW_FORM_data4;
-			    /* This code uses only size < 0x80 so these are
-			       compatible. */
-			    if  (ptr[1] == DW_FORM_exprloc)
-			         ptr[1] = DW_FORM_block1;
-			}
-    	                ptr += 2;
-    	            }
-		    ptr += 2;
-    	        }
+                while (*ptr) {
+                    ptr += 3;
+                    while (*ptr) {
+                        if (ptr[1] == DW_FORM_line_strp)
+                            ptr[1] = DW_FORM_strp;
+                        if (s1->dwarf < 4) {
+                            /* These are compatable for DW_TAG_compile_unit
+                               DW_AT_stmt_list. */
+                            if  (ptr[1] == DW_FORM_sec_offset)
+                                 ptr[1] = DW_FORM_data4;
+                            /* This code uses only size < 0x80 so these are
+                               compatible. */
+                            if  (ptr[1] == DW_FORM_exprloc)
+                                 ptr[1] = DW_FORM_block1;
+                        }
+                        ptr += 2;
+                    }
+                    ptr += 2;
+                }
             }
 
             dwarf_sym.info = dwarf_get_section_sym(dwarf_info_section);
@@ -1234,9 +1230,9 @@ ST_FUNC void pecc_debug_start(PECCState *s1)
             dwarf_sym.line = dwarf_get_section_sym(dwarf_line_section);
             dwarf_sym.str = dwarf_get_section_sym(dwarf_str_section);
             if (pecc_state->dwarf >= 5)
-    	        dwarf_sym.line_str = dwarf_get_section_sym(dwarf_line_str_section);
+                dwarf_sym.line_str = dwarf_get_section_sym(dwarf_line_str_section);
             else {
-    	        dwarf_line_str_section = dwarf_str_section;
+                dwarf_line_str_section = dwarf_str_section;
                 dwarf_sym.line_str = dwarf_sym.str;
             }
             section_sym = dwarf_get_section_sym(text_section);
@@ -1254,8 +1250,7 @@ ST_FUNC void pecc_debug_start(PECCState *s1)
                 dwarf_data1(dwarf_info_section, PTR_SIZE);
                 dwarf_reloc_data(dwarf_info_section, dwarf_sym.abbrev,
                                  R_DATA_32DW, start_abbrev, 4);
-            }
-            else {
+            } else {
                 dwarf_reloc_data(dwarf_info_section, dwarf_sym.abbrev,
                                  R_DATA_32DW, start_abbrev, 4);
                 dwarf_data1(dwarf_info_section, PTR_SIZE);
@@ -1309,31 +1304,30 @@ ST_FUNC void pecc_debug_start(PECCState *s1)
             dwarf_data1(dwarf_line_section, DWARF_OPCODE_BASE);
             ptr = section_ptr_add(dwarf_line_section, sizeof(dwarf_line_opcodes));
             memcpy(ptr, dwarf_line_opcodes, sizeof(dwarf_line_opcodes));
-	    undo = strrchr(filename, '/');
-	    if (undo)
-		*undo = 0;
+            undo = strrchr(filename, '/');
+            if (undo)
+                *undo = 0;
             dwarf_line.dir_size = 1 + (undo != NULL);
             dwarf_line.dir_table = (char **) pecc_malloc(sizeof (char *) *
-							dwarf_line.dir_size);
+                                                        dwarf_line.dir_size);
             dwarf_line.dir_table[0] = pecc_strdup(buf);
-	    if (undo)
+            if (undo)
                 dwarf_line.dir_table[1] = pecc_strdup(filename);
             dwarf_line.filename_size = 2;
             dwarf_line.filename_table =
-    	        (struct dwarf_filename_struct *)
-    	        pecc_malloc(2*sizeof (struct dwarf_filename_struct));
+                (struct dwarf_filename_struct *)
+                pecc_malloc(2*sizeof (struct dwarf_filename_struct));
             dwarf_line.filename_table[0].dir_entry = 0;
-	    if (undo) {
+            if (undo) {
                 dwarf_line.filename_table[0].name = pecc_strdup(undo + 1);
                 dwarf_line.filename_table[1].dir_entry = 1;
                 dwarf_line.filename_table[1].name = pecc_strdup(undo + 1);
-		*undo = '/';
-	    }
-	    else {
+                *undo = '/';
+            } else {
                 dwarf_line.filename_table[0].name = pecc_strdup(filename);
                 dwarf_line.filename_table[1].dir_entry = 0;
                 dwarf_line.filename_table[1].name = pecc_strdup(filename);
-	    }
+            }
             dwarf_line.line_size = dwarf_line.line_max_size = 0;
             dwarf_line.line_data = NULL;
             dwarf_line.cur_file = 1;
@@ -1348,7 +1342,7 @@ ST_FUNC void pecc_debug_start(PECCState *s1)
             dwarf_uleb128_op(s1, 1 + PTR_SIZE); // extended size
             dwarf_line_op(s1, DW_LNE_set_address);
             for (i = 0; i < PTR_SIZE; i++)
-    	        dwarf_line_op(s1, 0);
+                dwarf_line_op(s1, 0);
             }
             memset(&dwarf_info.base_type_used, 0, sizeof(dwarf_info.base_type_used));
         }
@@ -1431,169 +1425,168 @@ ST_FUNC void pecc_debug_end(PECCState *s1)
         pecc_debug_funcend(s1, 0); /* free stuff in case of errors */
 
     if (s1->dwarf) {
-	int i;
-	int start_aranges;
-	unsigned char *ptr;
-	int text_size = text_section->data_offset;
+        int i;
+        int start_aranges;
+        unsigned char *ptr;
+        int text_size = text_section->data_offset;
 
-	/* dwarf_info */
-	fix_debug_forw_hash(s1, 0, 0);
-	fix_debug_forw_hash(s1, 1, 0);
-	dwarf_data1(dwarf_info_section, 0);
-	ptr = dwarf_info_section->data + dwarf_info.start;
-	write32le(ptr, dwarf_info_section->data_offset - dwarf_info.start - 4);
-	if (DWARF_SECTIONS)
-	    dwarf_ranges(s1);
-	else
-	write32le(ptr + 25 + (s1->dwarf >= 5) + PTR_SIZE, text_size);
+        /* dwarf_info */
+        fix_debug_forw_hash(s1, 0, 0);
+        fix_debug_forw_hash(s1, 1, 0);
+        dwarf_data1(dwarf_info_section, 0);
+        ptr = dwarf_info_section->data + dwarf_info.start;
+        write32le(ptr, dwarf_info_section->data_offset - dwarf_info.start - 4);
+        if (DWARF_SECTIONS)
+            dwarf_ranges(s1);
+        else
+        write32le(ptr + 25 + (s1->dwarf >= 5) + PTR_SIZE, text_size);
 
-	/* dwarf_aranges */
-	start_aranges = dwarf_aranges_section->data_offset;
-	dwarf_data4(dwarf_aranges_section, 0); // size
-	dwarf_data2(dwarf_aranges_section, 2); // version
-	dwarf_reloc_data(dwarf_aranges_section, dwarf_sym.info, R_DATA_32DW,
-			 dwarf_info.start, 4); // dwarf_info
+        /* dwarf_aranges */
+        start_aranges = dwarf_aranges_section->data_offset;
+        dwarf_data4(dwarf_aranges_section, 0); // size
+        dwarf_data2(dwarf_aranges_section, 2); // version
+        dwarf_reloc_data(dwarf_aranges_section, dwarf_sym.info, R_DATA_32DW,
+                         dwarf_info.start, 4); // dwarf_info
 #if PTR_SIZE == 4
-	dwarf_data1(dwarf_aranges_section, 4); // address size
+        dwarf_data1(dwarf_aranges_section, 4); // address size
 #else
-	dwarf_data1(dwarf_aranges_section, 8); // address size
+        dwarf_data1(dwarf_aranges_section, 8); // address size
 #endif
-	dwarf_data1(dwarf_aranges_section, 0); // segment selector size
-	dwarf_data4(dwarf_aranges_section, 0); // padding
-	if (DWARF_SECTIONS) {
-	    /* one entry per section of code */
-	    for (i = 1; i < s1->nb_sections; i++) {
-	        Section *cs = s1->sections[i];
-	        if (!dwarf_code_section(cs))
-	            continue;
-	        dwarf_reloc_data(dwarf_aranges_section, dwarf_code_sym(s1, cs),
-	                         R_DATA_PTR, 0, PTR_SIZE); // Begin
+        dwarf_data1(dwarf_aranges_section, 0); // segment selector size
+        dwarf_data4(dwarf_aranges_section, 0); // padding
+        if (DWARF_SECTIONS) {
+            /* one entry per section of code */
+            for (i = 1; i < s1->nb_sections; i++) {
+                Section *cs = s1->sections[i];
+                if (!dwarf_code_section(cs))
+                    continue;
+                dwarf_reloc_data(dwarf_aranges_section, dwarf_code_sym(s1, cs),
+                                 R_DATA_PTR, 0, PTR_SIZE); // Begin
 #if PTR_SIZE == 4
-	        dwarf_data4(dwarf_aranges_section, cs->data_offset); // Length
+                dwarf_data4(dwarf_aranges_section, cs->data_offset); // Length
 #else
-	        dwarf_data8(dwarf_aranges_section, cs->data_offset); // Length
+                dwarf_data8(dwarf_aranges_section, cs->data_offset); // Length
 #endif
-	    }
+            }
 #if PTR_SIZE == 4
-	    dwarf_data4(dwarf_aranges_section, 0); // End list
-	    dwarf_data4(dwarf_aranges_section, 0); // End list
+            dwarf_data4(dwarf_aranges_section, 0); // End list
+            dwarf_data4(dwarf_aranges_section, 0); // End list
 #else
-	    dwarf_data8(dwarf_aranges_section, 0); // End list
-	    dwarf_data8(dwarf_aranges_section, 0); // End list
+            dwarf_data8(dwarf_aranges_section, 0); // End list
+            dwarf_data8(dwarf_aranges_section, 0); // End list
 #endif
-	} else {
-	dwarf_reloc(dwarf_aranges_section, section_sym, R_DATA_PTR, 0);
+        } else {
+        dwarf_reloc(dwarf_aranges_section, section_sym, R_DATA_PTR, 0);
 #if PTR_SIZE == 4
-	dwarf_data4(dwarf_aranges_section, 0); // Begin
-	dwarf_data4(dwarf_aranges_section, text_size); // End
-	dwarf_data4(dwarf_aranges_section, 0); // End list
-	dwarf_data4(dwarf_aranges_section, 0); // End list
+        dwarf_data4(dwarf_aranges_section, 0); // Begin
+        dwarf_data4(dwarf_aranges_section, text_size); // End
+        dwarf_data4(dwarf_aranges_section, 0); // End list
+        dwarf_data4(dwarf_aranges_section, 0); // End list
 #else
-	dwarf_data8(dwarf_aranges_section, 0); // Begin
-	dwarf_data8(dwarf_aranges_section, text_size); // End
-	dwarf_data8(dwarf_aranges_section, 0); // End list
-	dwarf_data8(dwarf_aranges_section, 0); // End list
+        dwarf_data8(dwarf_aranges_section, 0); // Begin
+        dwarf_data8(dwarf_aranges_section, text_size); // End
+        dwarf_data8(dwarf_aranges_section, 0); // End list
+        dwarf_data8(dwarf_aranges_section, 0); // End list
 #endif
-	}
-	ptr = dwarf_aranges_section->data + start_aranges;
-	write32le(ptr, dwarf_aranges_section->data_offset - start_aranges - 4);
+        }
+        ptr = dwarf_aranges_section->data + start_aranges;
+        write32le(ptr, dwarf_aranges_section->data_offset - start_aranges - 4);
 
-	/* dwarf_line */
-	if (s1->dwarf >= 5) {
-	    dwarf_data1(dwarf_line_section, 1); /* col */
-	    dwarf_uleb128(dwarf_line_section, DW_LNCT_path);
-	    dwarf_uleb128(dwarf_line_section, DW_FORM_line_strp);
-	    dwarf_uleb128(dwarf_line_section, dwarf_line.dir_size);
-	    for (i = 0; i < dwarf_line.dir_size; i++)
-	        dwarf_line_strp(dwarf_line_section, dwarf_line.dir_table[i]);
-	    dwarf_data1(dwarf_line_section, 2); /* col */
-	    dwarf_uleb128(dwarf_line_section, DW_LNCT_path);
-	    dwarf_uleb128(dwarf_line_section, DW_FORM_line_strp);
-	    dwarf_uleb128(dwarf_line_section, DW_LNCT_directory_index);
-	    dwarf_uleb128(dwarf_line_section, DW_FORM_udata);
-	    dwarf_uleb128(dwarf_line_section, dwarf_line.filename_size);
-	    for (i = 0; i < dwarf_line.filename_size; i++) {
-	        dwarf_line_strp(dwarf_line_section,
-				dwarf_line.filename_table[i].name);
-	        dwarf_uleb128(dwarf_line_section,
-			      dwarf_line.filename_table[i].dir_entry);
-	    }
-	}
-	else {
-	    int len;
+        /* dwarf_line */
+        if (s1->dwarf >= 5) {
+            dwarf_data1(dwarf_line_section, 1); /* col */
+            dwarf_uleb128(dwarf_line_section, DW_LNCT_path);
+            dwarf_uleb128(dwarf_line_section, DW_FORM_line_strp);
+            dwarf_uleb128(dwarf_line_section, dwarf_line.dir_size);
+            for (i = 0; i < dwarf_line.dir_size; i++)
+                dwarf_line_strp(dwarf_line_section, dwarf_line.dir_table[i]);
+            dwarf_data1(dwarf_line_section, 2); /* col */
+            dwarf_uleb128(dwarf_line_section, DW_LNCT_path);
+            dwarf_uleb128(dwarf_line_section, DW_FORM_line_strp);
+            dwarf_uleb128(dwarf_line_section, DW_LNCT_directory_index);
+            dwarf_uleb128(dwarf_line_section, DW_FORM_udata);
+            dwarf_uleb128(dwarf_line_section, dwarf_line.filename_size);
+            for (i = 0; i < dwarf_line.filename_size; i++) {
+                dwarf_line_strp(dwarf_line_section,
+                                dwarf_line.filename_table[i].name);
+                dwarf_uleb128(dwarf_line_section,
+                              dwarf_line.filename_table[i].dir_entry);
+            }
+        } else {
+            int len;
 
-	    for (i = 0; i < dwarf_line.dir_size; i++) {
-	        len = strlen(dwarf_line.dir_table[i]) + 1;
-	        ptr = section_ptr_add(dwarf_line_section, len);
-	        memmove(ptr, dwarf_line.dir_table[i], len);
-	    }
-	    dwarf_data1(dwarf_line_section, 0); /* end dir */
-	    for (i = 0; i < dwarf_line.filename_size; i++) {
-	        len = strlen(dwarf_line.filename_table[i].name) + 1;
-	        ptr = section_ptr_add(dwarf_line_section, len);
-	        memmove(ptr, dwarf_line.filename_table[i].name, len);
-	        dwarf_uleb128(dwarf_line_section,
-			      dwarf_line.filename_table[i].dir_entry);
-	        dwarf_uleb128(dwarf_line_section, 0); /* time */
-	        dwarf_uleb128(dwarf_line_section, 0); /* size */
-	    }
-	    dwarf_data1(dwarf_line_section, 0); /* end file */
-	}
-	for (i = 0; i < dwarf_line.dir_size; i++)
-	    pecc_free(dwarf_line.dir_table[i]);
-	pecc_free(dwarf_line.dir_table);
-	for (i = 0; i < dwarf_line.filename_size; i++)
-	    pecc_free(dwarf_line.filename_table[i].name);
-	pecc_free(dwarf_line.filename_table);
+            for (i = 0; i < dwarf_line.dir_size; i++) {
+                len = strlen(dwarf_line.dir_table[i]) + 1;
+                ptr = section_ptr_add(dwarf_line_section, len);
+                memmove(ptr, dwarf_line.dir_table[i], len);
+            }
+            dwarf_data1(dwarf_line_section, 0); /* end dir */
+            for (i = 0; i < dwarf_line.filename_size; i++) {
+                len = strlen(dwarf_line.filename_table[i].name) + 1;
+                ptr = section_ptr_add(dwarf_line_section, len);
+                memmove(ptr, dwarf_line.filename_table[i].name, len);
+                dwarf_uleb128(dwarf_line_section,
+                              dwarf_line.filename_table[i].dir_entry);
+                dwarf_uleb128(dwarf_line_section, 0); /* time */
+                dwarf_uleb128(dwarf_line_section, 0); /* size */
+            }
+            dwarf_data1(dwarf_line_section, 0); /* end file */
+        }
+        for (i = 0; i < dwarf_line.dir_size; i++)
+            pecc_free(dwarf_line.dir_table[i]);
+        pecc_free(dwarf_line.dir_table);
+        for (i = 0; i < dwarf_line.filename_size; i++)
+            pecc_free(dwarf_line.filename_table[i].name);
+        pecc_free(dwarf_line.filename_table);
 
-	if (DWARF_SECTIONS) {
-	    if (dwarf_line.seq)
-	        dwarf_line_end_seq(s1, dwarf_line.seq->data_offset);
-	} else {
-	dwarf_line_op(s1, 0); // extended
-	dwarf_uleb128_op(s1, 1); // extended size
-	dwarf_line_op(s1, DW_LNE_end_sequence);
-	}
-	i = (s1->dwarf >= 5) * 2;
-	write32le(&dwarf_line_section->data[dwarf_line.start + 6 + i],
-		  dwarf_line_section->data_offset - dwarf_line.start - (10 + i));
-	if (DWARF_SECTIONS) {
-	    int base = dwarf_line_section->data_offset;
-	    if (dwarf_line.line_size) {
-	        ptr = section_ptr_add(dwarf_line_section, dwarf_line.line_size);
-	        memcpy(ptr, dwarf_line.line_data, dwarf_line.line_size);
-	    }
-	    /* each sequence's DW_LNE_set_address */
-	    for (i = 0; i < dwarf_line.nfix; i++) {
-	        struct dwarf_line_fix *fx = &dwarf_line.fix[i];
-	        addr_t a;
+        if (DWARF_SECTIONS) {
+            if (dwarf_line.seq)
+                dwarf_line_end_seq(s1, dwarf_line.seq->data_offset);
+        } else {
+        dwarf_line_op(s1, 0); // extended
+        dwarf_uleb128_op(s1, 1); // extended size
+        dwarf_line_op(s1, DW_LNE_end_sequence);
+        }
+        i = (s1->dwarf >= 5) * 2;
+        write32le(&dwarf_line_section->data[dwarf_line.start + 6 + i],
+                  dwarf_line_section->data_offset - dwarf_line.start - (10 + i));
+        if (DWARF_SECTIONS) {
+            int base = dwarf_line_section->data_offset;
+            if (dwarf_line.line_size) {
+                ptr = section_ptr_add(dwarf_line_section, dwarf_line.line_size);
+                memcpy(ptr, dwarf_line.line_data, dwarf_line.line_size);
+            }
+            /* each sequence's DW_LNE_set_address */
+            for (i = 0; i < dwarf_line.nfix; i++) {
+                struct dwarf_line_fix *fx = &dwarf_line.fix[i];
+                addr_t a;
 #if SHT_RELX == SHT_RELA
-	        put_elf_reloca(symtab_section, dwarf_line_section, base + fx->offset,
-	                       R_DATA_PTR, fx->sym, fx->addend);
-	        a = 0;
+                put_elf_reloca(symtab_section, dwarf_line_section, base + fx->offset,
+                               R_DATA_PTR, fx->sym, fx->addend);
+                a = 0;
 #else
-	        put_elf_reloca(symtab_section, dwarf_line_section, base + fx->offset,
-	                       R_DATA_PTR, fx->sym, 0);
-	        a = fx->addend;
+                put_elf_reloca(symtab_section, dwarf_line_section, base + fx->offset,
+                               R_DATA_PTR, fx->sym, 0);
+                a = fx->addend;
 #endif
 #if PTR_SIZE == 4
-	        write32le(dwarf_line_section->data + base + fx->offset, a);
+                write32le(dwarf_line_section->data + base + fx->offset, a);
 #else
-	        write64le(dwarf_line_section->data + base + fx->offset, a);
+                write64le(dwarf_line_section->data + base + fx->offset, a);
 #endif
-	    }
-	    pecc_free(dwarf_line.fix);
-	    dwarf_line.fix = NULL;
-	    dwarf_line.nfix = 0;
-	} else {
-	section_ptr_add(dwarf_line_section, 3);
-	dwarf_reloc(dwarf_line_section, section_sym, R_DATA_PTR, 0);
-	ptr = section_ptr_add(dwarf_line_section, dwarf_line.line_size - 3);
-	memmove(ptr - 3, dwarf_line.line_data, dwarf_line.line_size);
-	}
-	pecc_free(dwarf_line.line_data);
-	write32le(dwarf_line_section->data + dwarf_line.start,
-		  dwarf_line_section->data_offset - dwarf_line.start - 4);
+            }
+            pecc_free(dwarf_line.fix);
+            dwarf_line.fix = NULL;
+            dwarf_line.nfix = 0;
+        } else {
+        section_ptr_add(dwarf_line_section, 3);
+        dwarf_reloc(dwarf_line_section, section_sym, R_DATA_PTR, 0);
+        ptr = section_ptr_add(dwarf_line_section, dwarf_line.line_size - 3);
+        memmove(ptr - 3, dwarf_line.line_data, dwarf_line.line_size);
+        }
+        pecc_free(dwarf_line.line_data);
+        write32le(dwarf_line_section->data + dwarf_line.start,
+                  dwarf_line_section->data_offset - dwarf_line.start - 4);
     }
     free_str (dwarf_str);
     free_str (dwarf_line_str);
@@ -1680,46 +1673,46 @@ ST_FUNC void pecc_debug_line(PECCState *s1)
 static void dwarf_line_row(PECCState *s1, int line_num)
 {
     if (s1->dwarf) {
-	int len_pc = (ind - dwarf_line.last_pc) / DWARF_MIN_INSTR_LEN;
-	int len_line = line_num - dwarf_line.last_line;
-	int n = len_pc * DWARF_LINE_RANGE + len_line + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
+        int len_pc = (ind - dwarf_line.last_pc) / DWARF_MIN_INSTR_LEN;
+        int len_line = line_num - dwarf_line.last_line;
+        int n = len_pc * DWARF_LINE_RANGE + len_line + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
 
-	if (dwarf_line.cur_file != dwarf_line.last_file) {
-	    dwarf_line.last_file = dwarf_line.cur_file;
-	    dwarf_line_op(s1, DW_LNS_set_file);
-	    dwarf_uleb128_op(s1, dwarf_line.cur_file);
-	}
-	if (DWARF_SECTIONS && !len_pc && !len_line)
-	    dwarf_line_op(s1, DW_LNS_copy); /* a row where the registers are (line 1 at a sequence's start) */
-	else if (len_pc &&
-	    len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
-	    n >= DWARF_OPCODE_BASE && n <= 255)
+        if (dwarf_line.cur_file != dwarf_line.last_file) {
+            dwarf_line.last_file = dwarf_line.cur_file;
+            dwarf_line_op(s1, DW_LNS_set_file);
+            dwarf_uleb128_op(s1, dwarf_line.cur_file);
+        }
+        if (DWARF_SECTIONS && !len_pc && !len_line)
+            dwarf_line_op(s1, DW_LNS_copy); /* a row where the registers are (line 1 at a sequence's start) */
+        else if (len_pc &&
+            len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
+            n >= DWARF_OPCODE_BASE && n <= 255)
             dwarf_line_op(s1, n);
-	else {
-	    if (len_pc) {
-	        n = len_pc * DWARF_LINE_RANGE + 0 + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
-	        if (n >= DWARF_OPCODE_BASE && n <= 255)
+        else {
+            if (len_pc) {
+                n = len_pc * DWARF_LINE_RANGE + 0 + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
+                if (n >= DWARF_OPCODE_BASE && n <= 255)
                     dwarf_line_op(s1, n);
-		else {
-	            dwarf_line_op(s1, DW_LNS_advance_pc);
-		    dwarf_uleb128_op(s1, len_pc);
-		}
-	    }
-	    if (len_line) {
-	        n = 0 * DWARF_LINE_RANGE + len_line + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
-	        if (len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
-		    n >= DWARF_OPCODE_BASE && n <= 255)
-	            dwarf_line_op(s1, n);
-		else {
-	            dwarf_line_op(s1, DW_LNS_advance_line);
-		    dwarf_sleb128_op(s1, len_line);
+                else {
+                    dwarf_line_op(s1, DW_LNS_advance_pc);
+                    dwarf_uleb128_op(s1, len_pc);
+                }
+            }
+            if (len_line) {
+                n = 0 * DWARF_LINE_RANGE + len_line + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
+                if (len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
+                    n >= DWARF_OPCODE_BASE && n <= 255)
+                    dwarf_line_op(s1, n);
+                else {
+                    dwarf_line_op(s1, DW_LNS_advance_line);
+                    dwarf_sleb128_op(s1, len_line);
                     /* advance by nothing */
-	            dwarf_line_op(s1, DWARF_OPCODE_BASE - DWARF_LINE_BASE);
-		}
-	    }
-	}
-	dwarf_line.last_pc = ind;
-	dwarf_line.last_line = line_num;
+                    dwarf_line_op(s1, DWARF_OPCODE_BASE - DWARF_LINE_BASE);
+                }
+            }
+        }
+        dwarf_line.last_pc = ind;
+        dwarf_line.last_line = line_num;
     }
 }
 
@@ -1863,15 +1856,15 @@ static void fix_debug_forw_hash(PECCState *s1, int global, int start)
 {
     if (s1->dwarf) {
         int i, j, n_hash = global
-		    ? n_debug_forw_hash_global : n_debug_forw_hash_local;
-	struct _debug_forw_hash *hash = global
-	  ? debug_forw_hash_global : debug_forw_hash_local;
+                    ? n_debug_forw_hash_global : n_debug_forw_hash_local;
+        struct _debug_forw_hash *hash = global
+          ? debug_forw_hash_global : debug_forw_hash_local;
 
-	for (i = start; i < n_hash; i++) {
-	    Sym *t = hash[i].type;
-	    int pos = dwarf_info_section->data_offset;
+        for (i = start; i < n_hash; i++) {
+            Sym *t = hash[i].type;
+            int pos = dwarf_info_section->data_offset;
 
-	    dwarf_data1(dwarf_info_section,
+            dwarf_data1(dwarf_info_section,
                         IS_UNION (t->type.t) ? DWARF_ABBREV_UNION_EMPTY_TYPE
                                              : DWARF_ABBREV_STRUCTURE_EMPTY_TYPE);
             dwarf_strp(dwarf_info_section,
@@ -1880,12 +1873,12 @@ static void fix_debug_forw_hash(PECCState *s1, int global, int start)
             dwarf_uleb128(dwarf_info_section, 0);
             dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
             dwarf_uleb128(dwarf_info_section, file->line_num);
-	    for (j = 0; j < hash[i].n_debug_type; j++)
-		write32le(dwarf_info_section->data +
-			  hash[i].debug_type[j],
-			  pos - dwarf_info.start);
-	    pecc_free (hash[i].debug_type);
-	}
+            for (j = 0; j < hash[i].n_debug_type; j++)
+                write32le(dwarf_info_section->data +
+                          hash[i].debug_type[j],
+                          pos - dwarf_info.start);
+            pecc_free (hash[i].debug_type);
+        }
     }
 }
 
@@ -1912,16 +1905,13 @@ ST_FUNC void pecc_debug_block(PECCState *s1, int open, int value)
                 else
                     debug_info->child->next = info;
                 debug_info->child->last = info;
-            }
-            else
+            } else
                 debug_info->child = info;
-        }
-        else
+        } else
             debug_info_root = info;
         debug_info = info;
-    }
-    else {
-	fix_debug_forw_hash(s1, 0, debug_info->last_debug_forw_hash);
+    } else {
+        fix_debug_forw_hash(s1, 0, debug_info->last_debug_forw_hash);
         n_debug_hash_local = debug_info->last_debug_hash;
         n_debug_forw_hash_local = debug_info->last_debug_forw_hash;
         debug_info->end = value;
@@ -1934,9 +1924,9 @@ static int check_global(Sym *t)
     Sym *g = local_stack;
 
     while (g) {
-	if (t == g)
-	    return 0;
-	g = g->prev;
+        if (t == g)
+            return 0;
+        g = g->prev;
     }
     return 1;
 }
@@ -1951,22 +1941,22 @@ static int pecc_debug_find(PECCState *s1, Sym *t)
     if ((t->type.t & VT_BTYPE) == VT_STRUCT && t->c == -1) {
         forw_hash = g ? &debug_forw_hash_global : &debug_forw_hash_local;
         n_forw_hash = g ? &n_debug_forw_hash_global : &n_debug_forw_hash_local;
-	for (i = 0; i < *n_forw_hash; i++)
+        for (i = 0; i < *n_forw_hash; i++)
             if (t == (*forw_hash)[i].type)
-		return 0;
-	*forw_hash = (struct _debug_forw_hash *)
+                return 0;
+        *forw_hash = (struct _debug_forw_hash *)
             pecc_realloc (*forw_hash,
                          (*n_forw_hash + 1) * sizeof(**forw_hash));
         (*forw_hash)[*n_forw_hash].n_debug_type = 0;
         (*forw_hash)[*n_forw_hash].debug_type = NULL;
         (*forw_hash)[(*n_forw_hash)++].type = t;
-	return 0;
+        return 0;
     }
     hash = g ? debug_hash_global : debug_hash_local;
     n_hash = g ? n_debug_hash_global : n_debug_hash_local;
     for (i = 0; i < n_hash; i++)
         if (t == hash[i].type)
-	    return hash[i].debug_type;
+            return hash[i].debug_type;
     return -1;
 }
 
@@ -1979,46 +1969,46 @@ static void pecc_debug_check_forw(PECCState *s1, Sym *t, int debug_type)
         int n_forw_hash;
         struct _debug_forw_hash **forw_hash;
 
-	for (i = g; i <= 1; i++) {
+        for (i = g; i <= 1; i++) {
             forw_hash = i ? &debug_forw_hash_global : &debug_forw_hash_local;
             n_forw_hash = i ? n_debug_forw_hash_global : n_debug_forw_hash_local;
-	    for (j = 0; j < n_forw_hash; j++)
+            for (j = 0; j < n_forw_hash; j++)
                 if (t->type.ref == (*forw_hash)[j].type) {
-		    (*forw_hash)[j].debug_type =
-		        pecc_realloc((*forw_hash)[j].debug_type,
-				    ((*forw_hash)[j].n_debug_type + 1) * sizeof(int));
-		    (*forw_hash)[j].debug_type[(*forw_hash)[j].n_debug_type++] =
-		        debug_type;
-		    return;
+                    (*forw_hash)[j].debug_type =
+                        pecc_realloc((*forw_hash)[j].debug_type,
+                                    ((*forw_hash)[j].n_debug_type + 1) * sizeof(int));
+                    (*forw_hash)[j].debug_type[(*forw_hash)[j].n_debug_type++] =
+                        debug_type;
+                    return;
                 }
-	}
+        }
     }
 }
 
 ST_FUNC void pecc_debug_fix_forw(PECCState *s1, CType *t)
 {
     if (!(s1->do_debug & 2))
-	return;
+        return;
     if ((t->t & VT_BTYPE) == VT_STRUCT && t->ref->c != -1) {
         int i, j, debug_type, g = check_global(t->ref);
         int *n_forw_hash;
         struct _debug_forw_hash **forw_hash;
         forw_hash = g ? &debug_forw_hash_global : &debug_forw_hash_local;
         n_forw_hash = g ? &n_debug_forw_hash_global : &n_debug_forw_hash_local;
-	for (i = 0; i < *n_forw_hash; i++)
-	    if (t->ref == (*forw_hash)[i].type) {
-		Sym sym = {0}; sym .type = *t ;
+        for (i = 0; i < *n_forw_hash; i++)
+            if (t->ref == (*forw_hash)[i].type) {
+                Sym sym = {0}; sym .type = *t ;
 
-		debug_type = pecc_get_dwarf_info(s1, &sym);
-		for (j = 0; j < (*forw_hash)[i].n_debug_type; j++)
-		    write32le(dwarf_info_section->data +
-			      (*forw_hash)[i].debug_type[j],
-			      debug_type - dwarf_info.start);
-		pecc_free((*forw_hash)[i].debug_type);
-		(*n_forw_hash)--;
-		for (; i < *n_forw_hash; i++)
-		    (*forw_hash)[i] = (*forw_hash)[i + 1];
-	    }
+                debug_type = pecc_get_dwarf_info(s1, &sym);
+                for (j = 0; j < (*forw_hash)[i].n_debug_type; j++)
+                    write32le(dwarf_info_section->data +
+                              (*forw_hash)[i].debug_type[j],
+                              debug_type - dwarf_info.start);
+                pecc_free((*forw_hash)[i].debug_type);
+                (*n_forw_hash)--;
+                for (; i < *n_forw_hash; i++)
+                    (*forw_hash)[i] = (*forw_hash)[i + 1];
+            }
     }
 }
 
@@ -2031,8 +2021,8 @@ static int pecc_debug_add(PECCState *s1, Sym *t)
     hash = g ? &debug_hash_global : &debug_hash_local;
     n_hash = g ? &n_debug_hash_global : &n_debug_hash_local;
     *hash = (struct _debug_hash *)
-	pecc_realloc (*hash,
-		     (*n_hash + 1) * sizeof(**hash));
+        pecc_realloc (*hash,
+                     (*n_hash + 1) * sizeof(**hash));
     (*hash)[*n_hash].debug_type = offset;
     (*hash)[(*n_hash)++].type = t;
     return offset;
@@ -2056,8 +2046,8 @@ static int remove_type_info(int type)
         if ((type & VT_BTYPE) != VT_BYTE)
             type &= ~VT_DEFSIGN;
         if (!(type & VT_BITFIELD) && (type & VT_STRUCT_MASK) > VT_ENUM)
-	    type &= ~VT_STRUCT_MASK;
-	return type;
+            type &= ~VT_STRUCT_MASK;
+        return type;
 }
 
 static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
@@ -2080,136 +2070,133 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
     }
     if ((type & VT_BTYPE) == VT_STRUCT) {
         t = t->type.ref;
-	debug_type = pecc_debug_find(s1, t);
-	if (debug_type == -1) {
-	    int pos_sib = 0, i, *pos_type;
+        debug_type = pecc_debug_find(s1, t);
+        if (debug_type == -1) {
+            int pos_sib = 0, i, *pos_type;
 
-	    debug_type = pecc_debug_add(s1, t);
-	    e = t;
-	    i = 0;
-	    while (e->next) {
-		e = e->next;
-		if (STRUCT_NODEBUG(e))
-		    continue;
-		i++;
-	    }
-	    pos_type = (int *) pecc_malloc(i * sizeof(int));
-	    dwarf_data1(dwarf_info_section,
-			IS_UNION (t->type.t)
-		        ? t->next ? DWARF_ABBREV_UNION_TYPE
-				  : DWARF_ABBREV_UNION_EMPTY_TYPE
-		        : t->next ? DWARF_ABBREV_STRUCTURE_TYPE
-				  : DWARF_ABBREV_STRUCTURE_EMPTY_TYPE);
-	    dwarf_strp(dwarf_info_section,
-                       (t->v & ~SYM_STRUCT) >= SYM_FIRST_ANOM
-                       ? "" : get_tok_str(t->v, NULL));
-	    dwarf_uleb128(dwarf_info_section, t->c);
-	    dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
-	    dwarf_uleb128(dwarf_info_section, file->line_num);
-	    if (t->next) {
-	        pos_sib = dwarf_info_section->data_offset;
-	        dwarf_data4(dwarf_info_section, 0);
-	    }
-	    e = t;
-	    i = 0;
+            debug_type = pecc_debug_add(s1, t);
+            e = t;
+            i = 0;
             while (e->next) {
                 e = e->next;
-		if (STRUCT_NODEBUG(e))
-		    continue;
-	        dwarf_data1(dwarf_info_section,
-			    e->type.t & VT_BITFIELD ? DWARF_ABBREV_MEMBER_BF
-						    : DWARF_ABBREV_MEMBER);
-		dwarf_strp(dwarf_info_section,
-			   get_tok_str(e->v, NULL));
-		dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
-		dwarf_uleb128(dwarf_info_section, file->line_num);
-		pos_type[i++] = dwarf_info_section->data_offset;
-		dwarf_data4(dwarf_info_section, 0);
+                if (STRUCT_NODEBUG(e))
+                    continue;
+                i++;
+            }
+            pos_type = (int *) pecc_malloc(i * sizeof(int));
+            dwarf_data1(dwarf_info_section,
+                        IS_UNION (t->type.t)
+                        ? t->next ? DWARF_ABBREV_UNION_TYPE
+                                  : DWARF_ABBREV_UNION_EMPTY_TYPE
+                        : t->next ? DWARF_ABBREV_STRUCTURE_TYPE
+                                  : DWARF_ABBREV_STRUCTURE_EMPTY_TYPE);
+            dwarf_strp(dwarf_info_section,
+                       (t->v & ~SYM_STRUCT) >= SYM_FIRST_ANOM
+                       ? "" : get_tok_str(t->v, NULL));
+            dwarf_uleb128(dwarf_info_section, t->c);
+            dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
+            dwarf_uleb128(dwarf_info_section, file->line_num);
+            if (t->next) {
+                pos_sib = dwarf_info_section->data_offset;
+                dwarf_data4(dwarf_info_section, 0);
+            }
+            e = t;
+            i = 0;
+            while (e->next) {
+                e = e->next;
+                if (STRUCT_NODEBUG(e))
+                    continue;
+                dwarf_data1(dwarf_info_section,
+                            e->type.t & VT_BITFIELD ? DWARF_ABBREV_MEMBER_BF
+                                                    : DWARF_ABBREV_MEMBER);
+                dwarf_strp(dwarf_info_section,
+                           get_tok_str(e->v, NULL));
+                dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
+                dwarf_uleb128(dwarf_info_section, file->line_num);
+                pos_type[i++] = dwarf_info_section->data_offset;
+                dwarf_data4(dwarf_info_section, 0);
                 if (e->type.t & VT_BITFIELD) {
                     int pos = e->c * 8 + BIT_POS(e->type.t);
                     int size = BIT_SIZE(e->type.t);
 
-		    dwarf_uleb128(dwarf_info_section, size);
-		    dwarf_uleb128(dwarf_info_section, pos);
-		}
-		else
-		    dwarf_uleb128(dwarf_info_section, e->c);
-	    }
-	    if (t->next) {
-	        dwarf_data1(dwarf_info_section, 0);
-	        write32le(dwarf_info_section->data + pos_sib,
-		          dwarf_info_section->data_offset - dwarf_info.start);
-	    }
-	    e = t;
-	    i = 0;
-	    while (e->next) {
-		e = e->next;
-		if (STRUCT_NODEBUG(e))
-		    continue;
-		type = pecc_get_dwarf_info(s1, e);
-		pecc_debug_check_forw(s1, e, pos_type[i]);
-		write32le(dwarf_info_section->data + pos_type[i++],
-			  type - dwarf_info.start);
-	    }
-	    pecc_free(pos_type);
-        }
-    }
-    else if (IS_ENUM(type)) {
-        t = t->type.ref;
-	debug_type = pecc_debug_find(s1, t);
-	if (debug_type == -1) {
-	    int pos_sib, pos_type;
-	    Sym sym = {0}; sym.type.t = VT_INT | (type & VT_UNSIGNED);
-
-	    pos_type = pecc_get_dwarf_info(s1, &sym);
-	    debug_type = pecc_debug_add(s1, t);
-	    dwarf_data1(dwarf_info_section, DWARF_ABBREV_ENUMERATION_TYPE);
-	    dwarf_strp(dwarf_info_section,
-                       (t->v & ~SYM_STRUCT) >= SYM_FIRST_ANOM
-                       ? "" : get_tok_str(t->v, NULL));
-	    dwarf_data1(dwarf_info_section,
-		        type & VT_UNSIGNED ? DW_ATE_unsigned : DW_ATE_signed );
-	    dwarf_data1(dwarf_info_section, 4);
-	    dwarf_data4(dwarf_info_section, pos_type - dwarf_info.start);
-	    dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
-	    dwarf_uleb128(dwarf_info_section, file->line_num);
-	    pos_sib = dwarf_info_section->data_offset;
-	    dwarf_data4(dwarf_info_section, 0);
-	    e = t;
+                    dwarf_uleb128(dwarf_info_section, size);
+                    dwarf_uleb128(dwarf_info_section, pos);
+                } else
+                    dwarf_uleb128(dwarf_info_section, e->c);
+            }
+            if (t->next) {
+                dwarf_data1(dwarf_info_section, 0);
+                write32le(dwarf_info_section->data + pos_sib,
+                          dwarf_info_section->data_offset - dwarf_info.start);
+            }
+            e = t;
+            i = 0;
             while (e->next) {
                 e = e->next;
-	        dwarf_data1(dwarf_info_section,
-			type & VT_UNSIGNED ? DWARF_ABBREV_ENUMERATOR_UNSIGNED
-					   : DWARF_ABBREV_ENUMERATOR_SIGNED);
-	        dwarf_strp(dwarf_info_section,
+                if (STRUCT_NODEBUG(e))
+                    continue;
+                type = pecc_get_dwarf_info(s1, e);
+                pecc_debug_check_forw(s1, e, pos_type[i]);
+                write32le(dwarf_info_section->data + pos_type[i++],
+                          type - dwarf_info.start);
+            }
+            pecc_free(pos_type);
+        }
+    } else if (IS_ENUM(type)) {
+        t = t->type.ref;
+        debug_type = pecc_debug_find(s1, t);
+        if (debug_type == -1) {
+            int pos_sib, pos_type;
+            Sym sym = {0}; sym.type.t = VT_INT | (type & VT_UNSIGNED);
+
+            pos_type = pecc_get_dwarf_info(s1, &sym);
+            debug_type = pecc_debug_add(s1, t);
+            dwarf_data1(dwarf_info_section, DWARF_ABBREV_ENUMERATION_TYPE);
+            dwarf_strp(dwarf_info_section,
+                       (t->v & ~SYM_STRUCT) >= SYM_FIRST_ANOM
+                       ? "" : get_tok_str(t->v, NULL));
+            dwarf_data1(dwarf_info_section,
+                        type & VT_UNSIGNED ? DW_ATE_unsigned : DW_ATE_signed );
+            dwarf_data1(dwarf_info_section, 4);
+            dwarf_data4(dwarf_info_section, pos_type - dwarf_info.start);
+            dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
+            dwarf_uleb128(dwarf_info_section, file->line_num);
+            pos_sib = dwarf_info_section->data_offset;
+            dwarf_data4(dwarf_info_section, 0);
+            e = t;
+            while (e->next) {
+                e = e->next;
+                dwarf_data1(dwarf_info_section,
+                        type & VT_UNSIGNED ? DWARF_ABBREV_ENUMERATOR_UNSIGNED
+                                           : DWARF_ABBREV_ENUMERATOR_SIGNED);
+                dwarf_strp(dwarf_info_section,
                            (e->v & ~SYM_FIELD) >= SYM_FIRST_ANOM
                            ? "" : get_tok_str(e->v, NULL));
-		if (type & VT_UNSIGNED)
-	            dwarf_uleb128(dwarf_info_section, e->enum_val);
-		else
-	            dwarf_sleb128(dwarf_info_section, e->enum_val);
+                if (type & VT_UNSIGNED)
+                    dwarf_uleb128(dwarf_info_section, e->enum_val);
+                else
+                    dwarf_sleb128(dwarf_info_section, e->enum_val);
             }
-	    dwarf_data1(dwarf_info_section, 0);
-	    write32le(dwarf_info_section->data + pos_sib,
-		      dwarf_info_section->data_offset - dwarf_info.start);
-	}
-    }
-    else if ((type & VT_BTYPE) != VT_FUNC) {
+            dwarf_data1(dwarf_info_section, 0);
+            write32le(dwarf_info_section->data + pos_sib,
+                      dwarf_info_section->data_offset - dwarf_info.start);
+        }
+    } else if ((type & VT_BTYPE) != VT_FUNC) {
         type &= ~VT_STRUCT_MASK;
         for (i = 1; i <= N_DEFAULT_DEBUG; i++)
             if (default_debug[i - 1].type == type)
                 break;
         if (i > N_DEFAULT_DEBUG)
             return 0;
-	debug_type = dwarf_info.base_type_used[i - 1];
-	if (debug_type == 0) {
-	    debug_type = dwarf_info_section->data_offset;
-	    dwarf_data1(dwarf_info_section, DWARF_ABBREV_BASE_TYPE);
-	    dwarf_uleb128(dwarf_info_section, default_debug[i - 1].size);
-	    dwarf_data1(dwarf_info_section, default_debug[i - 1].encoding);
-	    dwarf_strp(dwarf_info_section, default_debug[i - 1].name);
-	    dwarf_info.base_type_used[i - 1] = debug_type;
-	}
+        debug_type = dwarf_info.base_type_used[i - 1];
+        if (debug_type == 0) {
+            debug_type = dwarf_info_section->data_offset;
+            dwarf_data1(dwarf_info_section, DWARF_ABBREV_BASE_TYPE);
+            dwarf_uleb128(dwarf_info_section, default_debug[i - 1].size);
+            dwarf_data1(dwarf_info_section, default_debug[i - 1].encoding);
+            dwarf_strp(dwarf_info_section, default_debug[i - 1].name);
+            dwarf_info.base_type_used[i - 1] = debug_type;
+        }
     }
     retval = debug_type;
     e = NULL;
@@ -2217,119 +2204,116 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
     for (;;) {
         type = remove_type_info (t->type.t);
         if (type == VT_PTR) {
-	    i = dwarf_info_section->data_offset;
-	    if (retval == debug_type)
-		retval = i;
-	    dwarf_data1(dwarf_info_section, DWARF_ABBREV_POINTER);
-	    dwarf_data1(dwarf_info_section, PTR_SIZE);
-	    if (last_pos != -1) {
-		pecc_debug_check_forw(s1, e, last_pos);
-		write32le(dwarf_info_section->data + last_pos,
-			  i - dwarf_info.start);
-	    }
-	    last_pos = dwarf_info_section->data_offset;
-	    e = t->type.ref;
-	    dwarf_data4(dwarf_info_section, 0);
-	}
-        else if (type == (VT_PTR | VT_ARRAY)) {
-	    int sib_pos, sub_type;
+            i = dwarf_info_section->data_offset;
+            if (retval == debug_type)
+                retval = i;
+            dwarf_data1(dwarf_info_section, DWARF_ABBREV_POINTER);
+            dwarf_data1(dwarf_info_section, PTR_SIZE);
+            if (last_pos != -1) {
+                pecc_debug_check_forw(s1, e, last_pos);
+                write32le(dwarf_info_section->data + last_pos,
+                          i - dwarf_info.start);
+            }
+            last_pos = dwarf_info_section->data_offset;
+            e = t->type.ref;
+            dwarf_data4(dwarf_info_section, 0);
+        } else if (type == (VT_PTR | VT_ARRAY)) {
+            int sib_pos, sub_type;
 #if LONG_SIZE == 4
-	    Sym sym = {0}; sym.type.t = VT_LONG | VT_INT | VT_UNSIGNED;
+            Sym sym = {0}; sym.type.t = VT_LONG | VT_INT | VT_UNSIGNED;
 #else
-	    Sym sym = {0}; sym.type.t = VT_LLONG | VT_LONG | VT_UNSIGNED;
+            Sym sym = {0}; sym.type.t = VT_LLONG | VT_LONG | VT_UNSIGNED;
 #endif
 
-	    sub_type = pecc_get_dwarf_info(s1, &sym);
-	    i = dwarf_info_section->data_offset;
-	    if (retval == debug_type)
-		retval = i;
-	    dwarf_data1(dwarf_info_section, DWARF_ABBREV_ARRAY_TYPE);
-	    if (last_pos != -1) {
-		pecc_debug_check_forw(s1, e, last_pos);
-		write32le(dwarf_info_section->data + last_pos,
-			  i - dwarf_info.start);
-	    }
-	    last_pos = dwarf_info_section->data_offset;
-	    e = t->type.ref;
-	    dwarf_data4(dwarf_info_section, 0);
-	    sib_pos = dwarf_info_section->data_offset;
-	    dwarf_data4(dwarf_info_section, 0);
-	    for (;;) {
-	        dwarf_data1(dwarf_info_section, DWARF_ABBREV_SUBRANGE_TYPE);
-	        dwarf_data4(dwarf_info_section, sub_type - dwarf_info.start);
-	        dwarf_uleb128(dwarf_info_section, t->type.ref->c - 1);
-		s = t->type.ref;
-		type = s->type.t & ~(VT_STORAGE | VT_QUAL);
-		if (type != (VT_PTR | VT_ARRAY))
-		    break;
-		t = s;
-	    }
-	    dwarf_data1(dwarf_info_section, 0);
-	    write32le(dwarf_info_section->data + sib_pos,
-		      dwarf_info_section->data_offset - dwarf_info.start);
-	}
-        else if (type == VT_FUNC) {
-	    int sib_pos = 0, *pos_type;
-	    Sym *f;
+            sub_type = pecc_get_dwarf_info(s1, &sym);
+            i = dwarf_info_section->data_offset;
+            if (retval == debug_type)
+                retval = i;
+            dwarf_data1(dwarf_info_section, DWARF_ABBREV_ARRAY_TYPE);
+            if (last_pos != -1) {
+                pecc_debug_check_forw(s1, e, last_pos);
+                write32le(dwarf_info_section->data + last_pos,
+                          i - dwarf_info.start);
+            }
+            last_pos = dwarf_info_section->data_offset;
+            e = t->type.ref;
+            dwarf_data4(dwarf_info_section, 0);
+            sib_pos = dwarf_info_section->data_offset;
+            dwarf_data4(dwarf_info_section, 0);
+            for (;;) {
+                dwarf_data1(dwarf_info_section, DWARF_ABBREV_SUBRANGE_TYPE);
+                dwarf_data4(dwarf_info_section, sub_type - dwarf_info.start);
+                dwarf_uleb128(dwarf_info_section, t->type.ref->c - 1);
+                s = t->type.ref;
+                type = s->type.t & ~(VT_STORAGE | VT_QUAL);
+                if (type != (VT_PTR | VT_ARRAY))
+                    break;
+                t = s;
+            }
+            dwarf_data1(dwarf_info_section, 0);
+            write32le(dwarf_info_section->data + sib_pos,
+                      dwarf_info_section->data_offset - dwarf_info.start);
+        } else if (type == VT_FUNC) {
+            int sib_pos = 0, *pos_type;
+            Sym *f;
 
-	    i = dwarf_info_section->data_offset;
-	    debug_type = pecc_get_dwarf_info(s1, t->type.ref);
-	    if (retval == debug_type)
-		retval = i;
-	    dwarf_data1(dwarf_info_section,
-			t->type.ref->next ? DWARF_ABBREV_SUBROUTINE_TYPE
-					  : DWARF_ABBREV_SUBROUTINE_EMPTY_TYPE);
-	    if (last_pos != -1) {
-		pecc_debug_check_forw(s1, e, last_pos);
-		write32le(dwarf_info_section->data + last_pos,
-			  i - dwarf_info.start);
-	    }
-	    last_pos = dwarf_info_section->data_offset;
-	    e = t->type.ref;
-	    dwarf_data4(dwarf_info_section, 0);
-	    if (t->type.ref->next) {
-	        sib_pos = dwarf_info_section->data_offset;
-	        dwarf_data4(dwarf_info_section, 0);
-	    }
-	    f = t->type.ref;
-	    i = 0;
-	    while (f->next) {
-		f = f->next;
-		i++;
-	    }
-	    pos_type = (int *) pecc_malloc(i * sizeof(int));
-	    f = t->type.ref;
-	    i = 0;
-	    while (f->next) {
-		f = f->next;
-	        dwarf_data1(dwarf_info_section, DWARF_ABBREV_FORMAL_PARAMETER2);
-		pos_type[i++] = dwarf_info_section->data_offset;
-	        dwarf_data4(dwarf_info_section, 0);
-	    }
-	    if (t->type.ref->next) {
-	        dwarf_data1(dwarf_info_section, 0);
-	        write32le(dwarf_info_section->data + sib_pos,
-		          dwarf_info_section->data_offset - dwarf_info.start);
-	    }
-	    f = t->type.ref;
-	    i = 0;
-	    while (f->next) {
-		f = f->next;
-		type = pecc_get_dwarf_info(s1, f);
-		pecc_debug_check_forw(s1, f, pos_type[i]);
-	        write32le(dwarf_info_section->data + pos_type[i++],
+            i = dwarf_info_section->data_offset;
+            debug_type = pecc_get_dwarf_info(s1, t->type.ref);
+            if (retval == debug_type)
+                retval = i;
+            dwarf_data1(dwarf_info_section,
+                        t->type.ref->next ? DWARF_ABBREV_SUBROUTINE_TYPE
+                                          : DWARF_ABBREV_SUBROUTINE_EMPTY_TYPE);
+            if (last_pos != -1) {
+                pecc_debug_check_forw(s1, e, last_pos);
+                write32le(dwarf_info_section->data + last_pos,
+                          i - dwarf_info.start);
+            }
+            last_pos = dwarf_info_section->data_offset;
+            e = t->type.ref;
+            dwarf_data4(dwarf_info_section, 0);
+            if (t->type.ref->next) {
+                sib_pos = dwarf_info_section->data_offset;
+                dwarf_data4(dwarf_info_section, 0);
+            }
+            f = t->type.ref;
+            i = 0;
+            while (f->next) {
+                f = f->next;
+                i++;
+            }
+            pos_type = (int *) pecc_malloc(i * sizeof(int));
+            f = t->type.ref;
+            i = 0;
+            while (f->next) {
+                f = f->next;
+                dwarf_data1(dwarf_info_section, DWARF_ABBREV_FORMAL_PARAMETER2);
+                pos_type[i++] = dwarf_info_section->data_offset;
+                dwarf_data4(dwarf_info_section, 0);
+            }
+            if (t->type.ref->next) {
+                dwarf_data1(dwarf_info_section, 0);
+                write32le(dwarf_info_section->data + sib_pos,
+                          dwarf_info_section->data_offset - dwarf_info.start);
+            }
+            f = t->type.ref;
+            i = 0;
+            while (f->next) {
+                f = f->next;
+                type = pecc_get_dwarf_info(s1, f);
+                pecc_debug_check_forw(s1, f, pos_type[i]);
+                write32le(dwarf_info_section->data + pos_type[i++],
                           type - dwarf_info.start);
-	    }
-	    pecc_free(pos_type);
-        }
-        else {
-	    if (last_pos != -1) {
-		pecc_debug_check_forw(s1, e, last_pos);
-		write32le(dwarf_info_section->data + last_pos,
-			  debug_type - dwarf_info.start);
-	    }
+            }
+            pecc_free(pos_type);
+        } else {
+            if (last_pos != -1) {
+                pecc_debug_check_forw(s1, e, last_pos);
+                write32le(dwarf_info_section->data + last_pos,
+                          debug_type - dwarf_info.start);
+            }
             break;
-	}
+        }
         t = t->type.ref;
     }
     return retval;
@@ -2371,41 +2355,41 @@ static void pecc_debug_finish (PECCState *s1, struct _debug_info *cur, int top)
             for (i = cur->n_sym - 1; i >= 0; i--) {
                 struct debug_sym *s = &cur->sym[i];
 
-		dwarf_data1(dwarf_info_section,
+                dwarf_data1(dwarf_info_section,
                             s->param
-			    ? DWARF_ABBREV_FORMAL_PARAMETER
-			    : DWARF_ABBREV_VARIABLE_LOCAL);
+                            ? DWARF_ABBREV_FORMAL_PARAMETER
+                            : DWARF_ABBREV_VARIABLE_LOCAL);
                 dwarf_strp(dwarf_info_section, s->str);
                 dwarf_data4(dwarf_info_section, s->info - dwarf_info.start);
 #ifdef PECC_REGVARS
-		if (RV_IS(s->value) && s1->dState->ir.noregs) {
-		    /* the IR wrote the function again: no location */
+                if (RV_IS(s->value) && s1->dState->ir.noregs) {
+                    /* the IR wrote the function again: no location */
                     dwarf_data1(dwarf_info_section, 0);
-		} else if (RV_IS(s->value)) {
-		    /* pecc, OPTI_REGVARS: a register variable is
-		       in its register (DWARF numbers rsi and rdi other than pecc:
-		       rv_dwarf_reg) */
+                } else if (RV_IS(s->value)) {
+                    /* pecc, OPTI_REGVARS: a register variable is
+                       in its register (DWARF numbers rsi and rdi other than pecc:
+                       rv_dwarf_reg) */
                     dwarf_data1(dwarf_info_section, 1);
                     dwarf_data1(dwarf_info_section,
                                 DW_OP_reg0 + rv_dwarf_reg((int)((s->value - RV_BASE) >> 16)));
-		} else
+                } else
 #endif
-		if (s1->dState->ir.noregs && ir_dbg_is_dead(s1, (long)s->value)) {
-		    /* the IR made it values: no location */
+                if (s1->dState->ir.noregs && ir_dbg_is_dead(s1, (long)s->value)) {
+                    /* the IR made it values: no location */
                     dwarf_data1(dwarf_info_section, 0);
-		} else {
-		    /* param/local */
+                } else {
+                    /* param/local */
                     dwarf_data1(dwarf_info_section, dwarf_sleb128_size((long)s->value) + 1);
                     dwarf_data1(dwarf_info_section, DW_OP_fbreg);
                     dwarf_sleb128(dwarf_info_section, (long)s->value);
-		}
-		pecc_free (s->str);
+                }
+                pecc_free (s->str);
             }
             pecc_free (cur->sym);
             if (top)
                 pecc_debug_dwarf_block(s1, cur, children);
             pecc_debug_finish (s1, cur->child, 0);
-	    if (children)
+            if (children)
                 dwarf_data1(dwarf_info_section, 0);
         }
         pecc_free (cur);
@@ -2424,8 +2408,8 @@ ST_FUNC void pecc_add_debug_info(PECCState *s1, Sym *s, Sym *e)
     for (; s != e; s = s->prev) {
         if (!s->v || (s->r & VT_VALMASK) != VT_LOCAL)
             continue;
-	pecc_debug_local(s1, get_tok_str(s->v, NULL), param, s->c,
-			 pecc_get_dwarf_info(s1, s));
+        pecc_debug_local(s1, get_tok_str(s->v, NULL), param, s->c,
+                         pecc_get_dwarf_info(s1, s));
     }
 }
 
@@ -2444,7 +2428,7 @@ ST_FUNC void pecc_debug_funcstart(PECCState *s1, Sym *sym)
     pecc_debug_block(s1, 1, ind - func_ind);
     f = put_new_file(s1);
     if (!f)
-	return;
+        return;
 
     pecc_debug_line(s1);
     dwarf_info.func = sym;
@@ -2460,7 +2444,7 @@ ST_FUNC void pecc_debug_prolog_epilog(PECCState *s1, int value)
         return;
     ir_dbg_note(s1, value == 0 ? IR_DBG_PROLOGUE : IR_DBG_EPILOGUE, ind, 0, 0);
     dwarf_line_op(s1, value == 0 ? DW_LNS_set_prologue_end
-				 : DW_LNS_set_epilogue_begin);
+                                 : DW_LNS_set_epilogue_begin);
 }
 
 /* put function size */
@@ -2484,18 +2468,18 @@ ST_FUNC void pecc_debug_funcend(PECCState *s1, int size)
     pecc_debug_block(s1, 0, size);
     {
         int func_sib = 0;
-	Sym *sym = dwarf_info.func;
-	int n_debug_info = pecc_get_dwarf_info(s1, sym->type.ref);
+        Sym *sym = dwarf_info.func;
+        int n_debug_info = pecc_get_dwarf_info(s1, sym->type.ref);
 
         dwarf_data1(dwarf_info_section,
-	    sym->type.t & VT_STATIC ? DWARF_ABBREV_SUBPROGRAM_STATIC
-				    : DWARF_ABBREV_SUBPROGRAM_EXTERNAL);
+            sym->type.t & VT_STATIC ? DWARF_ABBREV_SUBPROGRAM_STATIC
+                                    : DWARF_ABBREV_SUBPROGRAM_EXTERNAL);
         if ((sym->type.t & VT_STATIC) == 0)
             dwarf_data1(dwarf_info_section, 1);
         dwarf_strp(dwarf_info_section, funcname);
         dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
         dwarf_uleb128(dwarf_info_section, dwarf_info.line);
-	pecc_debug_check_forw(s1, sym->type.ref, dwarf_info_section->data_offset);
+        pecc_debug_check_forw(s1, sym->type.ref, dwarf_info_section->data_offset);
         dwarf_data4(dwarf_info_section, n_debug_info - dwarf_info.start);
         dwarf_reloc_data(dwarf_info_section, dwarf_info.func_sym, R_DATA_PTR,
                          func_ind, PTR_SIZE); // low_pc
@@ -2515,7 +2499,7 @@ ST_FUNC void pecc_debug_funcend(PECCState *s1, int size)
         dwarf_data1(dwarf_info_section, DW_OP_call_frame_cfa);
 #endif
         pecc_debug_finish (s1, debug_info_root, 1);
-	dwarf_data1(dwarf_info_section, 0);
+        dwarf_data1(dwarf_info_section, 0);
         write32le(dwarf_info_section->data + func_sib,
                   dwarf_info_section->data_offset - dwarf_info.start);
     }
@@ -2523,7 +2507,6 @@ ST_FUNC void pecc_debug_funcend(PECCState *s1, int size)
     s1->dState->ir.noregs = 0;
     s1->dState->ir.ndead = 0;
 }
-
 
 ST_FUNC void pecc_debug_extern_sym(PECCState *s1, Sym *sym, int sh_num, int sym_bind, int sym_type)
 {
@@ -2536,25 +2519,25 @@ ST_FUNC void pecc_debug_extern_sym(PECCState *s1, Sym *sym, int sh_num, int sym_
         int debug_type;
 
         debug_type = pecc_get_dwarf_info(s1, sym);
-	dwarf_data1(dwarf_info_section,
-		    sym_bind == STB_GLOBAL
-		    ? DWARF_ABBREV_VARIABLE_EXTERNAL
-		    : DWARF_ABBREV_VARIABLE_STATIC);
-	dwarf_strp(dwarf_info_section, get_tok_str(sym->v, NULL));
-	dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
-	dwarf_uleb128(dwarf_info_section, file->line_num);
-	pecc_debug_check_forw(s1, sym, dwarf_info_section->data_offset);
-	dwarf_data4(dwarf_info_section, debug_type - dwarf_info.start);
-	if (sym_bind == STB_GLOBAL)
-	    dwarf_data1(dwarf_info_section, 1);
-	dwarf_data1(dwarf_info_section, PTR_SIZE + 1);
-	dwarf_data1(dwarf_info_section, DW_OP_addr);
-	greloca(dwarf_info_section, sym, dwarf_info_section->data_offset,
-		R_DATA_PTR, 0);
+        dwarf_data1(dwarf_info_section,
+                    sym_bind == STB_GLOBAL
+                    ? DWARF_ABBREV_VARIABLE_EXTERNAL
+                    : DWARF_ABBREV_VARIABLE_STATIC);
+        dwarf_strp(dwarf_info_section, get_tok_str(sym->v, NULL));
+        dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
+        dwarf_uleb128(dwarf_info_section, file->line_num);
+        pecc_debug_check_forw(s1, sym, dwarf_info_section->data_offset);
+        dwarf_data4(dwarf_info_section, debug_type - dwarf_info.start);
+        if (sym_bind == STB_GLOBAL)
+            dwarf_data1(dwarf_info_section, 1);
+        dwarf_data1(dwarf_info_section, PTR_SIZE + 1);
+        dwarf_data1(dwarf_info_section, DW_OP_addr);
+        greloca(dwarf_info_section, sym, dwarf_info_section->data_offset,
+                R_DATA_PTR, 0);
 #if PTR_SIZE == 4
-	dwarf_data4(dwarf_info_section, 0);
+        dwarf_data4(dwarf_info_section, 0);
 #else
-	dwarf_data8(dwarf_info_section, 0);
+        dwarf_data8(dwarf_info_section, 0);
 #endif
     }
 }
@@ -2565,20 +2548,19 @@ ST_FUNC void pecc_debug_typedef(PECCState *s1, Sym *sym)
         return;
 
     {
-	int debug_type;
+        int debug_type;
 
         debug_type = pecc_get_dwarf_info(s1, sym);
-	if (debug_type != -1) {
-	    dwarf_data1(dwarf_info_section, DWARF_ABBREV_TYPEDEF);
-	    dwarf_strp(dwarf_info_section, get_tok_str(sym->v, NULL));
-	    dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
-	    dwarf_uleb128(dwarf_info_section, file->line_num);
-	    pecc_debug_check_forw(s1, sym, dwarf_info_section->data_offset);
-	    dwarf_data4(dwarf_info_section, debug_type - dwarf_info.start);
-	}
+        if (debug_type != -1) {
+            dwarf_data1(dwarf_info_section, DWARF_ABBREV_TYPEDEF);
+            dwarf_strp(dwarf_info_section, get_tok_str(sym->v, NULL));
+            dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
+            dwarf_uleb128(dwarf_info_section, file->line_num);
+            pecc_debug_check_forw(s1, sym, dwarf_info_section->data_offset);
+            dwarf_data4(dwarf_info_section, debug_type - dwarf_info.start);
+        }
     }
 }
-
 
 /* ------------------------------------------------------------------------- */
 #undef last_line_num

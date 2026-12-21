@@ -143,7 +143,6 @@ removal of Personal C's checks that it can prove never fail.
 level. `-fopt-check` makes pecc verify its own work while it optimizes,
 without changing the code it writes.
 
-
 ## Targets
 
 pecc compiles for the machine it runs on, x86-64 or arm64 Linux, and

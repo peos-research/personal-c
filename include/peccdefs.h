@@ -276,7 +276,6 @@
            __va_arg(ap, __builtin_va_arg_types(t), sizeof(t), __alignof__(t))))
     #define __builtin_va_copy(dest, src) (*(dest) = *(src))
 
-
 #elif defined __aarch64__
     typedef struct {
         void *__stack, *__gr_top, *__vr_top;
@@ -325,9 +324,9 @@
     #undef __BUILTIN
     #undef __RENAME
 
-    #define __BUILTIN_EXTERN(name,u) 		\
-        int __builtin_##name(u int);		\
-        int __builtin_##name##l(u long);	\
+    #define __BUILTIN_EXTERN(name,u)            \
+        int __builtin_##name(u int);            \
+        int __builtin_##name##l(u long);        \
         int __builtin_##name##ll(u long long);
     __BUILTIN_EXTERN(ffs,)
     __BUILTIN_EXTERN(clz, unsigned)

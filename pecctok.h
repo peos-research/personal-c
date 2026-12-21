@@ -369,7 +369,6 @@
      DEF(TOK___getf2, "__getf2")
 #endif
 
-
 /*********************************************************************/
 /* Tiny Assembler */
 #define DEF_ASM(x) DEF(TOK_ASM_ ## x, #x)
@@ -428,4 +427,3 @@
 #if defined PECC_TARGET_ARM64
 #include "arm64-tok.h"
 #endif
-

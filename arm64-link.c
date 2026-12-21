@@ -29,7 +29,7 @@ ST_FUNC int code_reloc (int reloc_type)
     switch (reloc_type) {
         case R_AARCH64_ABS32:
         case R_AARCH64_ABS64:
-	case R_AARCH64_PREL32:
+        case R_AARCH64_PREL32:
         case R_AARCH64_MOVW_UABS_G0_NC:
         case R_AARCH64_MOVW_UABS_G1_NC:
         case R_AARCH64_MOVW_UABS_G2_NC:
@@ -65,7 +65,7 @@ ST_FUNC int code_reloc (int reloc_type)
 ST_FUNC int gotplt_entry_type (int reloc_type)
 {
     switch (reloc_type) {
-	case R_AARCH64_PREL32:
+        case R_AARCH64_PREL32:
         case R_AARCH64_MOVW_UABS_G0_NC:
         case R_AARCH64_MOVW_UABS_G1_NC:
         case R_AARCH64_MOVW_UABS_G2_NC:
@@ -138,17 +138,17 @@ ST_FUNC void relocate_plt(PECCState *s1)
         write32le(p, ARM64_STP_X_PRE | ARM64_RT(16) | ARM64_RT2(30) |
                       ARM64_RN(31) | ARM64_IMM7(-2)); // stp x16,x30,[sp,#-16]!
         write32le(p + 4, (ARM64_ADRP | ARM64_RD(16) | // adrp x16,...
-			  (off & 0x1ffffc) << 3 | (off & 3) << 29));
+                          (off & 0x1ffffc) << 3 | (off & 3) << 29));
         write32le(p + 8, (ARM64_LDR_X | ARM64_RT(17) | ARM64_RN(16) | // ldr x17,[x16,#...]
-			  (got & 0xff8) << 7));
+                          (got & 0xff8) << 7));
         write32le(p + 12, (ARM64_ADD_IMM | ARM64_SF(1) | ARM64_RD(16) | ARM64_RN(16) | // add x16,x16,#...
-			   (got & 0xfff) << 10));
+                           (got & 0xfff) << 10));
         write32le(p + 16, ARM64_BR | ARM64_RN(17)); // br x17
         write32le(p + 20, ARM64_NOP); // nop
         write32le(p + 24, ARM64_NOP); // nop
         write32le(p + 28, ARM64_NOP); // nop
         p += 32;
-	got = s1->got->sh_addr;
+        got = s1->got->sh_addr;
         while (p < p_end) {
             uint64_t pc = plt + (p - s1->plt->data);
             uint64_t addr = got + read64le(p);
@@ -156,11 +156,11 @@ ST_FUNC void relocate_plt(PECCState *s1)
             if ((off + ((uint32_t)1 << 20)) >> 21)
                 pecc_error_noabort("Failed relocating PLT (off=0x%lx, addr=0x%lx, pc=0x%lx)", (long)off, (long)addr, (long)pc);
             write32le(p, (ARM64_ADRP | ARM64_RD(16) | // adrp x16,...
-			  (off & 0x1ffffc) << 3 | (off & 3) << 29));
+                          (off & 0x1ffffc) << 3 | (off & 3) << 29));
             write32le(p + 4, (ARM64_LDR_X | ARM64_RT(17) | ARM64_RN(16) | // ldr x17,[x16,#...]
-			      (addr & 0xff8) << 7));
+                              (addr & 0xff8) << 7));
             write32le(p + 8, (ARM64_ADD_IMM | ARM64_SF(1) | ARM64_RD(16) | ARM64_RN(16) | // add x16,x16,#...
-			      (addr & 0xfff) << 10));
+                              (addr & 0xfff) << 10));
             write32le(p + 12, ARM64_BR | ARM64_RN(17)); // br x17
             p += 16;
         }
@@ -171,7 +171,7 @@ ST_FUNC void relocate_plt(PECCState *s1)
         p = s1->got->data;
         for_each_elem(s1->plt->reloc, 0, rel, ElfW_Rel) {
             write64le(p + rel->r_offset, s1->plt->sh_addr);
-	}
+        }
     }
 }
 #endif
@@ -184,7 +184,7 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
     ElfW(Sym) *sym = &((ElfW(Sym) *)symtab_section->data)[sym_index];
 #endif
 
-    switch(type) {
+    switch (type) {
         case R_AARCH64_ABS64:
             if ((s1->output_type & PECC_OUTPUT_DYN)) {
                 esym_index = get_sym_attr(s1, sym_index, 0)->dyn_index;
@@ -214,7 +214,7 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
             }
             add32le(ptr, val);
             return;
-	case R_AARCH64_PREL32:
+        case R_AARCH64_PREL32:
             if (s1->output_type == PECC_OUTPUT_DLL) {
                 /* DLL relocation */
                 esym_index = get_sym_attr(s1, sym_index, 0)->dyn_index;
@@ -227,8 +227,8 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
                     break;
                 }
             }
-	    add32le(ptr, val - addr);
-	    return;
+            add32le(ptr, val - addr);
+            return;
         case R_AARCH64_MOVW_UABS_G0_NC:
             write32le(ptr, ((read32le(ptr) & 0xffe0001f) |
                             (val & 0xffff) << 5));
@@ -303,8 +303,8 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
         {
             const char *name;
 #ifdef DEBUG_RELOC
-	    printf ("reloc %d @ 0x%lx: val=0x%lx name=%s\n", type, addr, val,
-		    (char *) symtab_section->link->data + sym->st_name);
+            printf ("reloc %d @ 0x%lx: val=0x%lx name=%s\n", type, addr, val,
+                    (char *) symtab_section->link->data + sym->st_name);
 #endif
             if (((val - addr) + ((uint64_t)1 << 27)) & ~(uint64_t)0xffffffc) {
                 name = (char *)symtab_section->link->data +
@@ -340,9 +340,9 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
         case R_AARCH64_JUMP_SLOT:
             /* They don't need addend */
 #ifdef DEBUG_RELOC
-	    printf ("reloc %d @ 0x%lx: val=0x%lx name=%s\n", type, addr,
-		    val - rel->r_addend,
-		    (char *) symtab_section->link->data + sym->st_name);
+            printf ("reloc %d @ 0x%lx: val=0x%lx name=%s\n", type, addr,
+                    val - rel->r_addend,
+                    (char *) symtab_section->link->data + sym->st_name);
 #endif
             write64le(ptr, val - rel->r_addend);
             return;

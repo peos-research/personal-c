@@ -20,8 +20,6 @@
    where there are several; a block is sealed when all its predecessors
    are known, and parameters asked for before that are completed then. */
 
-
-
 enum {
     IRT_VOID, IRT_I64, IRT_F32, IRT_F64,
     IRT_V       /* IR.15: a vector of 128 or 256 bits (an xmm or ymm register's) */
@@ -5846,7 +5844,6 @@ static int ir_pure(IRIns *in)
     return 0;
 }
 
-
 /* a hash of what an instruction computes (ir_same's fields) */
 static unsigned ir_hash(IRFunc *f, IRIns *in)
 {
@@ -5920,7 +5917,6 @@ static int ir_gvn(IRFunc *f)
     pecc_free(post);
     return n;
 }
-
 
 /* the blocks of innermost loops (loops none of whose blocks but the header
    is a header): 1 in the array returned (to free); none in a function of

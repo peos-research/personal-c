@@ -19,7 +19,6 @@ const char *K_owned, *K_borrow, *K_mut, *K_move, *K_Slice, *K_len,
     *K_fetch_or, *K_fetch_xor, *K_Condvar, *K_Thread, *K_lock, *K_unlock, *K_wait, *K_signal,
     *K_broadcast, *K_spawn, *K_join, *K_share, *K_compare, *K_find;
 
-
 bool is_pc_file(const char *name)
 {
     size_t n = strlen(name);

@@ -145,8 +145,7 @@ static long double f3_round(int sgn, int32_t exp, u128_t *x)
 
     if (exp > 0) {
         f3_sticky_shift(13, x);
-    }
-    else {
+    } else {
         f3_sticky_shift(14 - exp, x);
         exp = 0;
     }
@@ -208,8 +207,7 @@ static long double f3_add(long double fa, long double fb, int neg)
     if (a_exp <= b_exp) {
         f3_sticky_shift(b_exp - a_exp, &a);
         a_exp = b_exp;
-    }
-    else {
+    } else {
         f3_sticky_shift(a_exp - b_exp, &b);
         b_exp = a_exp;
     }
@@ -219,8 +217,7 @@ static long double f3_add(long double fa, long double fb, int neg)
     if (a_sgn == b_sgn) {
         x.x0 = a.x0 + b.x0;
         x.x1 = a.x1 + b.x1 + (x.x0 < a.x0);
-    }
-    else {
+    } else {
         x.x0 = a.x0 - b.x0;
         x.x1 = a.x1 - b.x1 - (x.x0 > a.x0);
         if (x.x1 >> 63) {

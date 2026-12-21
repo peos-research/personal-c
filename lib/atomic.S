@@ -20,7 +20,6 @@
 # define _(s) s
 #endif
 
-
 /* ---------------------------------------------- */
 
 /* ---------------------------------------------- */
@@ -36,7 +35,7 @@ _(__atomic_load_1):
         endbr64
         movzbl (%rdi),%eax
         ret
-	.size   _(__atomic_load_1), .-_(__atomic_load_1)
+        .size   _(__atomic_load_1), .-_(__atomic_load_1)
 
         .global _(__atomic_load_2)
         .type   _(__atomic_load_2), %function
@@ -44,7 +43,7 @@ _(__atomic_load_2):
         endbr64
         movzwl (%rdi),%eax
         ret
-	.size   _(__atomic_load_2), .-_(__atomic_load_2)
+        .size   _(__atomic_load_2), .-_(__atomic_load_2)
 
         .global _(__atomic_load_4)
         .type   _(__atomic_load_4), %function
@@ -52,7 +51,7 @@ _(__atomic_load_4):
         endbr64
         mov    (%rdi),%eax
         ret
-	.size   _(__atomic_load_4), .-_(__atomic_load_4)
+        .size   _(__atomic_load_4), .-_(__atomic_load_4)
 
         .global _(__atomic_load_8)
         .type   _(__atomic_load_8), %function
@@ -60,7 +59,7 @@ _(__atomic_load_8):
         endbr64
         mov    (%rdi),%rax
         ret
-	.size   _(__atomic_load_8), .-_(__atomic_load_8)
+        .size   _(__atomic_load_8), .-_(__atomic_load_8)
 
         .global _(__atomic_store_1)
         .type   _(__atomic_store_1), %function
@@ -68,7 +67,7 @@ _(__atomic_store_1):
         endbr64
         xchg   %sil,(%rdi)
         ret
-	.size   _(__atomic_store_1), .-_(__atomic_store_1)
+        .size   _(__atomic_store_1), .-_(__atomic_store_1)
 
         .global _(__atomic_store_2)
         .type   _(__atomic_store_2), %function
@@ -76,7 +75,7 @@ _(__atomic_store_2):
         endbr64
         xchg   %si,(%rdi)
         ret
-	.size   _(__atomic_store_2), .-_(__atomic_store_2)
+        .size   _(__atomic_store_2), .-_(__atomic_store_2)
 
         .global _(__atomic_store_4)
         .type   _(__atomic_store_4), %function
@@ -84,7 +83,7 @@ _(__atomic_store_4):
         endbr64
         xchg   %esi,(%rdi)
         ret
-	.size   _(__atomic_store_4), .-_(__atomic_store_4)
+        .size   _(__atomic_store_4), .-_(__atomic_store_4)
 
         .global _(__atomic_store_8)
         .type   _(__atomic_store_8), %function
@@ -92,7 +91,7 @@ _(__atomic_store_8):
         endbr64
         xchg   %rsi,(%rdi)
         ret
-	.size   _(__atomic_store_8), .-_(__atomic_store_8)
+        .size   _(__atomic_store_8), .-_(__atomic_store_8)
 
         .global _(__atomic_compare_exchange_1)
         .type   _(__atomic_compare_exchange_1), %function
@@ -106,7 +105,7 @@ _(__atomic_compare_exchange_1):
 .L___atomic_compare_exchange_1_012:
         mov    %edx,%eax
         ret
-	.size   _(__atomic_compare_exchange_1), .-_(__atomic_compare_exchange_1)
+        .size   _(__atomic_compare_exchange_1), .-_(__atomic_compare_exchange_1)
 
         .global _(__atomic_compare_exchange_2)
         .type   _(__atomic_compare_exchange_2), %function
@@ -120,7 +119,7 @@ _(__atomic_compare_exchange_2):
 .L___atomic_compare_exchange_2_014:
         mov    %edx,%eax
         ret
-	.size   _(__atomic_compare_exchange_2), .-_(__atomic_compare_exchange_2)
+        .size   _(__atomic_compare_exchange_2), .-_(__atomic_compare_exchange_2)
 
         .global _(__atomic_compare_exchange_4)
         .type   _(__atomic_compare_exchange_4), %function
@@ -134,7 +133,7 @@ _(__atomic_compare_exchange_4):
 .L___atomic_compare_exchange_4_011:
         mov    %edx,%eax
         ret
-	.size   _(__atomic_compare_exchange_4), .-_(__atomic_compare_exchange_4)
+        .size   _(__atomic_compare_exchange_4), .-_(__atomic_compare_exchange_4)
 
         .global _(__atomic_compare_exchange_8)
         .type   _(__atomic_compare_exchange_8), %function
@@ -148,7 +147,7 @@ _(__atomic_compare_exchange_8):
 .L___atomic_compare_exchange_8_014:
         mov    %edx,%eax
         ret
-	.size   _(__atomic_compare_exchange_8), .-_(__atomic_compare_exchange_8)
+        .size   _(__atomic_compare_exchange_8), .-_(__atomic_compare_exchange_8)
 
         .global _(__atomic_test_and_set_1)
         .type   _(__atomic_test_and_set_1), %function
@@ -157,7 +156,7 @@ _(__atomic_test_and_set_1):
         mov    $0x1,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(__atomic_test_and_set_1), .-_(__atomic_test_and_set_1)
+        .size   _(__atomic_test_and_set_1), .-_(__atomic_test_and_set_1)
 
         .global _(__atomic_test_and_set_2)
         .type   _(__atomic_test_and_set_2), %function
@@ -166,7 +165,7 @@ _(__atomic_test_and_set_2):
         mov    $0x1,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(__atomic_test_and_set_2), .-_(__atomic_test_and_set_2)
+        .size   _(__atomic_test_and_set_2), .-_(__atomic_test_and_set_2)
 
         .global _(__atomic_test_and_set_4)
         .type   _(__atomic_test_and_set_4), %function
@@ -175,7 +174,7 @@ _(__atomic_test_and_set_4):
         mov    $0x1,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(__atomic_test_and_set_4), .-_(__atomic_test_and_set_4)
+        .size   _(__atomic_test_and_set_4), .-_(__atomic_test_and_set_4)
 
         .global _(__atomic_test_and_set_8)
         .type   _(__atomic_test_and_set_8), %function
@@ -184,7 +183,7 @@ _(__atomic_test_and_set_8):
         mov    $0x1,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(__atomic_test_and_set_8), .-_(__atomic_test_and_set_8)
+        .size   _(__atomic_test_and_set_8), .-_(__atomic_test_and_set_8)
 
         .global _(atomic_thread_fence)
         .type   _(atomic_thread_fence), %function
@@ -192,14 +191,14 @@ _(atomic_thread_fence):
         endbr64
         lock orq $0x0,(%rsp)
         ret
-	.size   _(atomic_thread_fence), .-_(atomic_thread_fence)
+        .size   _(atomic_thread_fence), .-_(atomic_thread_fence)
 
         .global _(atomic_signal_fence)
         .type   _(atomic_signal_fence), %function
 _(atomic_signal_fence):
         endbr64
         ret
-	.size   _(atomic_signal_fence), .-_(atomic_signal_fence)
+        .size   _(atomic_signal_fence), .-_(atomic_signal_fence)
 
         .global _(atomic_flag_test_and_set)
         .type   _(atomic_flag_test_and_set), %function
@@ -208,7 +207,7 @@ _(atomic_flag_test_and_set):
         mov    $0x1,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(atomic_flag_test_and_set), .-_(atomic_flag_test_and_set)
+        .size   _(atomic_flag_test_and_set), .-_(atomic_flag_test_and_set)
 
         .global _(atomic_flag_test_and_set_explicit)
         .type   _(atomic_flag_test_and_set_explicit), %function
@@ -217,7 +216,7 @@ _(atomic_flag_test_and_set_explicit):
         mov    $0x1,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(atomic_flag_test_and_set_explicit), .-_(atomic_flag_test_and_set_explicit)
+        .size   _(atomic_flag_test_and_set_explicit), .-_(atomic_flag_test_and_set_explicit)
 
         .global _(atomic_flag_clear)
         .type   _(atomic_flag_clear), %function
@@ -226,7 +225,7 @@ _(atomic_flag_clear):
         xor    %eax,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(atomic_flag_clear), .-_(atomic_flag_clear)
+        .size   _(atomic_flag_clear), .-_(atomic_flag_clear)
 
         .global _(atomic_flag_clear_explicit)
         .type   _(atomic_flag_clear_explicit), %function
@@ -235,7 +234,7 @@ _(atomic_flag_clear_explicit):
         xor    %eax,%eax
         xchg   %al,(%rdi)
         ret
-	.size   _(atomic_flag_clear_explicit), .-_(atomic_flag_clear_explicit)
+        .size   _(atomic_flag_clear_explicit), .-_(atomic_flag_clear_explicit)
 
 /* pecc: exchange, fetch_add, fetch_sub, add_fetch and sub_fetch
  * as one locked instruction each (xchg, lock xadd), as gcc inlines them,
@@ -329,7 +328,7 @@ _(__atomic_load_1):
         ldarb   w0, [x0]
         and w0, w0, #0xff
         ret
-	.size   _(__atomic_load_1), .-_(__atomic_load_1)
+        .size   _(__atomic_load_1), .-_(__atomic_load_1)
 
 #endif
         .global _(__atomic_load_2)
@@ -352,7 +351,7 @@ _(__atomic_load_2):
         ldarh   w0, [x0]
         and w0, w0, #0xffff
         ret
-	.size   _(__atomic_load_2), .-_(__atomic_load_2)
+        .size   _(__atomic_load_2), .-_(__atomic_load_2)
 
 #endif
         .global _(__atomic_load_4)
@@ -371,7 +370,7 @@ _(__atomic_load_4):
 .L___atomic_load_4_00c:
         ldar    w0, [x0]
         ret
-	.size   _(__atomic_load_4), .-_(__atomic_load_4)
+        .size   _(__atomic_load_4), .-_(__atomic_load_4)
 
 #endif
         .global _(__atomic_load_8)
@@ -390,7 +389,7 @@ _(__atomic_load_8):
 .L___atomic_load_8_00c:
         ldar    x0, [x0]
         ret
-	.size   _(__atomic_load_8), .-_(__atomic_load_8)
+        .size   _(__atomic_load_8), .-_(__atomic_load_8)
 
 #endif
         .global _(__atomic_store_1)
@@ -411,7 +410,7 @@ _(__atomic_store_1):
 .L___atomic_store_1_010:
         stlrb   w1, [x0]
         ret
-	.size   _(__atomic_store_1), .-_(__atomic_store_1)
+        .size   _(__atomic_store_1), .-_(__atomic_store_1)
 
 #endif
         .global _(__atomic_store_2)
@@ -432,7 +431,7 @@ _(__atomic_store_2):
 .L___atomic_store_2_010:
         stlrh   w1, [x0]
         ret
-	.size   _(__atomic_store_2), .-_(__atomic_store_2)
+        .size   _(__atomic_store_2), .-_(__atomic_store_2)
 
 #endif
         .global _(__atomic_store_4)
@@ -451,7 +450,7 @@ _(__atomic_store_4):
 .L___atomic_store_4_00c:
         stlr    w1, [x0]
         ret
-	.size   _(__atomic_store_4), .-_(__atomic_store_4)
+        .size   _(__atomic_store_4), .-_(__atomic_store_4)
 
 #endif
         .global _(__atomic_store_8)
@@ -470,7 +469,7 @@ _(__atomic_store_8):
 .L___atomic_store_8_00c:
         stlr    x1, [x0]
         ret
-	.size   _(__atomic_store_8), .-_(__atomic_store_8)
+        .size   _(__atomic_store_8), .-_(__atomic_store_8)
 
 #endif
         .global _(__atomic_compare_exchange_1)
@@ -527,7 +526,7 @@ _(__atomic_compare_exchange_1):
 .L___atomic_compare_exchange_1_04c:
         strb    w4, [x1]
         ret
-	.size   _(__atomic_compare_exchange_1), .-_(__atomic_compare_exchange_1)
+        .size   _(__atomic_compare_exchange_1), .-_(__atomic_compare_exchange_1)
 
 #endif
         .global _(__atomic_compare_exchange_2)
@@ -584,7 +583,7 @@ _(__atomic_compare_exchange_2):
 .L___atomic_compare_exchange_2_04c:
         strh    w4, [x1]
         ret
-	.size   _(__atomic_compare_exchange_2), .-_(__atomic_compare_exchange_2)
+        .size   _(__atomic_compare_exchange_2), .-_(__atomic_compare_exchange_2)
 
 #endif
         .global _(__atomic_compare_exchange_4)
@@ -639,7 +638,7 @@ _(__atomic_compare_exchange_4):
 .L___atomic_compare_exchange_4_048:
         str w4, [x1]
         ret
-	.size   _(__atomic_compare_exchange_4), .-_(__atomic_compare_exchange_4)
+        .size   _(__atomic_compare_exchange_4), .-_(__atomic_compare_exchange_4)
 
 #endif
         .global _(__atomic_compare_exchange_8)
@@ -694,7 +693,7 @@ _(__atomic_compare_exchange_8):
 .L___atomic_compare_exchange_8_048:
         str x4, [x1]
         ret
-	.size   _(__atomic_compare_exchange_8), .-_(__atomic_compare_exchange_8)
+        .size   _(__atomic_compare_exchange_8), .-_(__atomic_compare_exchange_8)
 
 #endif
         .global _(__atomic_test_and_set_1)
@@ -728,7 +727,7 @@ _(__atomic_test_and_set_1):
         cbnz    w3,  .L___atomic_test_and_set_1_01c
         and w0, w1, #0xff
         ret
-	.size   _(__atomic_test_and_set_1), .-_(__atomic_test_and_set_1)
+        .size   _(__atomic_test_and_set_1), .-_(__atomic_test_and_set_1)
 
 #endif
         .global _(__atomic_test_and_set_2)
@@ -762,7 +761,7 @@ _(__atomic_test_and_set_2):
         cbnz    w3,  .L___atomic_test_and_set_2_01c
         and w0, w1, #0xff
         ret
-	.size   _(__atomic_test_and_set_2), .-_(__atomic_test_and_set_2)
+        .size   _(__atomic_test_and_set_2), .-_(__atomic_test_and_set_2)
 
 #endif
         .global _(__atomic_test_and_set_4)
@@ -796,7 +795,7 @@ _(__atomic_test_and_set_4):
         cbnz    w3,  .L___atomic_test_and_set_4_01c
         and w0, w1, #0xff
         ret
-	.size   _(__atomic_test_and_set_4), .-_(__atomic_test_and_set_4)
+        .size   _(__atomic_test_and_set_4), .-_(__atomic_test_and_set_4)
 
 #endif
         .global _(__atomic_test_and_set_8)
@@ -830,7 +829,7 @@ _(__atomic_test_and_set_8):
         cbnz    w3,  .L___atomic_test_and_set_8_01c
         and w0, w1, #0xff
         ret
-	.size   _(__atomic_test_and_set_8), .-_(__atomic_test_and_set_8)
+        .size   _(__atomic_test_and_set_8), .-_(__atomic_test_and_set_8)
 
 #endif
         .global _(atomic_thread_fence)
@@ -842,7 +841,7 @@ _(atomic_thread_fence):
 #else
         dmb ish
         ret
-	.size   _(atomic_thread_fence), .-_(atomic_thread_fence)
+        .size   _(atomic_thread_fence), .-_(atomic_thread_fence)
 
 #endif
         .global _(atomic_signal_fence)
@@ -852,7 +851,7 @@ _(atomic_signal_fence):
         .int 0xd65f03c0
 #else
         ret
-	.size   _(atomic_signal_fence), .-_(atomic_signal_fence)
+        .size   _(atomic_signal_fence), .-_(atomic_signal_fence)
 
 #endif
         .global _(atomic_flag_test_and_set)
@@ -873,7 +872,7 @@ _(atomic_flag_test_and_set):
         stlxrb  w3, w2, [x1]
         cbnz    w3,  .L_atomic_flag_test_and_set_008
         ret
-	.size   _(atomic_flag_test_and_set), .-_(atomic_flag_test_and_set)
+        .size   _(atomic_flag_test_and_set), .-_(atomic_flag_test_and_set)
 
 #endif
         .global _(atomic_flag_test_and_set_explicit)
@@ -894,7 +893,7 @@ _(atomic_flag_test_and_set_explicit):
         stlxrb  w3, w2, [x1]
         cbnz    w3,  .L_atomic_flag_test_and_set_explicit_020
         ret
-	.size   _(atomic_flag_test_and_set_explicit), .-_(atomic_flag_test_and_set_explicit)
+        .size   _(atomic_flag_test_and_set_explicit), .-_(atomic_flag_test_and_set_explicit)
 
 #endif
         .global _(atomic_flag_clear)
@@ -906,7 +905,7 @@ _(atomic_flag_clear):
 #else
         stlrb   wzr, [x0]
         ret
-	.size   _(atomic_flag_clear), .-_(atomic_flag_clear)
+        .size   _(atomic_flag_clear), .-_(atomic_flag_clear)
 
 #endif
         .global _(atomic_flag_clear_explicit)
@@ -918,7 +917,7 @@ _(atomic_flag_clear_explicit):
 #else
         stlrb   wzr, [x0]
         ret
-	.size   _(atomic_flag_clear_explicit), .-_(atomic_flag_clear_explicit)
+        .size   _(atomic_flag_clear_explicit), .-_(atomic_flag_clear_explicit)
 
 #endif
 #endif //__aarch64__

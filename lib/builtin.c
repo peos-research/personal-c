@@ -1,10 +1,10 @@
 /* uses alias to allow building with gcc/clang */
 #ifdef __PECC__
-#define	BUILTIN(x)	__builtin_##x
-#define	BUILTINN(x)	"__builtin_" # x
+#define BUILTIN(x)      __builtin_##x
+#define BUILTINN(x)     "__builtin_" # x
 #else
-#define	BUILTIN(x)	__pecc_builtin_##x
-#define	BUILTINN(x)	"__pecc_builtin_" # x
+#define BUILTIN(x)      __pecc_builtin_##x
+#define BUILTINN(x)     "__pecc_builtin_" # x
 #endif
 
 /* ---------------------------------------------- */
@@ -19,7 +19,7 @@
  */
 
 static const unsigned char table_1_32[] = {
-     0,  1, 28,  2, 29, 14, 24,  3, 30, 22, 20, 15, 25, 17,  4,  8, 
+     0,  1, 28,  2, 29, 14, 24,  3, 30, 22, 20, 15, 25, 17,  4,  8,
     31, 27, 13, 23, 21, 19, 16,  7, 26, 12, 18,  6, 11,  5, 10,  9
 };
 static const unsigned char table_2_32[32] = {
@@ -66,7 +66,7 @@ static const unsigned char table_2_64[] = {
     x = x - ((x >> 1) & 0x55555555);                                      \
     x = (x & 0x33333333) + ((x >> 2) & 0x33333333);                       \
     x = (x + (x >> 4)) & 0xf0f0f0f;                                       \
-    return ((x * 0x01010101) >> 24) & m; 
+    return ((x * 0x01010101) >> 24) & m;
 #define POPCOUNTL(x, m)                                                   \
     x = x - ((x >> 1) & 0x5555555555555555ull);                           \
     x = (x & 0x3333333333333333ull) + ((x >> 2) & 0x3333333333333333ull); \

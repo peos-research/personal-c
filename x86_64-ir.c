@@ -4682,8 +4682,7 @@ static void xs_move(XLow *W, int s, int d)
                 xs_sse_mem(W, c, 0xf3, 0x7e, 0, d - 16, -1);        /* movq m, %xmm */
             else
                 xs_sse_mem(W, c, 0x66, 0x6e, 0, d - 16, -1);        /* movd m, %xmm */
-        }
-        else {
+        } else {
             xs_scr(W, 10);
             xs_matconst(W, c, 10);
             xs_move(W, 10, d);
@@ -4705,8 +4704,7 @@ static void xs_move(XLow *W, int s, int d)
                 xv_rr(0, 0, 1, 0, 0x28, d - 16, -1, s - 16); /* vmovaps (IR.14: a copy the core drops) */
             else
                 xs_rr(0xf3, 0x7e0f, 2, 0, d - 16, s - 16);  /* movq %xmm, %xmm */
-        }
-        else
+        } else
             xs_sse_rbp(0xf3, 0x7e, 0, d - 16, -1, xs_slotoff(W, s));     /* movq slot, %xmm */
     } else {
         if (s < 16)
@@ -5585,7 +5583,6 @@ static void xs_edge(XLow *W, IREdge *e)
     xs_pmove_n(W, m, e->nargs);
     pecc_free(m);
 }
-
 
 /* xl_dispatch's chain, as the passes left it: the dispatch block and
    each chain block only compare the one target value p with a label's
@@ -6618,7 +6615,6 @@ static int xs_vex_fp(XLow *W, IRIns *in)
         xs_move(W, 16 + R, D);
     return 1;
 }
-
 
 /* the next instruction of block bi after j that is not a nop or a constant (no code: made where it is read), or NULL */
 static IRIns *xs_next_ins(IRFunc *f, int bi, int j)

@@ -150,8 +150,7 @@ static void *reallocator(void *ptr, unsigned long size)
     if (size == 0) {
         free(ptr);
         ptr1 = NULL;
-    }
-    else {
+    } else {
         ptr1 = realloc(ptr, size);
         if (!ptr1) {
             fprintf(stderr, "pecc: memory full\n");
@@ -378,7 +377,6 @@ PUB_FUNC void pecc_memcheck(int d)
 
 #endif /* MEM_DEBUG */
 
-
 /* for #pragma once */
 ST_FUNC int normalized_PATHCMP(const char *f1, const char *f2)
 {
@@ -451,7 +449,7 @@ static void dynarray_split(char ***argv, int *argc, const char *p, int sep)
 {
     int qot, c;
     CString str;
-    for(;;) {
+    for (;;) {
         while (c = (unsigned char)*p, c <= ' ' && c != '\0')
             ++p;
         if (c == '\0')
@@ -580,7 +578,7 @@ static void error1(int mode, const char *fmt, va_list ap)
             ;
     }
     if (f) {
-        for(pf = s1->include_stack; pf < s1->include_stack_ptr; pf++)
+        for (pf = s1->include_stack; pf < s1->include_stack_ptr; pf++)
             cstr_printf(&cs, "In file included from %s:%d:\n",
                 (*pf)->filename, (*pf)->line_num - 1);
         if (0 == line)
@@ -638,7 +636,6 @@ PUB_FUNC void _pecc_warning(const char *fmt, ...)
     error1(ERROR_WARN, fmt, ap);
     va_end(ap);
 }
-
 
 /********************************************************/
 /* I/O layer */
@@ -871,7 +868,6 @@ LIBPECCAPI void pecc_undefine_symbol(PECCState *s1, const char *sym)
 {
     cstr_printf(&s1->cmdline_defs, "#undef %s\n", sym);
 }
-
 
 LIBPECCAPI PECCState *pecc_new(void)
 {
@@ -1131,7 +1127,6 @@ ST_FUNC int pecc_add_file_internal(PECCState *s1, const char *filename, int flag
 {
     FILE *fp;
 
-
     if (0 == (flags & AFF_TYPE_MASK))
         flags |= guess_filetype(filename);
 
@@ -1166,7 +1161,7 @@ static int pecc_add_library_internal(PECCState *s1, const char *fmt,
     char buf[1024];
     int i, ret;
 
-    for(i = 0; i < nb_paths; i++) {
+    for (i = 0; i < nb_paths; i++) {
         snprintf(buf, sizeof(buf), fmt, paths[i], filename);
         ret = pecc_add_file_internal(s1, buf, flags & ~AFF_PRINT_ERROR);
         if (ret != FILE_NOT_FOUND)
@@ -1664,7 +1659,6 @@ static const char dumpmachine_str[] =
 #endif
 ;
 
-
 /* insert args from 'p' (separated by sep or ' ') into argv at position 'optind' */
 static void insert_args(PECCState *s1, char ***pargv, int *pargc, int optind, const char *p, int sep)
 {
@@ -1725,7 +1719,7 @@ PUB_FUNC int pecc_parse_args(PECCState *s, int *pargc, char ***pargv)
             continue;
 
         /* find option in table */
-        for(popt = pecc_options; ; ++popt) {
+        for (popt = pecc_options; ; ++popt) {
             const char *p1 = popt->name;
             const char *r1 = r + 1;
             if (p1 == NULL)
@@ -1744,7 +1738,7 @@ PUB_FUNC int pecc_parse_args(PECCState *s, int *pargc, char ***pargv)
             break;
         }
 
-        switch(popt->index) {
+        switch (popt->index) {
         case PECC_OPTION_I:
             pecc_add_include_path(s, optarg);
             break;

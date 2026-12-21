@@ -1584,8 +1584,7 @@ static void decl_rules(struct spec *sp, struct type *t, int name_tok, int ctx)
         error_at(nt, "%s global or static is not supported", t->own == OWN_OWNED ? "an owned" : "a shared");
         diag_label("'%s' would never be released", nt->text);
         diag_help("keep it in a local variable or a struct, and lend it on");
-    }
-    else if (stored && !t->guard && (t->kind == TY_SLICE || ((t->kind == TY_PTR) && t->own != OWN_NONE))) {
+    } else if (stored && !t->guard && (t->kind == TY_SLICE || ((t->kind == TY_PTR) && t->own != OWN_NONE))) {
         error_at(nt, "a borrow may not be stored in a global or static");
         diag_label("'%s' is %s", nt->text, type_pc(t));
         diag_help("it would outlive what it borrows; pass it as a parameter instead");
