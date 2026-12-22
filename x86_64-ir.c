@@ -6072,15 +6072,19 @@ static int xs_fcmp(XLow *W, IRIns *in)
     int p = in->cc, a = ir_res(f, in->a), b = ir_res(f, in->b);
     int x = swap[p] ? b : a, y = swap[p] ? a : b;
     int X = xs_loc(W, x), Y = xs_loc(W, y);
+    /* (xmm0 and xmm1 as temporaries: an operand whose life ends here may be
+       in either, and the other operand takes the one it is not in) */
     if (!(X >= 16 && X < 32)) {
-        xs_scr(W, 16);
-        xs_move(W, X, 16);
-        X = 16;
+        int s = Y == 16 ? 17 : 16;
+        xs_scr(W, s);
+        xs_move(W, X, s);
+        X = s;
     }
     if (!(Y >= 16 && Y < 32)) {
-        xs_scr(W, 17);
-        xs_move(W, Y, 17);
-        Y = 17;
+        int s = X == 17 ? 16 : 17;
+        xs_scr(W, s);
+        xs_move(W, Y, s);
+        Y = s;
     }
     xs_sse_rr(in->w == 64 ? 0x66 : 0, in->imm ? 0x2f : 0x2e, 0, X - 16, -1, Y - 16);
     return cc[p];
