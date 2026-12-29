@@ -61,10 +61,18 @@ jobs:
       # as annotations: they are on the run's page for everyone, the log is
       # only for who is signed in
       - name: Failed checks
-        if: failure()
+        if: always()
         run: |
-          [ -s build/test/fails ] || exit 0
-          cat build/test/fails
-          note() { printf '::error title=%s::' "$1"; sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 } END { print "" }'; }
-          grep '^FAIL' build/test/fails | cut -c1-120 | head -n 60 | note "$(grep -c '^FAIL' build/test/fails) checks failed"
-          head -n 200 build/test/fails | cut -c1-200 | head -c 12000 | note "The first ones"
+          # show LEVEL WORD FILE TITLE
+          note() { printf '::%s title=%s::' "$1" "$2"; sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 } END { print "" }'; }
+          show() {
+            [ -s "$3" ] || return 0
+            cat "$3"
+            grep "^$2" "$3" | cut -c1-80 | head -n 45 | note "$1" "$(grep -c "^$2" "$3") $4"
+            # the first lines of each, in pieces: an annotation holds 4 KB
+            rm -f /tmp/part.*
+            awk -v w="$2" 'index($0, w) == 1 { n = 0 } n++ < 12' "$3" | cut -c1-110 | split -C 3600 - /tmp/part.
+            for p in $(ls /tmp/part.* | head -n 8); do note "$1" "Details" < "$p"; done
+          }
+          show error FAIL build/test/fails "checks failed"
+          show notice KNOWN build/test/known "checks failed that are known to"
