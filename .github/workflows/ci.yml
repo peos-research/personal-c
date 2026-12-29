@@ -58,6 +58,13 @@ jobs:
         env:
           OPT_SETS: ${{ matrix.opt_sets }}
 
+      # as annotations: they are on the run's page for everyone, the log is
+      # only for who is signed in
       - name: Failed checks
         if: failure()
-        run: if [ -f build/test/fails ]; then cat build/test/fails; fi
+        run: |
+          [ -s build/test/fails ] || exit 0
+          cat build/test/fails
+          note() { printf '::error title=%s::' "$1"; sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 } END { print "" }'; }
+          grep '^FAIL' build/test/fails | cut -c1-120 | head -n 60 | note "$(grep -c '^FAIL' build/test/fails) checks failed"
+          head -n 200 build/test/fails | cut -c1-200 | head -c 12000 | note "The first ones"
