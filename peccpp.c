@@ -4459,10 +4459,14 @@ static void pecc_predefs(PECCState *s1, CString *cs, int is_asm)
             "__SSE4_1__", "__SSE4_2__", "__AVX__", "__AVX2__", "__FMA__",
             "__AVX512F__", "__AVX512BW__", "__AVX512VL__", "__AVX512DQ__",
             "__POPCNT__", "__BMI__", "__BMI2__", "__LZCNT__", "__MOVBE__", "__F16C__",
-            "__PCLMUL__", "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16", "__XSAVE__", "__CRC32__", "__LAHF_SAHF__" };
-        int i, isa = s1->isa & (s1->nosse ? ISA_SCALAR : -1);
+            "__PCLMUL__", "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16", "__XSAVE__", "__CRC32__", "__LAHF_SAHF__",
+            "__AVX512CD__", "__AVX512VNNI__", "__AVX512VBMI__", "__AVX512VBMI2__", "__AVX512IFMA__",
+            "__AVX512BITALG__", "__AVX512VPOPCNTDQ__", "__AVX512BF16__", "__AVX512VP2INTERSECT__",
+            "__GFNI__", "__VAES__", "__VPCLMULQDQ__" };
+        vec_isa_t isa = s1->nosse ? s1->isa & ISA_SCALAR : s1->isa;
+        int i;
         for (i = 0; i < ISA_NBITS; i++)
-            if (isa & (1 << i))
+            if (isa >> i & 1)
                 putdef(cs, isa_defs[i]);
         /* every level's (gcc's but __SSE__ and __SSE2__, PECC.md TV.4):
            fxsave and fxrstor; MMX's intrinsics made of SSE's, float

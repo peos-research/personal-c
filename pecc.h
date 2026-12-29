@@ -332,6 +332,9 @@ struct SymAttr {
 };
 
 /* function attributes or temporary attributes for parsing */
+/* a set of instruction set extensions, ISA_* (peccvec.c) */
+typedef unsigned long long vec_isa_t;
+
 struct FuncAttr {
     unsigned
     func_call   : 3, /* calling convention (0..5), see below */
@@ -344,8 +347,8 @@ struct FuncAttr {
     func_nossp  : 1, /* attribute((no_stack_protector)) (pecc, -fstack-protector) */
     func_ssp    : 1, /* attribute((stack_protect)) (pecc) */
     func_noinl  : 1, /* attribute((noinline)), noclone, noipa (pecc, OPTI_INLINE) */
-    func_isa    : 22, /* attribute((target("..."))): ISA_* (pecc, peccvec.c) */
     func_used   : 1; /* attribute((used)): a static inline one emitted unused too (pecc) */
+    vec_isa_t func_isa; /* attribute((target("..."))): ISA_* (pecc, peccvec.c) */
 };
 
 /* symbol management */
@@ -507,7 +510,7 @@ typedef struct AttributeDef {
     char new_section; /* section is new */
     unsigned short vector_size; /* __attribute__((vector_size(N))) (peccvec.c) */
     unsigned char clones; /* target_clones: how many (peccvec.c) */
-    unsigned int clone_isa[8]; /* their ISA_* (0: "default") */
+    vec_isa_t clone_isa[8]; /* their ISA_* (0: "default") */
     unsigned int ctor_prio, dtor_prio; /* constructor(N), destructor(N): N + 1, 0 none (pecc) */
 } AttributeDef;
 
@@ -655,12 +658,13 @@ struct PECCState {
 #ifdef PECC_TARGET_X86_64
     unsigned char nosse; /* For -mno-sse support. */
 #endif
-    unsigned int isa; /* pecc: -march= and -mssse3, -msse4.1, -mavx2, ...: ISA_* (peccvec.c) */
-    unsigned int isa_m; /* pecc: the -mssse3, -mavx2, ... part of isa */
-    unsigned int isa_no; /* pecc: the -mno-avx2, ... part: isa is (isa_arch | isa_m) less these
+    vec_isa_t isa; /* pecc: -march= and -mssse3, -msse4.1, -mavx2, ...: ISA_* (peccvec.c) */
+    vec_isa_t isa_m; /* pecc: the -mssse3, -mavx2, ... part of isa */
+    vec_isa_t isa_no; /* pecc: the -mno-avx2, ... part: isa is (isa_arch | isa_m) less these
                             (each with the extensions that need it) */
-    unsigned int isa_arch; /* pecc: -march='s extensions */
-    unsigned int isa_neg; /* pecc: the -mno-NAME options' own bits */
+    vec_isa_t isa_arch; /* pecc: -march='s extensions */
+    unsigned short vec_width; /* -mprefer-vector-width=128, 256, 512: the loop vectorizer's widest (0: the target's) */
+    vec_isa_t isa_neg; /* pecc: the -mno-NAME options' own bits */
     /* pecc: -fstack-protector[-strong|-all|-explicit] (SSP_*) and
        -mstack-protector-guard=global (else tls: %fs:0x28), x86_64 only */
     unsigned char ssp;
@@ -1449,13 +1453,28 @@ ST_FUNC Sym *gfunc_set_param(Sym *s, int c, int byref);
 #define ISA_XSAVE    0x80000 /* xsave, xrstor, xgetbv, xsetbv */
 #define ISA_CRC32    0x100000 /* SSE4.2's crc32 alone (-mcrc32; sse4.2 has it) */
 #define ISA_SAHF     0x200000 /* lahf and sahf in 64-bit mode */
-#define ISA_NBITS    22
+#define ISA_AVX512CD 0x400000
+/* AVX-512 beyond x86-64-v4 (in no level), and the wide forms of GFNI, AES
+   and carry-less multiplication: a function has them by its target, a -m
+   option or a CPU name */
+#define ISA_AVX512VNNI       0x800000
+#define ISA_AVX512VBMI       0x1000000
+#define ISA_AVX512VBMI2      0x2000000
+#define ISA_AVX512IFMA       0x4000000
+#define ISA_AVX512BITALG     0x8000000
+#define ISA_AVX512VPOPCNTDQ  0x10000000
+#define ISA_AVX512BF16       0x20000000
+#define ISA_AVX512VP2INTERSECT 0x40000000
+#define ISA_GFNI             0x80000000ull
+#define ISA_VAES             0x100000000ull
+#define ISA_VPCLMULQDQ       0x200000000ull
+#define ISA_NBITS    34
 /* the x86-64 levels (psABI's x86-64-v2, -v3, -v4; the baseline is 0) */
 #define ISA_V2 (ISA_SSE3 | ISA_SSSE3 | ISA_SSE41 | ISA_SSE42 | ISA_POPCNT | ISA_CX16 | ISA_CRC32 \
                 | ISA_SAHF)
 #define ISA_V3 (ISA_V2 | ISA_AVX | ISA_AVX2 | ISA_FMA | ISA_BMI1 | ISA_BMI2 | ISA_LZCNT \
                 | ISA_MOVBE | ISA_F16C | ISA_XSAVE)
-#define ISA_V4 (ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512VL | ISA_AVX512DQ)
+#define ISA_V4 (ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512VL | ISA_AVX512DQ | ISA_AVX512CD)
 /* what -mgeneral-regs-only keeps: the extensions of general registers */
 #define ISA_SCALAR (ISA_POPCNT | ISA_BMI1 | ISA_BMI2 | ISA_LZCNT | ISA_MOVBE | ISA_CX16 | ISA_XSAVE \
                     | ISA_CRC32 | ISA_SAHF)
@@ -1463,16 +1482,22 @@ ST_FUNC Sym *gfunc_set_param(Sym *s, int c, int byref);
 #ifndef PECC_DEFAULT_ISA
 # define PECC_DEFAULT_ISA ISA_V3
 #endif
-ST_DATA int vec_isa; /* pecc_state->isa | the current function's */
+#ifndef CONFIG_PECC_CPU_LEVEL
+# define CONFIG_PECC_CPU_LEVEL 0 /* 1: the level of the CPU pecc runs on instead */
+#endif
+ST_DATA vec_isa_t vec_isa; /* pecc_state->isa | the current function's */
 /* the current function wrote the upper half of a ymm (or zmm) register:
    vzeroupper before its calls and its return from there on (x86_64) */
 ST_DATA int vec_ymm;
 ST_FUNC int vec_in_reg(CType *type);
 ST_FUNC void vec_make(CType *res, CType *elem, int n);
-ST_FUNC int vec_isa_parse(const char *s, int *isa);
-ST_FUNC int vec_isa_native(void); /* -march=native: the host's level */
+ST_FUNC int vec_isa_parse(const char *s, vec_isa_t *isa);
+ST_FUNC vec_isa_t vec_isa_native(void); /* -march=native: the host's level */
+#if CONFIG_PECC_CPU_LEVEL
+ST_FUNC vec_isa_t vec_isa_level(vec_isa_t isa); /* the x86-64 level isa has, without what is beyond it */
+#endif
 ST_FUNC int vec_isa_option(PECCState *s, const char *opt); /* -march=, -m<ext>, -mno-<ext> */
-ST_FUNC int vec_isa_of(int func_isa);
+ST_FUNC vec_isa_t vec_isa_of(vec_isa_t func_isa);
 ST_FUNC void vec_isa_note(PECCState *s1);
 /* the back end's part: x86_64-vgen.c, arm64-vgen.c; peccvec.c has stubs
    (no vector registers) for the others. Each gen_vec_* returns 0 and
@@ -1480,6 +1505,10 @@ ST_FUNC void vec_isa_note(PECCState *s1);
    element by element in memory) */
 ST_FUNC int gen_vec_size_ok(int size);  /* such a vector in a register */
 ST_FUNC int gen_vec_abi_reg(CType *type); /* passed in a vector register */
+#ifdef PECC_TARGET_X86_64
+ST_FUNC int gen_cvt_u64(int t);
+#endif
+ST_FUNC int gen_vec_halves(CType *type); /* in a register, but its operators work on halves */
 ST_FUNC int gen_vec_op(int op, CType *type);  /* vtop[-1] op vtop[0] */
 ST_FUNC int gen_vec_shift(int op, CType *type); /* vtop[-1] op int vtop[0] */
 ST_FUNC int gen_vec_cmp(int op, CType *type);  /* the mask */
@@ -1493,7 +1522,8 @@ ST_FUNC int gen_vec_extract(int i); /* vtop[i], vtop in a register */
    code, the arguments converted at vtop (imm: the constant one) */
 ST_FUNC int gen_vec_bi_find(const char *name, const char **sig);
 ST_FUNC int gen_vec_bi_has(const char *name); /* found, and the target has it */
-ST_FUNC void gen_vec_bi_emit(int index, int imm);
+ST_FUNC void gen_vec_bi_emit(int index, int imm, int rnd, int wzero);
+ST_FUNC int gen_vec_bi_zero(int at); /* vtop only zeros made since ind was at: taken back */
 /* target_clones: f a jump through a pointer to the first clone whose
    features (mask, pecc's runtime's) the CPU has, the last the default */
 ST_FUNC void gen_vec_dispatch(Sym *f, int n, Sym **clone, unsigned long long *mask);
@@ -1717,6 +1747,10 @@ ST_FUNC void asm_gen_code(ASMOperand *operands, int nb_operands, int nb_outputs,
 ST_FUNC void asm_clobber(uint8_t *clobber_regs, const char *str);
 #if defined PECC_TARGET_X86_64
 ST_FUNC void asm_short_fixups(void);
+ST_FUNC void asm_pseudo_prefix(void);
+struct VecForm;
+ST_FUNC int vec_form(int i, struct VecForm *o); /* the vector assembler's table (x86-vec.c) */
+ST_FUNC int vec_form_find(int evex, int map, int pp, int w, int opc, int dig, int mem);
 #endif
 #if defined PECC_TARGET_X86_64
 /* pecc, OPTI_REGVARS */

@@ -84,33 +84,33 @@ typedef struct {
        __atomic_store(__pecc_sp, &__pecc_sv, (order)); })
 #endif
 #define atomic_store_explicit(object, desired, order)                     \
-    ({ __typeof__ (object) ptr = (object);                                \
-       __typeof__ (*ptr) tmp = (desired);                                 \
-       __atomic_store (ptr, &tmp, (order));                               \
+    ({ __typeof__ (object) __pecc_p = (object);                                \
+       __typeof__ (*__pecc_p) __pecc_t = (desired);                                 \
+       __atomic_store (__pecc_p, &__pecc_t, (order));                               \
     })
 #define atomic_store(object, desired)                                     \
      atomic_store_explicit (object, desired, __ATOMIC_SEQ_CST)
 
 #ifndef __atomic_load_n /* (the tree's toolchain/pecc.h has its own) */
 #define __atomic_load_n(ptr, order)                                       \
-    ({ __typeof__((void)0, *(ptr)) __val; /* (unqualified: ptr may point to const) */ \
-       __atomic_load((ptr), &__val, (order));                             \
-       __val; })
+    ({ __typeof__((void)0, *(ptr)) __pecc_lv; /* (unqualified: ptr may point to const) */ \
+       __atomic_load((ptr), &__pecc_lv, (order));                             \
+       __pecc_lv; })
 #endif
 #define atomic_load_explicit(object, order)                               \
-    ({ __typeof__ (object) ptr = (object);                                \
-       __typeof__ ((void)0,*ptr) tmp;                                             \
-       __atomic_load (ptr, &tmp, (order));                                \
-       tmp;                                                               \
+    ({ __typeof__ (object) __pecc_p = (object);                                \
+       __typeof__ ((void)0,*__pecc_p) __pecc_t;                                             \
+       __atomic_load (__pecc_p, &__pecc_t, (order));                                \
+       __pecc_t;                                                               \
     })
 #define atomic_load(object) atomic_load_explicit (object, __ATOMIC_SEQ_CST)
 
 #define atomic_exchange_explicit(object, desired, order)                  \
-    ({ __typeof__ (object) ptr = (object);                                \
-       __typeof__ (*ptr) val = (desired);                                 \
-       __typeof__ (*ptr) tmp;                                             \
-       __atomic_exchange (ptr, &val, &tmp, (order));                      \
-       tmp;                                                               \
+    ({ __typeof__ (object) __pecc_p = (object);                                \
+       __typeof__ (*__pecc_p) __pecc_v = (desired);                                 \
+       __typeof__ (*__pecc_p) __pecc_t;                                             \
+       __atomic_exchange (__pecc_p, &__pecc_v, &__pecc_t, (order));                      \
+       __pecc_t;                                                               \
     })
 #define atomic_exchange(object, desired)                                  \
   atomic_exchange_explicit (object, desired, __ATOMIC_SEQ_CST)
@@ -123,22 +123,22 @@ typedef struct {
 #endif
 #ifndef __atomic_compare_exchange_n /* (the tree's toolchain/pecc.h has its own) */
 #define __atomic_compare_exchange_n(ptr, expected, desired, weak, success, failure) \
-    ({ typeof(*(ptr)) __desired = (desired);                              \
-       __atomic_compare_exchange((ptr), (expected), &__desired,          \
+    ({ __typeof__(*(ptr)) __pecc_cd = (desired);                              \
+       __atomic_compare_exchange((ptr), (expected), &__pecc_cd,          \
          (weak), (success), (failure)); })
 #endif
 #define atomic_compare_exchange_strong_explicit(object, expected, desired, success, failure) \
-    ({ __typeof__ (object) ptr = (object);                                \
-       __typeof__ (*ptr) tmp = desired;                                   \
-       __atomic_compare_exchange(ptr, expected, &tmp, 0, success, failure); \
+    ({ __typeof__ (object) __pecc_p = (object);                                \
+       __typeof__ (*__pecc_p) __pecc_t = (desired);                                   \
+       __atomic_compare_exchange(__pecc_p, (expected), &__pecc_t, 0, (success), (failure)); \
     })
 #define atomic_compare_exchange_strong(object, expected, desired)         \
     atomic_compare_exchange_strong_explicit (object, expected, desired,   \
                                              __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
 #define atomic_compare_exchange_weak_explicit(object, expected, desired, success, failure) \
-    ({ __typeof__ (object) ptr = (object);                                \
-       __typeof__ (*ptr) tmp = desired;                                   \
-       __atomic_compare_exchange(ptr, expected, &tmp, 1, success, failure); \
+    ({ __typeof__ (object) __pecc_p = (object);                                \
+       __typeof__ (*__pecc_p) __pecc_t = (desired);                                   \
+       __atomic_compare_exchange(__pecc_p, (expected), &__pecc_t, 1, (success), (failure)); \
     })
 #define atomic_compare_exchange_weak(object, expected, desired)           \
     atomic_compare_exchange_weak_explicit (object, expected, desired,     \

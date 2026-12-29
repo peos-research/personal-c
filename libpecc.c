@@ -890,7 +890,11 @@ LIBPECCAPI PECCState *pecc_new(void)
     s->unwind_tables = 1;
     s->opt_limit = -1; /* -fopt-limit=N: none */
 #ifdef PECC_TARGET_X86_64
+#if CONFIG_PECC_CPU_LEVEL
+    s->isa = s->isa_arch = vec_isa_level(vec_isa_native()); /* -march= replaces it */
+#else
     s->isa = s->isa_arch = PECC_DEFAULT_ISA; /* pecc: -march= replaces it */
+#endif
 #endif
 
 #ifdef CHAR_IS_UNSIGNED
@@ -1888,6 +1892,15 @@ PUB_FUNC int pecc_parse_args(PECCState *s, int *pargc, char ***pargv)
                (peccvec.c); -mtune= is taken */
             if (!strncmp(optarg, "tune=", 5))
                 break;
+            if (!strncmp(optarg, "prefer-vector-width=", 20)) {
+                /* (the widest vector the loop vectorizer uses: 512 at
+                   x86-64-v4 without it) */
+                x = !strcmp(optarg + 20, "none") ? 0 : atoi(optarg + 20);
+                if (x != 0 && x != 128 && x != 256 && x != 512)
+                    return pecc_error_noabort("-mprefer-vector-width= takes none, 128, 256 or 512");
+                s->vec_width = x;
+                break;
+            }
             x = vec_isa_option(s, optarg);
             if (x < 0)
                 return -1;

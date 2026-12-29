@@ -1,0 +1,52 @@
+strides back, u8: ok
+strides on, u8: ok
+strides back, u16: ok
+strides on, u16: ok
+strides back, u32: ok
+strides on, u32: ok
+by_2: ok
+by_minus_2: ok
+by_3: ok
+by_minus_3: ok
+by_4: ok
+by_minus_4: ok
+by_5: ok
+by_minus_5: ok
+by_6: ok
+by_minus_6: ok
+by_7: ok
+by_minus_7: ok
+by_8: ok
+by_minus_8: ok
+by_10: ok
+by_minus_10: ok
+by_16: ok
+by_minus_16: ok
+by_64: ok
+by_minus_64: ok
+by_100: ok
+by_minus_100: ok
+by_641: ok
+by_minus_641: ok
+by_1024: ok
+by_minus_1024: ok
+by_65535: ok
+by_minus_65535: ok
+by_65536: ok
+by_minus_65536: ok
+by_1073741824: ok
+by_minus_1073741824: ok
+by_2147483647: ok
+by_minus_2147483647: ok
+a pointer up, steps of 1: ok
+a pointer up, steps of 2: ok
+a pointer up, steps of 3: ok
+a pointer up, steps of 4: ok
+a pointer up, steps of 5: ok
+a pointer up, steps of 6: ok
+a pointer up, steps of 7: ok
+a pointer up, steps of 8: ok
+a pointer up, steps of 9: ok
+a pointer up, steps of 12: ok
+a pointer up, steps of 16: ok
+pixels mirrored: ok

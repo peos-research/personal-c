@@ -870,8 +870,10 @@ ST_FUNC void asm_opcode(PECCState *s1, int opcode)
     /* the operands for the table below */
     nb_ops = vo.nb;
     seg_prefix = vo.seg;
-    if (nb_ops > MAX_OPERANDS || vo.mask || vo.zero)
+    if (nb_ops > MAX_OPERANDS || vo.mask || vo.zero || vo.er)
         pecc_error("incorrect number of operands");
+    if (vo.enc)
+        pecc_error("no VEX or EVEX encoding of '%s'", get_tok_str(opcode, NULL));
     for (i = 0; i < nb_ops; i++) {
         pop = &vo.op[i];
         if (vo.bcst[i])

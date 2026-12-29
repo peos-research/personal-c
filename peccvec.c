@@ -21,7 +21,7 @@
    (vec_lanes), with the scalar operations C has for the element type:
    the reference the back end's instructions are tested against. */
 
-ST_DATA int vec_isa;
+ST_DATA vec_isa_t vec_isa;
 ST_DATA int vec_ymm;
 
 /* the vector types of this file: one Sym per element type and count */
@@ -36,9 +36,9 @@ static void vec_begin_file(void)
 /* the extensions of the code of a function with target(...)'s func_isa:
    the build's and its own, only those of general registers under
    -mgeneral-regs-only */
-ST_FUNC int vec_isa_of(int func_isa)
+ST_FUNC vec_isa_t vec_isa_of(vec_isa_t func_isa)
 {
-    int isa = pecc_state->isa | func_isa;
+    vec_isa_t isa = pecc_state->isa | func_isa;
 #ifdef PECC_TARGET_X86_64
     if (pecc_state->nosse)
         isa &= ISA_SCALAR;
@@ -333,11 +333,15 @@ static int vec_splat_literal(CType *type, AttributeDef *ad, TokenString *str, in
 }
 
 /* a vector of type vt in memory whose halves (or their halves) the back
-   end takes in registers: an operation on it is one on each half */
+   end takes in registers, or in a register that has no instructions for its
+   elements (bytes and words of a zmm one with AVX512F alone): an operation
+   on it is one on each half */
 static int vec_split_ok(CType *vt)
 {
     int a, s = type_size(vt, &a);
-    if (vec_in_reg(vt) || VEC_COUNT(vt) < 2)
+    if (vec_in_reg(vt))
+        return gen_vec_halves(vt);
+    if (VEC_COUNT(vt) < 2)
         return 0;
     for (s /= 2; s >= 8; s /= 2)
         if (gen_vec_size_ok(s))
@@ -655,7 +659,7 @@ static void vec_convertvector(void)
 }
 
 /* the instruction set names of -m options and target("..."); 0: unknown */
-static const struct { const char *name; int isa; } vec_isa_names[] = {
+static const struct { const char *name; vec_isa_t isa; } vec_isa_names[] = {
     { "sse", 0 }, { "sse2", 0 }, { "mmx", 0 }, { "fxsr", 0 }, { "sse3", ISA_SSE3 },
     { "ssse3", ISA_SSE3 | ISA_SSSE3 },
     { "sse4.1", ISA_SSE3 | ISA_SSSE3 | ISA_SSE41 },
@@ -669,6 +673,19 @@ static const struct { const char *name; int isa; } vec_isa_names[] = {
     { "avx512bw", ISA_V3 | ISA_AVX512F | ISA_AVX512BW },
     { "avx512vl", ISA_V3 | ISA_AVX512F | ISA_AVX512VL },
     { "avx512dq", ISA_V3 | ISA_AVX512F | ISA_AVX512DQ },
+    { "avx512cd", ISA_V3 | ISA_AVX512F | ISA_AVX512CD },
+    { "avx512vnni", ISA_V3 | ISA_AVX512F | ISA_AVX512VNNI },
+    { "avx512vbmi", ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512VBMI },
+    { "avx512vbmi2", ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512VBMI2 },
+    { "avx512ifma", ISA_V3 | ISA_AVX512F | ISA_AVX512IFMA },
+    { "avx512bitalg", ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512BITALG },
+    { "avx512vpopcntdq", ISA_V3 | ISA_AVX512F | ISA_AVX512VPOPCNTDQ },
+    { "avx512bf16", ISA_V3 | ISA_AVX512F | ISA_AVX512BW | ISA_AVX512BF16 },
+    { "avx512vp2intersect", ISA_V3 | ISA_AVX512F | ISA_AVX512DQ | ISA_AVX512VP2INTERSECT },
+    { "gfni", ISA_GFNI },
+    { "vaes", ISA_SSE3 | ISA_SSSE3 | ISA_SSE41 | ISA_SSE42 | ISA_CRC32 | ISA_POPCNT | ISA_XSAVE | ISA_AVX | ISA_VAES },
+    { "vpclmulqdq", ISA_SSE3 | ISA_SSSE3 | ISA_SSE41 | ISA_SSE42 | ISA_CRC32 | ISA_POPCNT | ISA_XSAVE | ISA_AVX
+                    | ISA_PCLMUL | ISA_VPCLMULQDQ },
     { "popcnt", ISA_POPCNT }, { "bmi", ISA_BMI1 }, { "bmi2", ISA_BMI2 },
     { "lzcnt", ISA_LZCNT }, { "abm", ISA_LZCNT | ISA_POPCNT }, { "movbe", ISA_MOVBE },
     { "pclmul", ISA_PCLMUL },
@@ -679,7 +696,7 @@ static const struct { const char *name; int isa; } vec_isa_names[] = {
 
 /* "avx2,fma" (a target attribute's string, or one -m option's name) into
    *isa; 0 for a name pecc does not know */
-ST_FUNC int vec_isa_parse(const char *s, int *isa)
+ST_FUNC int vec_isa_parse(const char *s, vec_isa_t *isa)
 {
     char buf[32];
     int i, n;
@@ -708,8 +725,11 @@ ST_FUNC int vec_isa_parse(const char *s, int *isa)
 }
 
 /* -march=CPU: gcc's names of x86-64 CPUs, by the extensions pecc knows
-   of each (gcc's others, as aes, rdrnd and adx, are not pecc's) */
-static const struct { const char *name; int isa; } vec_arch_names[] = {
+   of each (gcc's others, as aes, rdrnd, adx and avx512fp16, are not pecc's) */
+#define ISA_WIDE (ISA_GFNI | ISA_VAES | ISA_VPCLMULQDQ)
+#define ISA_ICELAKE (ISA_V4 | ISA_PCLMUL | ISA_WIDE | ISA_AVX512VNNI | ISA_AVX512VBMI | ISA_AVX512VBMI2 \
+                     | ISA_AVX512IFMA | ISA_AVX512BITALG | ISA_AVX512VPOPCNTDQ)
+static const struct { const char *name; vec_isa_t isa; } vec_arch_names[] = {
     { "k8", 0 }, { "opteron", 0 }, { "athlon64", 0 }, { "nocona", ISA_SSE3 },
     { "k8-sse3", ISA_SSE3 }, { "core2", ISA_SSE3 | ISA_SSSE3 | ISA_CX16 | ISA_SAHF },
     { "bonnell", ISA_SSE3 | ISA_SSSE3 | ISA_CX16 | ISA_SAHF | ISA_MOVBE },
@@ -722,15 +742,17 @@ static const struct { const char *name; int isa; } vec_arch_names[] = {
     { "core-avx-i", ISA_V2 | ISA_PCLMUL | ISA_AVX | ISA_XSAVE | ISA_F16C },
     { "haswell", ISA_V3 | ISA_PCLMUL }, { "core-avx2", ISA_V3 | ISA_PCLMUL },
     { "broadwell", ISA_V3 | ISA_PCLMUL }, { "skylake", ISA_V3 | ISA_PCLMUL },
-    { "alderlake", ISA_V3 | ISA_PCLMUL }, { "raptorlake", ISA_V3 | ISA_PCLMUL },
-    { "meteorlake", ISA_V3 | ISA_PCLMUL }, { "arrowlake", ISA_V3 | ISA_PCLMUL },
-    { "gracemont", ISA_V3 | ISA_PCLMUL },
-    { "skylake-avx512", ISA_V4 | ISA_PCLMUL }, { "cascadelake", ISA_V4 | ISA_PCLMUL },
-    { "cooperlake", ISA_V4 | ISA_PCLMUL }, { "cannonlake", ISA_V4 | ISA_PCLMUL },
-    { "icelake-client", ISA_V4 | ISA_PCLMUL }, { "icelake-server", ISA_V4 | ISA_PCLMUL },
-    { "tigerlake", ISA_V4 | ISA_PCLMUL }, { "rocketlake", ISA_V4 | ISA_PCLMUL },
-    { "sapphirerapids", ISA_V4 | ISA_PCLMUL }, { "emeraldrapids", ISA_V4 | ISA_PCLMUL },
-    { "graniterapids", ISA_V4 | ISA_PCLMUL },
+    { "alderlake", ISA_V3 | ISA_PCLMUL | ISA_WIDE }, { "raptorlake", ISA_V3 | ISA_PCLMUL | ISA_WIDE },
+    { "meteorlake", ISA_V3 | ISA_PCLMUL | ISA_WIDE }, { "arrowlake", ISA_V3 | ISA_PCLMUL | ISA_WIDE },
+    { "gracemont", ISA_V3 | ISA_PCLMUL | ISA_WIDE },
+    { "skylake-avx512", ISA_V4 | ISA_PCLMUL },
+    { "cascadelake", ISA_V4 | ISA_PCLMUL | ISA_AVX512VNNI },
+    { "cooperlake", ISA_V4 | ISA_PCLMUL | ISA_AVX512VNNI | ISA_AVX512BF16 },
+    { "cannonlake", ISA_V4 | ISA_PCLMUL | ISA_AVX512VBMI | ISA_AVX512IFMA },
+    { "icelake-client", ISA_ICELAKE }, { "icelake-server", ISA_ICELAKE },
+    { "tigerlake", ISA_ICELAKE | ISA_AVX512VP2INTERSECT }, { "rocketlake", ISA_ICELAKE },
+    { "sapphirerapids", ISA_ICELAKE | ISA_AVX512BF16 }, { "emeraldrapids", ISA_ICELAKE | ISA_AVX512BF16 },
+    { "graniterapids", ISA_ICELAKE | ISA_AVX512BF16 },
     { "amdfam10", ISA_SSE3 | ISA_CX16 | ISA_SAHF | ISA_POPCNT | ISA_LZCNT },
     { "barcelona", ISA_SSE3 | ISA_CX16 | ISA_SAHF | ISA_POPCNT | ISA_LZCNT },
     { "btver2", ISA_V2 | ISA_PCLMUL | ISA_AVX | ISA_XSAVE | ISA_F16C | ISA_BMI1 | ISA_LZCNT | ISA_MOVBE },
@@ -738,21 +760,26 @@ static const struct { const char *name; int isa; } vec_arch_names[] = {
     { "bdver2", ISA_V2 | ISA_PCLMUL | ISA_AVX | ISA_XSAVE | ISA_LZCNT | ISA_F16C | ISA_FMA | ISA_BMI1 },
     { "bdver3", ISA_V2 | ISA_PCLMUL | ISA_AVX | ISA_XSAVE | ISA_LZCNT | ISA_F16C | ISA_FMA | ISA_BMI1 },
     { "bdver4", ISA_V3 | ISA_PCLMUL }, { "znver1", ISA_V3 | ISA_PCLMUL },
-    { "znver2", ISA_V3 | ISA_PCLMUL }, { "znver3", ISA_V3 | ISA_PCLMUL },
-    { "znver4", ISA_V4 | ISA_PCLMUL }, { "znver5", ISA_V4 | ISA_PCLMUL },
+    { "znver2", ISA_V3 | ISA_PCLMUL }, { "znver3", ISA_V3 | ISA_PCLMUL | ISA_VAES | ISA_VPCLMULQDQ },
+    { "znver4", ISA_ICELAKE | ISA_AVX512BF16 },
+    { "znver5", ISA_ICELAKE | ISA_AVX512BF16 | ISA_AVX512VP2INTERSECT },
     { NULL, 0 }
 };
 
 /* -mno-NAME: what turning NAME's extension off takes with it (gcc's:
    an extension goes with those that need it) */
-static int vec_isa_off(int isa)
+static vec_isa_t vec_isa_off(vec_isa_t isa)
 {
-    static const int needs[][2] = {
+    static const vec_isa_t needs[][2] = {
         { ISA_SSSE3, ISA_SSE3 }, { ISA_SSE41, ISA_SSSE3 }, { ISA_SSE42, ISA_SSE41 },
         { ISA_CRC32, ISA_SSE42 }, { ISA_AVX, ISA_SSE42 }, { ISA_AVX, ISA_XSAVE }, { ISA_AVX2, ISA_AVX }, { ISA_FMA, ISA_AVX },
         { ISA_F16C, ISA_AVX }, { ISA_AVX512F, ISA_AVX2 }, { ISA_AVX512F, ISA_FMA },
         { ISA_AVX512F, ISA_F16C }, { ISA_AVX512BW, ISA_AVX512F }, { ISA_AVX512VL, ISA_AVX512F },
-        { ISA_AVX512DQ, ISA_AVX512F } };
+        { ISA_AVX512DQ, ISA_AVX512F }, { ISA_AVX512CD, ISA_AVX512F },
+        { ISA_AVX512VNNI, ISA_AVX512F }, { ISA_AVX512VBMI, ISA_AVX512BW }, { ISA_AVX512VBMI2, ISA_AVX512BW },
+        { ISA_AVX512IFMA, ISA_AVX512F }, { ISA_AVX512BITALG, ISA_AVX512BW }, { ISA_AVX512VPOPCNTDQ, ISA_AVX512F },
+        { ISA_AVX512BF16, ISA_AVX512BW }, { ISA_AVX512VP2INTERSECT, ISA_AVX512DQ },
+        { ISA_VAES, ISA_AVX }, { ISA_VPCLMULQDQ, ISA_AVX }, { ISA_VPCLMULQDQ, ISA_PCLMUL } };
     int i, again = 1;
     while (again)
         for (again = 0, i = 0; i < (int)(sizeof needs / sizeof *needs); i++)
@@ -762,9 +789,10 @@ static int vec_isa_off(int isa)
 }
 
 /* vec_isa_names[i]'s own bits: not those of the extensions it needs */
-static int vec_isa_own(int i)
+static vec_isa_t vec_isa_own(int i)
 {
-    int j, m, own = vec_isa_names[i].isa;
+    int j;
+    vec_isa_t m, own = vec_isa_names[i].isa;
     for (j = 0; vec_isa_names[j].name; j++) {
         m = vec_isa_names[j].isa;
         if (m && (m & vec_isa_names[i].isa) == m && m != vec_isa_names[i].isa
@@ -782,7 +810,8 @@ static int vec_isa_own(int i)
 ST_FUNC int vec_isa_option(PECCState *s, const char *opt)
 {
 #ifdef PECC_TARGET_X86_64
-    int x = 0, i, own;
+    int i;
+    vec_isa_t x = 0, own;
     /* (-mno-NAME: it and those that need it in isa_no, its own bits in
        isa_neg; -mNAME after it: as if it had not been, but for what
        other -mno- options turned off) */
@@ -855,7 +884,8 @@ done:
 ST_FUNC void vec_isa_note(PECCState *s1)
 {
 #ifdef PECC_TARGET_X86_64
-    int isa = s1->isa, level;
+    vec_isa_t isa = s1->isa;
+    int level;
     Section *sec;
     unsigned char *p;
     level = (isa & ISA_V4) == ISA_V4 ? 4 : (isa & ISA_V3) == ISA_V3 ? 3
@@ -879,18 +909,22 @@ ST_FUNC void vec_isa_note(PECCState *s1)
 }
 
 /* -march=native: the level of the CPU pecc runs on (CPUID, and XGETBV
-   for the registers the system saves), the baseline elsewhere */
-ST_FUNC int vec_isa_native(void)
+   for the registers the system saves) and the extensions pecc knows
+   beyond it, the baseline elsewhere */
+ST_FUNC vec_isa_t vec_isa_native(void)
 {
 #if defined __x86_64__
-    unsigned a, b, c, d, c1, b7 = 0, xcr0 = 0, xd, ext = 0;
-    int isa = 0;
+    unsigned a, b, c, d, c1, b7 = 0, c7 = 0, d7 = 0, a71 = 0, xcr0 = 0, xd, ext = 0;
+    vec_isa_t isa = 0;
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c1), "=d"(d) : "a"(1), "c"(0));
     if (c1 & (1u << 27))
         __asm__ volatile(".byte 0x0f, 0x01, 0xd0" : "=a"(xcr0), "=d"(xd) : "c"(0)); /* xgetbv */
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(0), "c"(0));
-    if (a >= 7)
-        __asm__ volatile("cpuid" : "=a"(a), "=b"(b7), "=c"(c), "=d"(d) : "a"(7), "c"(0));
+    if (a >= 7) {
+        __asm__ volatile("cpuid" : "=a"(a), "=b"(b7), "=c"(c7), "=d"(d7) : "a"(7), "c"(0));
+        if (a >= 1)
+            __asm__ volatile("cpuid" : "=a"(a71), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(1));
+    }
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(0x80000000u), "c"(0));
     if (a >= 0x80000001u)
         __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(ext), "=d"(d) : "a"(0x80000001u), "c"(0));
@@ -902,21 +936,34 @@ ST_FUNC int vec_isa_native(void)
     if ((c1 & 0x30401000u) != 0x30401000u || (b7 & 0x128u) != 0x128u || !(ext & 0x20u)
         || (xcr0 & 6) != 6)
         return isa;
-    isa = ISA_V3;
+    isa = ISA_V3 | (c1 & 2 ? ISA_PCLMUL : 0) | (c7 & 1u << 8 ? ISA_GFNI : 0) | (c7 & 1u << 9 ? ISA_VAES : 0)
+        | ((c1 & 2) && (c7 & 1u << 10) ? ISA_VPCLMULQDQ : 0);
     /* v4: AVX512F, BW, CD, DQ, VL, the OS saving zmm and the masks */
     if ((b7 & 0xd0030000u) == 0xd0030000u && (xcr0 & 0xe6) == 0xe6)
-        isa = ISA_V4;
+        isa |= ISA_V4 | (b7 & 1u << 21 ? ISA_AVX512IFMA : 0) | (c7 & 1u << 1 ? ISA_AVX512VBMI : 0)
+            | (c7 & 1u << 6 ? ISA_AVX512VBMI2 : 0) | (c7 & 1u << 11 ? ISA_AVX512VNNI : 0)
+            | (c7 & 1u << 12 ? ISA_AVX512BITALG : 0) | (c7 & 1u << 14 ? ISA_AVX512VPOPCNTDQ : 0)
+            | (d7 & 1u << 8 ? ISA_AVX512VP2INTERSECT : 0) | (a71 & 1u << 5 ? ISA_AVX512BF16 : 0);
     return isa;
 #else
     return 0;
 #endif
 }
 
+#if CONFIG_PECC_CPU_LEVEL
+/* the highest x86-64 level within isa, none of the extensions beyond it */
+ST_FUNC vec_isa_t vec_isa_level(vec_isa_t isa)
+{
+    return (isa & ISA_V4) == ISA_V4 ? ISA_V4 : (isa & ISA_V3) == ISA_V3 ? ISA_V3
+        : (isa & ISA_V2) == ISA_V2 ? ISA_V2 : 0;
+}
+#endif
+
 /* __attribute__((target("..."))): the string read, the function's ISA */
 static void vec_attr_target(AttributeDef *ad)
 {
     CString *cs;
-    int isa = 0;
+    vec_isa_t isa = 0;
 
     skip('(');
     cs = parse_mult_str("target(\"...\")");
@@ -930,7 +977,8 @@ static void vec_attr_target(AttributeDef *ad)
 static void vec_attr_clones(AttributeDef *ad)
 {
     CString *cs;
-    int isa, def = 0;
+    vec_isa_t isa;
+    int def = 0;
 
     skip('(');
     ad->clones = 0;
@@ -958,8 +1006,10 @@ static void vec_attr_clones(AttributeDef *ad)
 /* a builtin's signature letter as a type: vectors of 16 bytes (q char, h
    short, s int, d long long, f float, g double), the same of 32 bytes in
    capitals, of 8 bytes after '8', of 64 after '6' (size); scalars i int,
-   u unsigned int, l long long, x float, y double, p void *, v void (a
-   result only); I is an immediate (vec_builtin) */
+   u unsigned int, l long long, U unsigned long long, b unsigned char, t
+   unsigned short (masks), x float, y double, p void *, v void (a result
+   only); I is an immediate, R and E rounding operands, W before the vector
+   a masked instruction merges into (vec_builtin) */
 static void vec_sig_type(CType *t, int c, int size)
 {
     int et, es;
@@ -976,6 +1026,9 @@ static void vec_sig_type(CType *t, int c, int size)
         case 'i': t->t = VT_INT; break;
         case 'u': t->t = VT_INT | VT_UNSIGNED; break;
         case 'l': t->t = VT_LLONG; break;
+        case 'U': t->t = VT_LLONG | VT_UNSIGNED; break;
+        case 'b': t->t = VT_BYTE | VT_UNSIGNED; break;
+        case 't': t->t = VT_SHORT | VT_UNSIGNED; break;
         case 'x': t->t = VT_FLOAT; break;
         case 'y': t->t = VT_DOUBLE; break;
         case 'p': t->t = VT_VOID; mk_pointer(t); break;
@@ -992,37 +1045,55 @@ static void vec_sig_type(CType *t, int c, int size)
    or __builtin_neon_... (arm64), the name's token read: its arguments as
    its signature says (gen_vec_bi_find: "r:aaa", the result's letter, then
    the arguments'), vectors converted bit for bit, scalars as by a cast,
-   an immediate a constant 0-255; the back end makes the code */
+   an immediate a constant 0-255; a rounding operand (R) _MM_FROUND_CUR_DIRECTION
+   or a direction with _MM_FROUND_NO_EXC, of an instruction that takes only
+   {sae} (E) the first or _MM_FROUND_NO_EXC; the back end makes the code */
 static int vec_builtin(int t)
 {
-    const char *name = get_tok_str(t, NULL), *sig, *p;
+    const char *name = get_tok_str(t, NULL), *s, *p;
+    char sig[32];
     CType at, rt;
-    int i, imm = 0, n = 0, size, a;
+    int i, imm = 0, n = 0, size, a, rnd = -1, wzero = 0, merged, at0;
 
     if (strncmp(name, "__builtin_ia32_", 15) && strncmp(name, "__builtin_neon_", 15))
         return 0;
-    i = gen_vec_bi_find(name, &sig);
+    i = gen_vec_bi_find(name, &s);
     if (i < 0)
         pecc_error("unknown builtin '%s'", name);
+    pstrcpy(sig, sizeof sig, s); /* (an argument may be a builtin too) */
     skip('(');
     for (p = strchr(sig, ':') + 1; *p; p++) {
         size = 0;
+        merged = *p == 'W';
+        if (merged)
+            p++;
         if (*p == '8' || *p == '6')
             size = *p++ == '8' ? 8 : 64;
         if (n++)
             skip(',');
+        if (*p == 'R' || *p == 'E') {
+            rnd = expr_const();
+            if (rnd != 4 && (*p == 'R' ? rnd < 8 || rnd > 11 : rnd != 8 && rnd != 12))
+                pecc_error("%s: the rounding operand %d is not %s", name, rnd,
+                           *p == 'R' ? "_MM_FROUND_CUR_DIRECTION or a direction with _MM_FROUND_NO_EXC"
+                                     : "_MM_FROUND_CUR_DIRECTION or _MM_FROUND_NO_EXC");
+            continue;
+        }
         if (*p == 'I') {
             imm = expr_const();
             if (imm < 0 || imm > 255)
                 pecc_error("%s: the immediate %d is not 0 to 255", name, imm);
             continue;
         }
+        at0 = ind;
         expr_eq();
         vec_sig_type(&at, *p, size);
         if (IS_VECTOR(at.t)) {
             if (!IS_VECTOR(vtop->type.t) || type_size(&vtop->type, &a) != type_size(&at, &a))
                 pecc_error("%s: argument %d must be a vector of %d bytes", name, n, type_size(&at, &a));
             vtop->type = at;
+            if (merged && gen_vec_bi_zero(at0))
+                wzero = 1, vpop();
         } else {
             gen_assign_cast(&at);
         }
@@ -1033,7 +1104,7 @@ static int vec_builtin(int t)
     if (*p == '8' || *p == '6')
         size = *p++ == '8' ? 8 : 64;
     vec_sig_type(&rt, *p, size);
-    gen_vec_bi_emit(i, imm);
+    gen_vec_bi_emit(i, imm, rnd, wzero);
     vtop->type = rt;
     return 1;
 }
@@ -1076,15 +1147,16 @@ static void vec_inc(int post, int c)
 static void vec_putz(CType *type, unsigned long c, int size)
 {
     static const int bt[9] = { 0, VT_BYTE, VT_SHORT, 0, VT_INT, 0, 0, 0, VT_LLONG };
-    static const unsigned char zeros[32];
+    static const unsigned char zeros[64];
     static Section *zsec;   /* the zeros there, while they still are */
     static unsigned long zoff;
     Section *s = rodata_section;
     int i, n, align;
 
-    if (vec_in_reg(type) && size == type_size(type, &align) && size <= 32) {
-        if (zsec != s || zoff + 32 > s->data_offset || memcmp(s->data + zoff, zeros, 32))
-            zsec = s, zoff = section_add(s, 32, 32);
+    if (vec_in_reg(type) && size == type_size(type, &align) && size <= 64) {
+        n = size > 32 ? 64 : 32;
+        if (zsec != s || zoff + n > s->data_offset || memcmp(s->data + zoff, zeros, n))
+            zsec = s, zoff = section_add(s, n, n);
         vset(type, VT_LOCAL | VT_LVAL, c);
         vpush_ref(type, s, zoff, size);
         vtop->r |= VT_LVAL;
@@ -1106,15 +1178,18 @@ static void vec_putz(CType *type, unsigned long c, int size)
 /* the CPU features (pecc's runtime, lib/cpu.c: its enum
    of CPU features) of __builtin_cpu_supports' names; 0: x86_64 has it;
    isa: the ISA_* bit that has it (true at compile time where the target has it) */
-static const struct { const char *name; int f, isa; } vec_cpu_names[] = {
+static const struct { const char *name; int f; vec_isa_t isa; } vec_cpu_names[] = {
     { "sse3", 1, ISA_SSE3 }, { "ssse3", 2, ISA_SSSE3 }, { "sse4.1", 3, ISA_SSE41 },
     { "sse4.2", 4, ISA_SSE42 }, { "popcnt", 5, ISA_POPCNT },
     { "aes", 6 }, { "pclmul", 7, ISA_PCLMUL }, { "rdrnd", 8 }, { "rdseed", 9 }, { "sha", 10 },
-    { "adx", 11 }, { "bmi", 12, ISA_BMI1 }, { "bmi2", 13, ISA_BMI2 }, { "gfni", 14 },
+    { "adx", 11 }, { "bmi", 12, ISA_BMI1 }, { "bmi2", 13, ISA_BMI2 }, { "gfni", 14, ISA_GFNI },
     { "avx", 15, ISA_AVX }, { "f16c", 16, ISA_F16C }, { "fma", 17, ISA_FMA },
-    { "avx2", 18, ISA_AVX2 }, { "vaes", 19 }, { "vpclmulqdq", 20 },
-    { "avx512f", 21, ISA_AVX512F }, { "avx512dq", 22, ISA_AVX512DQ }, { "avx512cd", 23 },
-    { "avx512bw", 24, ISA_AVX512BW }, { "avx512vl", 25, ISA_AVX512VL }, { "avx512vnni", 26 },
+    { "avx2", 18, ISA_AVX2 }, { "vaes", 19, ISA_VAES }, { "vpclmulqdq", 20, ISA_VPCLMULQDQ },
+    { "avx512f", 21, ISA_AVX512F }, { "avx512dq", 22, ISA_AVX512DQ }, { "avx512cd", 23, ISA_AVX512CD },
+    { "avx512bw", 24, ISA_AVX512BW }, { "avx512vl", 25, ISA_AVX512VL }, { "avx512vnni", 26, ISA_AVX512VNNI },
+    { "avx512vbmi", 44, ISA_AVX512VBMI }, { "avx512vbmi2", 45, ISA_AVX512VBMI2 }, { "avx512ifma", 46, ISA_AVX512IFMA },
+    { "avx512bitalg", 47, ISA_AVX512BITALG }, { "avx512vpopcntdq", 48, ISA_AVX512VPOPCNTDQ },
+    { "avx512bf16", 49, ISA_AVX512BF16 }, { "avx512vp2intersect", 50, ISA_AVX512VP2INTERSECT },
     { "lzcnt", 29, ISA_LZCNT }, { "abm", 29, ISA_LZCNT }, { "movbe", 30, ISA_MOVBE },
     { "cmpxchg16b", 40, ISA_CX16 }, { "lahf_lm", 41, ISA_SAHF }, { "xsave", 42, ISA_XSAVE },
     { "osxsave", 43 },
@@ -1126,14 +1201,15 @@ static const struct { const char *name; int f, isa; } vec_cpu_names[] = {
 };
 
 /* the features (as above) the ISA bits of a target need */
-static unsigned long long vec_isa_mask(int isa)
+static unsigned long long vec_isa_mask(vec_isa_t isa)
 {
     static const unsigned char f[ISA_NBITS] = { 1, 2, 3, 4, 15, 18, 17, 21, 24, 25, 22,
-                                                5, 12, 13, 29, 30, 16, 7, 40, 42, 4, 41 };
+                                                5, 12, 13, 29, 30, 16, 7, 40, 42, 4, 41,
+                                                23, 26, 44, 45, 46, 47, 48, 49, 50, 14, 19, 20 };
     unsigned long long m = 0;
     int i;
     for (i = 0; i < ISA_NBITS; i++)
-        if (isa & (1 << i))
+        if (isa >> i & 1)
             m |= 1ull << f[i];
     return m;
 }
@@ -1174,8 +1250,6 @@ static void vec_cpu_supports(void)
     m = vec_cpu_names[i].f > 0 ? 1ull << vec_cpu_names[i].f : vec_isa_mask(vec_cpu_names[i].isa);
     if (vec_cpu_names[i].f <= -3)
         m |= 1ull << 43;            /* osxsave (libgcc's v3) */
-    if (vec_cpu_names[i].f == -4)
-        m |= 1ull << 23;            /* avx512cd (not pecc's) */
     vpush_helper_func(TOK___pecc_cpu_mask);
     vpush64(VT_LLONG, m);
     gfunc_call(1);
@@ -1196,7 +1270,8 @@ static int vec_clones(Sym *sym, AttributeDef *ad)
     unsigned long long mask[9];
     CType ct;
     char buf[256];
-    int i, n = ad->clones, isa, last;
+    int i, n = ad->clones;
+    vec_isa_t isa, last;
 
     if (!n)
         return 0;

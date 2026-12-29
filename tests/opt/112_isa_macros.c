@@ -112,7 +112,10 @@ static void supports(void)
     T("cmpxchg16b") T("lahf_lm") T("xsave") T("osxsave") T("x86-64") T("x86-64-v2")
     T("x86-64-v3") T("x86-64-v4") T("mmx") T("sse") T("sse2") T("cmov") T("popcnt") T("lzcnt")
     T("abm") T("movbe") T("f16c") T("fma") T("bmi") T("bmi2") T("avx") T("avx2") T("sse4.1")
-    T("sse4.2") T("ssse3") T("sse3") T("pclmul") T("aes")
+    T("sse4.2") T("ssse3") T("sse3") T("pclmul") T("aes") T("gfni") T("vaes") T("vpclmulqdq")
+    T("avx512f") T("avx512bw") T("avx512cd") T("avx512dq") T("avx512vl") T("avx512vnni") T("avx512vbmi")
+    T("avx512vbmi2") T("avx512ifma") T("avx512bitalg") T("avx512vpopcntdq") T("avx512bf16")
+    T("avx512vp2intersect")
 }
 #endif
 

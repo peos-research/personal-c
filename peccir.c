@@ -22,7 +22,8 @@
 
 enum {
     IRT_VOID, IRT_I64, IRT_F32, IRT_F64,
-    IRT_V       /* IR.15: a vector of 128 or 256 bits (an xmm or ymm register's) */
+    IRT_V,      /* IR.15: a vector of 128, 256 or 512 bits (an xmm, ymm or zmm register's) */
+    IRT_K       /* x86-64-v4: a mask register's 64 bits */
 };
 
 enum {
@@ -54,8 +55,8 @@ enum {
     IR_FCMP,        /* cc: an IRF_ predicate on a, b: 1 or 0 */
     IR_FROUND,      /* imm: the rounding mode of SSE4.1's round */
     IR_BITCAST,     /* a's bits as type t (w bits) */
-    IR_SITOF,       /* integer a (w bits, signed) to floating of type t */
-    IR_FTOSI,       /* floating a (w bits) to integer, truncated, imm bits */
+    IR_SITOF,       /* integer a (w bits, signed; cc 1: unsigned) to floating, imm bits */
+    IR_FTOSI,       /* floating a (w bits) to integer, truncated (cc 1: rounded; 2: to unsigned), imm bits */
     IR_FCVT,        /* floating a (w bits) to the other floating type t */
     /* memory: the address is the instruction's IRAddr */
     IR_LOAD,        /* w bits, zero-extended (integer) or type t */
@@ -122,6 +123,7 @@ typedef struct IRIns {
                                musttail jump: its block's end, IRT_STOP) */
     int dst;                /* the value defined, or 0 */
     int a, b, c;
+    int k;                  /* IR_VOP, IR_VMASK: the mask register's value (IRT_K), or 0 */
     int64_t imm;
     IRRel rel;
     IRAddr m;
@@ -1559,10 +1561,17 @@ static int ir_zbits(IRFunc *f, int v)
     case IR_SDIV: case IR_UDIV: case IR_SREM: case IR_UREM:
     case IR_BZHI: case IR_BEXTR: case IR_PDEP: case IR_PEXT:
     case IR_NEG: case IR_NOT: case IR_BSWAP: case IR_POPCNT: case IR_LZCNT: case IR_TZCNT: case IR_UMULH:
-    case IR_ZEXT: case IR_SELECT: case IR_LOAD: case IR_FTOSI:
+    case IR_ZEXT: case IR_SELECT: case IR_LOAD:
         return d->w ? d->w : 64;
+    case IR_FTOSI:              /* (its w is the source's) */
+        return d->imm == 64 ? 64 : 32;
     case IR_BITCAST:
         return d->w;
+    case IR_VOP: {
+        /* (a mask moved to a general register: a bit an element) */
+        IRIns *k = ir_def(f, ir_res(f, d->b));
+        return !d->a && k && k->t == IRT_K ? k->w : 64;
+    }
     }
     return 64;
 }
@@ -5855,6 +5864,7 @@ static unsigned ir_hash(IRFunc *f, IRIns *in)
     h = h * 1000003 + (unsigned)ir_res(f, in->a);
     h = h * 1000003 + (unsigned)ir_res(f, in->b);
     h = h * 1000003 + (unsigned)ir_res(f, in->c);
+    h = h * 1000003 + (unsigned)ir_res(f, in->k);
     h = h * 31 + (unsigned)in->rel.sym + (uint64_t)in->rel.addend;
     h = h * 31 + in->m.kind;
     h = h * 1000003 + (unsigned)ir_res(f, in->m.base) + (uint64_t)in->m.disp;
@@ -5997,6 +6007,11 @@ static char *ir_cond_only(IRFunc *f)
 
 static int ir_call_nowrite(IRFunc *f, IRIns *in);
 
+/* whether an IR_VOP, or NULL: only those of integers, may run where the program did not
+   (the target's: set by it for a function whose vector instructions leave
+   loops) */
+static int (*ir_vop_hoist)(IRIns *in);
+
 static int ir_licm(IRFunc *f)
 {
     int nb = f->nblocks, i, j, k, h, n = 0, nrpo, nowrite;
@@ -6075,9 +6090,9 @@ static int ir_licm(IRFunc *f)
                 continue; /* (made no code: xs_dispatch) */
             for (j = 0; j < b->nins; j++) {
                 IRIns *in = &f->b[bi].ins[j], mv;
-                int ops[3], q, ok = 1;
+                int ops[4], q, ok = 1;
                 int hload = nowrite && bi == h && in->op == IR_LOAD && !in->vol && in->m.kind != IRA_NONE;
-                if (!in->dst || (!ir_pure(in) && !hload) || in->op == IR_CONST || (in->t != IRT_I64 && !in->ro && !hload)
+                if (!in->dst || (!ir_pure(in) && !hload) || in->op == IR_CONST || ((in->op == IR_VOP && ir_vop_hoist ? !ir_vop_hoist(in) : in->t != IRT_I64) && !in->ro && !hload)
                     || in->op == IR_FCMP || in->op == IR_FTOSI)
                     continue; /* (floating operations raise flags: not earlier) */
                 if (in->op == IR_ICMP && condonly[in->dst])
@@ -6087,7 +6102,8 @@ static int ir_licm(IRFunc *f)
                         || (in->m.index && inloop[f->v[ir_res(f, in->m.index)].block])))
                     continue;
                 ops[0] = ir_res(f, in->a), ops[1] = ir_res(f, in->b), ops[2] = ir_res(f, in->c);
-                for (q = 0; q < 3 && ok; q++)
+                ops[3] = ir_res(f, in->k);
+                for (q = 0; q < 4 && ok; q++)
                     if (ops[q] && inloop[f->v[ops[q]].block])
                         ok = 0;
                 /* an address's base (of a value) and its index, whatever
@@ -6480,6 +6496,7 @@ static int ir_unroll(IRFunc *f)
                 in.a = ir_unroll_map(f, vmap, h, cur, in.a);
                 in.b = ir_unroll_map(f, vmap, h, cur, in.b);
                 in.c = ir_unroll_map(f, vmap, h, cur, in.c);
+                in.k = ir_unroll_map(f, vmap, h, cur, in.k);
                 if (in.m.kind == IRA_VAL)
                     in.m.base = ir_unroll_map(f, vmap, h, cur, in.m.base);
                 in.m.index = ir_unroll_map(f, vmap, h, cur, in.m.index);
@@ -6596,7 +6613,7 @@ static int ir_ifconv(IRFunc *f)
         d = d0;
         db = &f->b[d];
         /* (IR.15: no select of whole vector registers) */
-        for (k = 0; k < db->nparam && f->v[db->param[k]].t != IRT_V; k++)
+        for (k = 0; k < db->nparam && f->v[db->param[k]].t != IRT_V && f->v[db->param[k]].t != IRT_K; k++)
             ;
         if (k < db->nparam)
             continue;
@@ -6886,7 +6903,7 @@ static int ir_same(IRFunc *f, IRIns *x, IRIns *y)
     if (x->op != y->op || x->w != y->w || x->t != y->t || x->cc != y->cc || x->imm != y->imm)
         return 0;
     if (ir_res(f, x->a) != ir_res(f, y->a) || ir_res(f, x->b) != ir_res(f, y->b)
-        || ir_res(f, x->c) != ir_res(f, y->c))
+        || ir_res(f, x->c) != ir_res(f, y->c) || ir_res(f, x->k) != ir_res(f, y->k))
         return 0;
     if (x->rel.type != y->rel.type || x->rel.sym != y->rel.sym || x->rel.addend != y->rel.addend)
         return 0;
@@ -7824,6 +7841,7 @@ static void ir_count_uses(IRFunc *f, int *uses)
             ir_use(f, uses, in->a);
             ir_use(f, uses, in->b);
             ir_use(f, uses, in->c);
+            ir_use(f, uses, in->k);
             if (in->m.kind == IRA_VAL)
                 ir_use(f, uses, in->m.base);
             ir_use(f, uses, in->m.index);
@@ -8152,6 +8170,7 @@ static int ir_dce(IRFunc *f)
             ir_unuse(f, uses, in->a, wl, &nwl);
             ir_unuse(f, uses, in->b, wl, &nwl);
             ir_unuse(f, uses, in->c, wl, &nwl);
+            ir_unuse(f, uses, in->k, wl, &nwl);
             if (in->m.kind == IRA_VAL)
                 ir_unuse(f, uses, in->m.base, wl, &nwl);
             ir_unuse(f, uses, in->m.index, wl, &nwl);
@@ -8208,8 +8227,8 @@ static void ir_verify_ex(IRFunc *f, int dom)
         }
         for (j = 0; j < b->nins; j++) {
             IRIns *in = &b->ins[j];
-            int ops[3] = { in->a, in->b, in->c };
-            for (k = 0; k < 3; k++)
+            int ops[4] = { in->a, in->b, in->c, in->op == IR_NOP ? 0 : in->k };
+            for (k = 0; k < 4; k++)
                 if (ops[k] && !ir_is_term_value(f, ops[k]))
                     ir_fail(f, "verify: operand out of range");
                 else if (ops[k] && f->v[ir_res(f, ops[k])].block < 0)
@@ -8315,6 +8334,7 @@ static void ir_verify_dom(IRFunc *f)
             ir_verify_dom_use(f, pre, post, in->a, i, j);
             ir_verify_dom_use(f, pre, post, in->b, i, j);
             ir_verify_dom_use(f, pre, post, in->c, i, j);
+            ir_verify_dom_use(f, pre, post, in->k, i, j);
             if (in->m.kind == IRA_VAL)
                 ir_verify_dom_use(f, pre, post, in->m.base, i, j);
             ir_verify_dom_use(f, pre, post, in->m.index, i, j);
@@ -8346,7 +8366,7 @@ static void ir_print_val(FILE *o, IRFunc *f, int v)
 
 static const char *ir_tname(int t)
 {
-    return t == IRT_I64 ? "i64" : t == IRT_F32 ? "f32" : t == IRT_F64 ? "f64" : t == IRT_V ? "v" : "void";
+    return t == IRT_I64 ? "i64" : t == IRT_F32 ? "f32" : t == IRT_F64 ? "f64" : t == IRT_V ? "v" : t == IRT_K ? "k" : "void";
 }
 
 static void ir_print_addr(FILE *o, IRFunc *f, IRAddr *m)
@@ -8408,6 +8428,13 @@ static void ir_print(FILE *o, IRFunc *f, const char *name)
                     ir_print_val(o, f, in->c);
                 }
             }
+            if (in->k) {
+                fputs(" {", o);
+                ir_print_val(o, f, in->k);
+                fputs("}", o);
+            }
+            if (in->op == IR_VOP)
+                fprintf(o, " #%llx", (unsigned long long)in->imm);
             if (in->op == IR_CONST || in->op == IR_ENTRY || in->op == IR_SPADJ
                 || in->op == IR_CALLRES || in->op == IR_FROUND || in->op == IR_FTOSI
                 || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VMASK)

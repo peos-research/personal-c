@@ -1,11 +1,9 @@
 /* x86_64 VEX and EVEX encodings for the PECC assembler */
-/* Included by x86-asm.c. AVX, AVX2, FMA3, F16C, BMI1/2, VAES and
-   VPCLMULQDQ in VEX, and a subset of AVX-512 in EVEX: the instructions
-   are rows of x86_64-vec.h, which says how a row reads; this file
-   parses the operands (with EVEX's {%k}, {z} and {1toN}), finds the
-   first row they fit and encodes it as gas does by default
-   (tests/vec checks
-   every row against gas byte for byte). */
+/* Included by x86-asm.c. The instructions are rows of x86_64-vec.h, which
+   says how a row reads; this file parses the operands (with EVEX's {%k},
+   {z}, {1toN}, {sae} and {rn-sae}) and the pseudo-prefixes ({evex}),
+   finds the first row they fit and encodes it as gas does (tests/vec
+   checks every row against gas byte for byte). */
 
 #include "x86_64-vec.h"
 
@@ -28,12 +26,20 @@ static const VecInsn vec_insns[] = {
 static uint16_t vec_order[VEC_N];
 static int vec_sorted;
 
+enum { ER_SAE = 1, ER_RC }; /* + 0 nearest, 1 down, 2 up, 3 zero */
+enum { ENC_VEX = 1, ENC_VEX3, ENC_EVEX };
+/* the pseudo-prefix of the instruction that follows it (asm_opcode) */
+static int asm_enc;
+
 typedef struct VecOps {
     Operand op[VEC_MAX_OPS];
     int bcst[VEC_MAX_OPS];  /* {1toN}: N */
     int nb;
     int mask, zero;         /* {%kN} and {z} on the last operand */
     int seg;                /* segment prefix */
+    int er;                 /* {sae} (ER_SAE) or ER_RC + the rounding mode */
+    int er_at;              /* the operand it stands before */
+    int enc;                /* pseudo-prefix: ENC_xxx, 0 none */
 } VecOps;
 
 typedef struct VecEnc {
@@ -48,6 +54,46 @@ static int vec_order_cmp(const void *a, const void *b)
     int i = *(const uint16_t *)a, j = *(const uint16_t *)b;
     int c = strcmp(vec_insns[i].name, vec_insns[j].name);
     return c ? c : i - j;
+}
+
+/* row i, or 0 past the last */
+ST_FUNC int vec_form(int i, VecForm *o)
+{
+    const VecInsn *v = &vec_insns[i];
+    if (i < 0 || i >= VEC_N)
+        return 0;
+    o->spec = v->spec, o->flags = v->flags, o->opc = v->opc, o->ext = v->ext, o->tup = v->tup, o->esz = v->esz;
+    return 1;
+}
+
+/* the first row of an encoding, or -1: EVEX (evex 1) or VEX, map (1 0f, 2
+   0f38, 3 0f3a), pp (0 none, 1 66, 2 f3, 3 f2), W, the opcode, ModRM.reg
+   (dig: a row without a reg operand has its /digit) and whether rm is
+   memory (mem) */
+ST_FUNC int vec_form_find(int evex, int map, int pp, int w, int opc, int dig, int mem)
+{
+    unsigned want = pp | map << 2, enc = evex ? VF_EVEX : VF_VEX, w1 = evex ? VF_EW1 : VF_VW1;
+    int i;
+    for (i = 0; i < VEC_N; i++) {
+        const VecInsn *v = &vec_insns[i];
+        const char *p;
+        int hasr = 0, m = 0;
+        if (v->opc != opc || (v->flags & (VF_PP | VF_MAP)) != want || !(v->flags & enc) || (v->flags & VF_XI)
+            || (!(v->flags & VF_WG) && !(v->flags & w1) != !w))
+            continue;
+        for (p = v->spec; *p; p++) {
+            if (*p == 'R')
+                hasr = 1;
+            if (*p == 'M' || *p == 'm' || *p == 'r' || *p == 'X')
+                m = *p;
+            if (*p != 'I' && *p != ',')
+                p++;
+        }
+        if ((!hasr && v->ext != dig) || (m == 'm' && !mem) || (m == 'X' && !mem) || (m == 'r' && mem))
+            continue;
+        return i;
+    }
+    return -1;
 }
 
 /* the position in vec_order of the first row of name, or -1 */
@@ -112,7 +158,7 @@ static int vec_match(const VecInsn *vi, VecOps *vo, int force_g, VecEnc *e)
 {
     const char *p = vi->spec;
     uint32_t flags = vi->flags, lmask = flags & VF_LMASK, t;
-    int i, sz, vl = 0, hsz = 0, need_evex = 0;
+    int i, sz, vl = 0, hsz = 0, need_evex = vo->enc == ENC_EVEX, er_at = 0;
     char role, kind;
     Operand *op;
 
@@ -132,6 +178,7 @@ static int vec_match(const VecInsn *vi, VecOps *vo, int force_g, VecEnc *e)
             if (!(t & (OP_IM8 | OP_IM8S)))
                 return 0;
             e->imm = i;
+            er_at = i + 1;
             continue;
         }
         if (role == 'X') {
@@ -165,6 +212,8 @@ static int vec_match(const VecInsn *vi, VecOps *vo, int force_g, VecEnc *e)
                 if (!sz || (e->gsize && sz != e->gsize))
                     return 0;
                 e->gsize = sz;
+                if (role == 'M' && !i)
+                    er_at = 1; /* vcvtsi2sd %rax, {rn-sae}, ... */
                 break;
             case 'd':
                 if (!(t & OP_REG32) || (force_g && force_g != 32))
@@ -198,6 +247,8 @@ static int vec_match(const VecInsn *vi, VecOps *vo, int force_g, VecEnc *e)
     if (!vl) {
         if (e->bc)
             vl = e->bc * vi->esz * (vi->tup == T_HV ? 16 : 8);
+        else if (hsz == 256)
+            vl = 512; /* vcvtpd2ps (%rax), %ymm1 */
         else if (lmask && !(lmask & (lmask - 1)))
             vl = lmask == VF_L128 ? 128 : lmask == VF_L256 ? 256 : 512;
         else if (lmask)
@@ -215,10 +266,21 @@ static int vec_match(const VecInsn *vi, VecOps *vo, int force_g, VecEnc *e)
         return 0;
     e->vl = vl;
 
-    /* VEX unless only EVEX has what is used */
+    if (vo->er) {
+        /* {sae}, {rn-sae}: register forms of 512 bits and scalar ones */
+        t = flags & VF_ER;
+        if ((vo->er == ER_SAE) != (t == VF_SAE) || !t || vo->er_at != er_at
+            || (e->m >= 0 && (vo->op[e->m].type & OP_EA)) || (lmask && vl != 512)
+            || (t == VF_RCQ && e->gsize != 64))
+            return 0;
+        need_evex = 1;
+    }
+
+    /* VEX unless only EVEX has what is used, or as {vex} and {evex} say */
     if (vl == 512 || vo->mask || vo->zero)
         need_evex = 1;
-    if (need_evex && !(flags & VF_EVEX))
+    if (!(flags & VF_EVEX) ? need_evex
+        : (need_evex || !(flags & VF_VEX)) && vo->enc && vo->enc != ENC_EVEX)
         return 0;
     e->evex = need_evex || !(flags & VF_VEX);
     if (e->evex) {
@@ -333,7 +395,8 @@ static void vec_emit(const VecInsn *vi, VecOps *vo, const VecEnc *e)
         b = rm->reg >> 3 & 1;
         x = rm->reg >> 4 & 1; /* EVEX: a vector register's bit 4 */
     }
-    l = e->vl == 512 ? 2 : e->vl == 256;
+    l = vo->er ? vo->er - (vo->er >= ER_RC ? ER_RC : ER_SAE)
+        : e->vl == 512 ? 2 : e->vl == 256;
 
     if (vo->seg)
         g(vo->seg);
@@ -343,8 +406,8 @@ static void vec_emit(const VecInsn *vi, VecOps *vo, const VecEnc *e)
         g(0x62);
         g(!(reg & 8) << 7 | !x << 6 | !b << 5 | !(reg & 16) << 4 | map);
         g(e->w << 7 | (~vvvv & 15) << 3 | 4 | pp);
-        g(vo->zero << 7 | l << 5 | !!e->bc << 4 | !vhi << 3 | vo->mask);
-    } else if (map == 1 && !e->w && !x && !b) {
+        g(vo->zero << 7 | l << 5 | (e->bc || vo->er) << 4 | !vhi << 3 | vo->mask);
+    } else if (map == 1 && !e->w && !x && !b && vo->enc != ENC_VEX3) {
         g(0xc5);
         g(!(reg & 8) << 7 | (~vvvv & 15) << 3 | l << 2 | pp);
     } else {
@@ -366,6 +429,57 @@ static void vec_emit(const VecInsn *vi, VecOps *vo, const VecEnc *e)
         asm_pcrel_end(pc);
 }
 
+/* {evex}, {vex} or {vex3} before an instruction: for the next one */
+ST_FUNC void asm_pseudo_prefix(void)
+{
+    const char *p;
+    int enc = 0;
+
+    while (tok == '{') {
+        next();
+        p = tok >= TOK_IDENT ? get_tok_str(tok, NULL) : "";
+        if (!strcmp(p, "evex"))
+            enc = ENC_EVEX;
+        else if (!strcmp(p, "vex") || !strcmp(p, "vex2"))
+            enc = ENC_VEX;
+        else if (!strcmp(p, "vex3"))
+            enc = ENC_VEX3;
+        else
+            expect("{evex}, {vex} or {vex3}");
+        next();
+        skip('}');
+    }
+    if (tok < TOK_IDENT)
+        expect("an instruction");
+    asm_enc = enc;
+}
+
+/* {sae} or a rounding mode, an operand of its own, before its '}' */
+static int vec_parse_er(void)
+{
+    const char *p = tok >= TOK_IDENT ? get_tok_str(tok, NULL) : "";
+    static const char modes[4][3] = { "rn", "rd", "ru", "rz" };
+    int i;
+
+    if (!strcmp(p, "sae")) {
+        next();
+        return ER_SAE;
+    }
+    for (i = 0; i < 4; i++) {
+        if (!strcmp(p, modes[i])) {
+            next();
+            skip('-');
+            if (tok >= TOK_IDENT && !strcmp(get_tok_str(tok, NULL), "sae")) {
+                next();
+                return ER_RC + i;
+            }
+            break;
+        }
+    }
+    expect("{sae}, {rn-sae}, {rd-sae}, {ru-sae} or {rz-sae}");
+    return 0;
+}
+
 /* the operands of an instruction, with their decorators */
 static void vec_parse(PECCState *s1, VecOps *vo)
 {
@@ -375,9 +489,20 @@ static void vec_parse(PECCState *s1, VecOps *vo)
     int n;
 
     memset(vo, 0, sizeof *vo);
+    vo->enc = asm_enc;
+    asm_enc = 0;
     for (;;) {
         if (tok == ';' || tok == TOK_LINEFEED)
             break;
+        if (tok == '{') {
+            if (vo->er)
+                pecc_error("one {sae} or rounding mode");
+            next();
+            vo->er = vec_parse_er();
+            vo->er_at = vo->nb;
+            skip('}');
+            skip(',');
+        }
         if (vo->nb >= VEC_MAX_OPS)
             pecc_error("incorrect number of operands");
         if (vo->mask || vo->zero)
@@ -460,7 +585,7 @@ static int asm_vec_opcode(PECCState *s1, int opcode, VecOps *vo)
         if (!(vi->flags & (VF_VEX | VF_EVEX)) || !vec_match(vi, vo, force_g, &e))
             continue;
         if (!e.evex && (vi->flags & VF_SW) && !(vo->op[e.m].type & OP_EA)
-            && vo->op[e.m].reg >= 8 && vo->op[e.r].reg < 8) {
+            && vo->enc != ENC_VEX3 && vo->op[e.m].reg >= 8 && vo->op[e.r].reg < 8) {
             /* only rm needs VEX's third byte: the other direction has
                two, as gas */
             vi++;
@@ -476,6 +601,11 @@ static int asm_vec_opcode(PECCState *s1, int opcode, VecOps *vo)
                 pecc_warning("mask, index, and destination registers should be distinct");
             else if (dst == idx)
                 pecc_warning("index and destination registers should be distinct");
+        }
+        if ((vi->flags & VF_K2) && (vo->op[e.r].reg & 1)) {
+            j = vo->op[e.r].reg;
+            pecc_warning("operand %d `%%k%d' implicitly denotes `%%k%d' to `%%k%d' group in `%s'",
+                         e.r + 1, j, j - 1, j, name);
         }
         asm_pfx_put();
         vec_emit(vi, vo, &e);
@@ -499,7 +629,7 @@ static int leg_match(const VecInsn *vi, VecOps *vo, int mmx, int force_g, VecEnc
 
     if (lmask && !(lmask & VF_L128))
         return 0;
-    if (vo->mask || vo->zero)
+    if (vo->mask || vo->zero || vo->er || vo->enc)
         return 0;
     e->r = e->v = e->m = e->s = e->imm = -1;
     e->gsize = force_g;

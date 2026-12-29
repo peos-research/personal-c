@@ -1069,6 +1069,12 @@ static int pecc_assemble_internal(PECCState *s1, int do_preprocess, int global)
                 next();
         } else
 #endif
+#if defined(PECC_TARGET_X86_64)
+        if (tok == '{') {
+            asm_pseudo_prefix();
+            goto redo;
+        } else
+#endif
         if (tok >= TOK_ASMDIR_FIRST && tok <= TOK_ASMDIR_LAST) {
             asm_parse_directive(s1, global);
         } else if (tok == TOK_PPNUM) {
@@ -1208,6 +1214,13 @@ static void subst_asm_operands(ASMOperand *operands, int nb_operands,
                 str++;
                 goto add_char;
             }
+#if defined(PECC_TARGET_X86_64)
+            if (*str == '{' || *str == '}' || *str == '|') {
+                /* gcc drops bare braces, which choose among dialects */
+                c = *str++;
+                goto add_char;
+            }
+#endif
             modifier = 0;
             if (*str == 'c' || *str == 'n' ||
                 *str == 'b' || *str == 'w' || *str == 'h' || *str == 'k' ||

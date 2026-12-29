@@ -604,7 +604,19 @@ ST_FUNC int gen_vec_bi_has(const char *name)
     return gen_vec_bi_find(name, &sig) >= 0;
 }
 
-ST_FUNC void gen_vec_bi_emit(int index, int imm)
+ST_FUNC int gen_vec_halves(CType *type)
+{
+    (void)type;
+    return 0;
+}
+
+ST_FUNC int gen_vec_bi_zero(int at)
+{
+    (void)at;
+    return 0;
+}
+
+ST_FUNC void gen_vec_bi_emit(int index, int imm, int rnd, int wzero)
 {
     const struct av_bi *b = &av_bis[index];
     int r, fr;

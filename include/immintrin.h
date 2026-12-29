@@ -6,8 +6,9 @@
    refuses those that are one instruction elsewhere, while those written
    as vector operations (_mm256_add_epi32, ...) are two SSE2 halves there.
    The baseline is SSE2: call an AVX2 function only after checking the CPU
-   (__builtin_cpu_supports("avx2"), target_clones). AVX-512
-   has no intrinsics here (.S files have its instructions). */
+   (__builtin_cpu_supports("avx2"), target_clones).
+   AVX-512 and the extensions beside it are in the headers included at the
+   end (avx512fintrin.h says how). */
 #ifndef _PECC_IMMINTRIN_H
 #define _PECC_IMMINTRIN_H
 
@@ -724,5 +725,11 @@ typedef unsigned char __v32qu __attribute__((__vector_size__(32)));
 #define _cvtsh_ss(x) (((__v4sf)__builtin_ia32_vcvtph2ps((__v8hi)_mm_cvtsi32_si128((unsigned short)(x))))[0])
 #define _cvtss_sh(x, i) ((unsigned short)_mm_cvtsi128_si32((__m128i)__builtin_ia32_vcvtps2ph( \
     (__v4sf)_mm_set1_ps((float)(x)), i)))
+
+#include <avx512fintrin.h>
+#include <avx512dqintrin.h>
+#include <avx512bwintrin.h>
+#include <avx512extintrin.h>
+#include <gfniintrin.h>
 
 #endif

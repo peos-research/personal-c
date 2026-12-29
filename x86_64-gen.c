@@ -170,8 +170,9 @@ static int opt_rotate(int ll);
 /* pecc, track pecc/vec: x86_64-vgen.c, included at the end */
 static int vg_mov_opc(CType *type, int st);
 static int vg_vexmem(CType *type);
+static int vg_bytes(CType *type);
 static void vg_mem(int r, int fr, SValue *sv, int fc, int st);
-static void vg_move(int r, int v);
+static void vg_move(int r, int v, int size);
 #ifdef PECC_REGVARS
 static void rv_load(int r, SValue *sv);
 static void rv_store(int r, SValue *v);
@@ -728,7 +729,7 @@ static void load1(int r, SValue *sv)
                 } else {
                     assert((v >= TREG_XMM0) && (v <= TREG_XMM7));
                     if ((ft & VT_BTYPE) == VT_VECTOR) {
-                        vg_move(r, v); /* pecc: a vector (x86_64-vgen.c) */
+                        vg_move(r, v, vg_bytes(&sv->type)); /* pecc: a vector (x86_64-vgen.c) */
                         return;
                     } else if ((ft & VT_BTYPE) == VT_FLOAT) {
                         /* pecc: movaps, not movss: movss keeps the
@@ -1125,7 +1126,7 @@ static void classify_eightbytes(CType *ty, int off, int *cl, int n)
     else if (bt == VT_LDOUBLE)
         c = CL_X87;
     else if (bt == VT_VECTOR)
-        c = size == 8 || size == 16 || size == 32 ? CL_SSE : CL_MEM;
+        c = size >= 8 && size <= 64 ? CL_SSE : CL_MEM;
     else
         c = CL_INT;
     if (off % size)
@@ -1175,7 +1176,7 @@ static CType *classify_find_vector(CType *ty, int size)
    its members' so, any other type's its own */
 static int arg_align(CType *ty)
 {
-    int align, size = type_size(ty, &align), a;
+    int align, size = type_size(ty, &align), a, fa, own = align;
     Sym *f;
     if (ty->t & VT_ARRAY)
         return arg_align(pointed_type(ty));
@@ -1183,7 +1184,9 @@ static int arg_align(CType *ty)
         return size > align ? size : align;
     if ((ty->t & VT_BTYPE) == VT_STRUCT)
         for (f = ty->ref->next; f; f = f->next)
-            if (!(f->type.t & VT_BITFIELD) && (a = arg_align(&f->type)) > align)
+            /* (a packed member aligns nothing) */
+            if (!(f->type.t & VT_BITFIELD) && (type_size(&f->type, &fa), fa <= own)
+                && (a = arg_align(&f->type)) > align)
                 align = a;
     return align;
 }
@@ -1231,16 +1234,19 @@ static X86_64_Mode classify_x86_64_arg(CType *ty, CType *ret, int *psize, int *p
         case VT_STRUCT: {
             /* pecc: each eightbyte has its own class (it was the
                whole struct's merged into one) */
-            int cl[4] = { CL_NONE, CL_NONE, CL_NONE, CL_NONE };
-            if (size == 32) {
-                /* a struct or union of one vector of 32 bytes (others
-                   over it the classes allow): SSE, then SSEUP, in a ymm
-                   register as that vector where the vector is in one
-                   (the psABI's rule for more than two eightbytes) */
+            int cl[8] = { CL_NONE, CL_NONE, CL_NONE, CL_NONE, CL_NONE, CL_NONE, CL_NONE, CL_NONE }, i;
+            if (size == 32 || size == 64) {
+                /* a struct or union of one vector of 32 or 64 bytes
+                   (others over it the classes allow): SSE, then SSEUP,
+                   in a ymm or zmm register as that vector where the
+                   vector is in one (the psABI's rule for more than two
+                   eightbytes) */
                 CType *vt;
-                classify_eightbytes(ty, 0, cl, 4);
-                if (cl[0] != CL_SSE || cl[1] != CL_SSEUP || cl[2] != CL_SSEUP || cl[3] != CL_SSEUP
-                    || !(vt = classify_find_vector(ty, 32)) || !gen_vec_abi_reg(vt)) {
+                classify_eightbytes(ty, 0, cl, size / 8);
+                for (i = 1; i < size / 8 && cl[i] == CL_SSEUP; i++)
+                    ;
+                if (cl[0] != CL_SSE || i < size / 8
+                    || !(vt = classify_find_vector(ty, size)) || !gen_vec_abi_reg(vt)) {
                     mode = x86_64_mode_memory;
                     break;
                 }
@@ -1416,7 +1422,8 @@ static int gfunc_ret_ymm(CType *vt)
 }
 
 /* pecc: the result's bits for ir_call_ymm: 256 a vector of 32
-   bytes in ymm0, 512 one of 16 in xmm0 (a vector, or a struct of one) */
+   bytes in ymm0, 512 one of 16 in xmm0 (a vector, or a struct of one),
+   256 + 1024 one of 64 in zmm0 */
 static int gfunc_ret_vbits(CType *vt)
 {
     int size, align, rc;
@@ -1425,7 +1432,7 @@ static int gfunc_ret_vbits(CType *vt)
         || classify_x86_64_arg(vt, &rt, &size, &align, &rc) != x86_64_mode_sse
         || (rt.t & VT_BTYPE) != VT_VECTOR)
         return 0;
-    return size > 16 ? 256 : size == 16 ? 512 : 0;
+    return size > 32 ? 256 | 1024 : size > 16 ? 256 : size == 16 ? 512 : 0;
 }
 
 /* pecc: the registers a function of return type vt returns in, as
@@ -1929,6 +1936,8 @@ void gfunc_call(int nb_args)
                 --sse_reg;
                 if (size > 16)
                     ymm_arg |= 1 << sse_reg; /* (a ymm register: ir_call_ymm) */
+                if (size > 32)
+                    ymm_arg |= 0x10000 << sse_reg; /* (a zmm one) */
                 /* Load directly to register */
                 gv(RC_XMM0 << sse_reg);
             }
@@ -2253,7 +2262,7 @@ void gfunc_prolog(Sym *func_sym)
                 sv.type = rt, sv.r = VT_LOCAL | VT_LVAL, sv.c.i = loc, sv.sym = NULL;
                 store(TREG_XMM0 + sse_param_index, &sv);
                 if (size > 16)
-                    gfunc_ymm |= 1 << sse_param_index;
+                    gfunc_ymm |= (size > 32 ? 0x10001 : 1) << sse_param_index;
                 ++sse_param_index;
             } else if (sse_param_index + reg_count <= 8) {
                 /* save arguments passed by register */
@@ -3864,6 +3873,7 @@ ST_FUNC void gen_struct_copy(int size)
 #include "x86_64-opt.c"
 /* the IR (PECC-IR.md): its core, the lifter and the lowering */
 #include "peccir.c"
+#include "x86_64-evex.c" /* AVX-512: the EVEX encoding, for the two after it */
 #include "x86_64-ir.c"
 /* pecc, track pecc/vec: vectors */
 #include "x86_64-vgen.c"

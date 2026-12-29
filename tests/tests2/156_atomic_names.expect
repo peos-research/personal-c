@@ -1,0 +1,11 @@
+store tmp: 5
+store val: 9
+exchange tmp: 9 now 5
+exchange val: 5 now 9
+cas strong tmp: 1 now 5 expected 9
+cas strong miss: 0 now 5 expected 5
+cas weak: now 14
+cas weak explicit: 1 now 11
+__atomic_compare_exchange_n: 1 now 12
+__atomic_load_n: 13
+other: 7 cell 13

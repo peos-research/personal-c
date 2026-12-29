@@ -38,14 +38,16 @@ enum {
     AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL, AVX512VNNI, ERMS, FSRM, LZCNT, MOVBE,
     /* pecc's own (os.h has no such bits): cmpxchg16b, lahf and sahf in
        64-bit mode, xsave, the system's XSAVE on (osxsave) */
-    CX16 = 40, LAHF, XSAVE, OSXSAVE
+    CX16 = 40, LAHF, XSAVE, OSXSAVE,
+    /* and AVX-512 beyond x86-64-v4 */
+    AVX512VBMI, AVX512VBMI2, AVX512IFMA, AVX512BITALG, AVX512VPOPCNTDQ, AVX512BF16, AVX512VP2INTERSECT
 };
 
 #define BIT(f) (1ull << (f))
 
 static u64 probe(void)
 {
-    u32 r[4], max, c1, b, c;
+    u32 r[4], max, c1, b, c, d, n;
     u64 h = 1, xcr0;
     int avx, avx512;
 
@@ -75,7 +77,7 @@ static u64 probe(void)
     }
     if (max >= 7) {
         cpuid(7, 0, r);
-        b = r[1], c = r[2];
+        n = r[0], b = r[1], c = r[2], d = r[3];
         if (b & (1u << 3))  h |= BIT(BMI1);
         if (b & (1u << 8))  h |= BIT(BMI2);
         if (b & (1u << 18)) h |= BIT(RDSEED);
@@ -94,6 +96,16 @@ static u64 probe(void)
             if (b & (1u << 30)) h |= BIT(AVX512BW);
             if (b & (1u << 31)) h |= BIT(AVX512VL);
             if (c & (1u << 11)) h |= BIT(AVX512VNNI);
+            if (c & (1u << 1))  h |= BIT(AVX512VBMI);
+            if (c & (1u << 6))  h |= BIT(AVX512VBMI2);
+            if (b & (1u << 21)) h |= BIT(AVX512IFMA);
+            if (c & (1u << 12)) h |= BIT(AVX512BITALG);
+            if (c & (1u << 14)) h |= BIT(AVX512VPOPCNTDQ);
+            if (d & (1u << 8))  h |= BIT(AVX512VP2INTERSECT);
+            if (n >= 1) {
+                cpuid(7, 1, r);
+                if (r[0] & (1u << 5)) h |= BIT(AVX512BF16);
+            }
         }
     }
     cpuid(0x80000000u, 0, r);

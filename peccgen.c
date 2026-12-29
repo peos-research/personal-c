@@ -2498,14 +2498,13 @@ ret_tmp:
 
 /* move register 's' (of type 't') to 'r', and flush previous value of r to memory
    if needed */
-static void move_reg(int r, int s, int t)
+static void move_reg(int r, int s, CType *t)
 {
     SValue sv;
 
     if (r != s) {
         save_reg(r);
-        sv.type.t = t;
-        sv.type.ref = NULL;
+        sv.type = *t; /* (with its ref: a vector's size) */
         sv.r = s;
         sv.c.i = 0;
         load(r, &sv);
@@ -4505,6 +4504,10 @@ static void gen_cvt_itof1(int t)
     if ((vtop->type.t & (VT_BTYPE | VT_UNSIGNED)) ==
         (VT_LLONG | VT_UNSIGNED)) {
 
+#ifdef PECC_TARGET_X86_64
+        if (gen_cvt_u64(t))
+            return;
+#endif
         if (t == VT_FLOAT)
             vpush_helper_func(TOK___floatundisf);
 #if LDOUBLE_SIZE != 8
@@ -4531,6 +4534,10 @@ static void gen_cvt_ftoi1(int t)
 {
     int st;
     if (t == (VT_LLONG | VT_UNSIGNED)) {
+#ifdef PECC_TARGET_X86_64
+        if (gen_cvt_u64(t))
+            return;
+#endif
         /* not handled natively */
         st = vtop->type.t & VT_BTYPE;
         if (st == VT_FLOAT)
@@ -10457,7 +10464,7 @@ static void expr_cond(void)
         if (c < 0) {
             if (type.t != VT_VOID) {
                 r1 = gv(rc);
-                move_reg(r2, r1, islv ? VT_PTR : type.t);
+                move_reg(r2, r1, islv ? &vtop->type : &type);
                 vtop->r = r2;
             }
             gsym(tt);
@@ -11772,6 +11779,10 @@ static int loop_vectorize(void)
     if (nocode_wanted || rv_state == RV_SCAN || vec_loop || pecc_state->nosse
         || pecc_state->check_bounds || !pecc_opt_on(pecc_state, OPTI_VECTOR))
         return 0;
+    /* (x86-64-v4: the IR's vectorizer has the loop, x86_64-vloop.c) */
+    if ((vec_isa & (ISA_AVX512F | ISA_AVX512BW | ISA_AVX512DQ | ISA_AVX512VL)) == (ISA_AVX512F | ISA_AVX512BW | ISA_AVX512DQ | ISA_AVX512VL)
+        && pecc_opt_on(pecc_state, OPTI_IR) && pecc_opt_on(pecc_state, OPTI_IRVECTOR))
+        return 0;
     fname = pecc_strdup(file->filename);
     cond = loop_save(&ok);
     if (tok == ';') {
@@ -12074,7 +12085,7 @@ struct inl_cand {
                                caller must have */
     unsigned mem;           /* the parameters passed in memory (vectors of
                                32 bytes) */
-    int isa;                /* the callee's vec_isa */
+    vec_isa_t isa;          /* the callee's vec_isa */
     TokenString *decls;     /* OPTI_INLLOCALS: the declarations before
                                return, NULL if none */
     char filename[1];       /* e's file */
@@ -12507,7 +12518,8 @@ static void inl_record(Sym *f)
     unsigned intp = 0;
     unsigned char nocst = 0, vec = 0;
     unsigned mem = 0;
-    int nm, isa, isa0, cl = 0, cldepth = 0, p2 = 0, p3 = 0;
+    int nm, cl = 0, cldepth = 0, p2 = 0, p3 = 0;
+    vec_isa_t isa, isa0;
     Sym **syms = NULL;
     char *fname;
     TokenString *ds = NULL;     /* OPTI_INLLOCALS: the declarations */
@@ -13778,10 +13790,11 @@ static int vec_const_literal(CType *type, AttributeDef *ad)
         next();
         return 1;
     }
-    /* the constant in .rodata (zeros after the last element given) */
+    /* the constant in .rodata (zeros after the last element given; one of 64
+       bytes in one cache line) */
     size = type_size(type, &align);
     es = type_size(&et, &ea);
-    offset = section_add(p.sec, size, align);
+    offset = section_add(p.sec, size, size == 64 ? 64 : align);
     for (i = k - 1; i >= 0; i--)
         init_putv(&p, &et, offset + i * es);
     /* the object, stored from it */
