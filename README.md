@@ -1,5 +1,7 @@
 # pecc and Personal C
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 **Personal C is a fusion of Rust and C.** It brings Rust's safety model
 into C23: ownership and moves, borrowing with non-lexical lifetimes,
 slices that know their length, `Option` instead of NULL, `unsafe` blocks,

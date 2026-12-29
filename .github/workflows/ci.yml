@@ -1,0 +1,63 @@
+# Builds pecc and runs its tests (make, make test) on x86-64 and arm64,
+# stage 0 by gcc and by clang. The container has the compilers README.md
+# names; the tests use gcc and clang both, whichever builds stage 0.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.arch }}, ${{ matrix.cc }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+        cc: [gcc, clang]
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          # the pecc that is tested is the same bytes whichever compiler
+          # built stage 0: every optimizer flag set once is enough
+          - cc: gcc
+            opt_sets: all
+          - cc: clang
+            opt_sets: quick
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:26.04
+    timeout-minutes: 90
+    steps:
+      - name: Install the compilers
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            binutils ca-certificates clang diffutils gawk gcc git libc6-dev make
+          gcc --version
+          clang --version
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: make -j"$(nproc)" CC=${{ matrix.cc }}
+
+      - name: Test
+        run: make test CC=${{ matrix.cc }}
+        env:
+          OPT_SETS: ${{ matrix.opt_sets }}
+
+      - name: Failed checks
+        if: failure()
+        run: if [ -f build/test/fails ]; then cat build/test/fails; fi
