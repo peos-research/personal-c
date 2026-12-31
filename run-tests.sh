@@ -335,7 +335,10 @@ suite_pc() {
         o=$d/run-$n
         s=$std; case $n in c23*) s=-std=gnu23 ;; esac   # c23NAME.pc is built as C23
         # what these are about is what compilers warn of
-        case $n in attributes|counters|floats|forms|lengths) s="$s -w" ;; esac
+        case $n in
+        attributes|counters|forms|lengths) s="$s -w" ;;
+        floats) s="-std=gnu23 -w" ;;   # (and gcc and clang have its auto in C23 only)
+        esac
         # pecc -c
         # shellcheck disable=SC2086
         if "$PECC" $peccflags $s -c "$f" -o "$o.o" > "$o.msg" 2>&1 &&
@@ -361,6 +364,10 @@ suite_pc() {
                $cc $cflags $s -o "$o-$cc" "$o-$cc.c" "$d/pcrt-$cc.a" -pthread -lm >> "$o.msg" 2>&1; then
                 pc_built "$o-$cc.got" "$o-$cc"
             else cp "$o.msg" "$o-$cc.got"; fi
+            # (of w[n][m] gcc works m out first: the length too many is then n)
+            if [ "$n $cc" = "lengths gcc" ]; then
+                sed 's/^\(run\/lengths\.pc:25\):17:/\1:20:/' "$o-$cc.got" > "$o-$cc.s" && mv "$o-$cc.s" "$o-$cc.got"
+            fi
             exact "pc/run/$n ($cc -E, pecc --to-c, $cc)" "run/$n.expect" "$o-$cc.got"
         done
     done
