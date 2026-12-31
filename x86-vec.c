@@ -227,7 +227,7 @@ static int vec_match(const VecInsn *vi, VecOps *vo, int force_g, VecEnc *e)
                 if (!(t & OP_KREG))
                     return 0;
                 break;
-            default:
+            default:            /* cover: an internal check: every kind of the table is above */
                 pecc_internal_error("vector table: kind");
             }
             if (vec_bits(t) && (op->reg >= 16 || (t & OP_ZMM)))
@@ -688,8 +688,8 @@ static int leg_match(const VecInsn *vi, VecOps *vo, int mmx, int force_g, VecEnc
                 if (!(t & OP_REG64) || (force_g && force_g != 64))
                     return 0;
                 break;
-            default:
-                return 0; /* ymm, zmm, k: VEX or EVEX only */
+            default:            /* cover: no row with a legacy form has such a kind (y, z, k) */
+                return 0;
             }
             if (role == 'Z') {
                 if (op->reg)
@@ -702,7 +702,6 @@ static int leg_match(const VecInsn *vi, VecOps *vo, int mmx, int force_g, VecEnc
             e->vl = 16;
         switch (role) {
         case 'R': e->r = i; break;
-        case 'Z': return 0; /* memory */
         default: e->m = i; break; /* M, m, r */
         }
         i++;

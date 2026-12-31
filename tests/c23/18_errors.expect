@@ -75,3 +75,30 @@
 
 [test_vla_initializer]
 18_errors.c:91: error: variable length array cannot be initialized
+
+[test_nested_parentheses]
+18_errors.c:108: error: nested too deeply
+
+[test_nested_operators]
+18_errors.c:110: error: nested too deeply
+
+[test_nested_blocks]
+18_errors.c:112: error: nested too deeply
+
+[test_nested_ifs]
+18_errors.c:114: error: nested too deeply
+
+[test_nested_initializers]
+18_errors.c:116: error: nested too deeply
+
+[test_nested_declarators]
+18_errors.c:119: error: nested too deeply
+
+[test_nested_structs]
+18_errors.c:121: error: nested too deeply
+
+[test_nested_calls]
+18_errors.c:125: error: nested too deeply
+
+[test_nested_conditionals]
+18_errors.c:127: error: nested too deeply

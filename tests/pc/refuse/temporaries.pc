@@ -1,0 +1,78 @@
+/* Values that last no longer than the expression they are in (PERSONALC.md
+ * 4.2, 4.3): an owned one nobody keeps is never released, a borrow of one
+ * would outlive it; and ({ }), whose variables end with it. */
+#include <stddef.h>
+
+struct s { int v; owned Option<struct s *> next; };
+struct arr { int a[4]; };
+struct view { borrow int *p; };
+safe owned struct s *mk(void);
+safe struct s whole(void);
+safe owned Slice<int> row(int n);
+safe shared struct s *common(void);
+safe struct arr array(void);
+safe borrow Slice<int> part(borrow Slice<int> s);
+
+int member(void) { return mk()->v; }
+int star(void) { return (*mk()).v; }
+int of_struct(void) { return whole().v; }
+int element(void) { return row(3)[0]; }
+int length(void) { return (int)len(row(3)); }
+int compared(void) { return alloc(struct s) == NULL; }
+int condition(void) { return mk() ? 1 : 0; }
+int second(void) { return (mk(), 1); }
+void thrown(void) { (void)mk(); }
+void either(int c) { c ? mk() : NULL; }
+void loop(void) { for (int i = 0; i < 2; mk()) i++; }
+void literal(void) { (struct s){ 1 }; }
+void moved(owned struct s *a) { move(a); }
+int counted(void) { return common()->v; }
+void target(void) { mk()->next = NULL; }
+
+int slice(void)
+{
+    borrow Slice<int> p = array().a;
+    return p[0];
+}
+int part_of(void)
+{
+    borrow Slice<int> p = part(subslice(array().a, 0, 2));
+    return p[0];
+}
+int one_arm(int c, borrow Slice<int> s)
+{
+    borrow Slice<int> p = c ? s : subslice(array().a, 0, 2);
+    return p[0];
+}
+int in_a_struct(void)
+{
+    struct view w = { .p = &array().a[1] };
+    return *w.p;
+}
+int kept(void)
+{
+    struct arr x = array();
+    borrow Slice<int> p = x.a;      /* fine */
+    return p[0] + array().a[1];     /* fine: used before it ends */
+}
+
+int inner(void)
+{
+    borrow int *p = ({ int x = 1; &x; });
+    return *p;
+}
+int inner_slice(void)
+{
+    borrow Slice<int> p = ({ int x[2] = { 1 }; subslice(x, 0, 1); });
+    return p[0];
+}
+int inner_view(void)
+{
+    struct view w = ({ int x = 1; (struct view){ .p = &x }; });
+    return *w.p;
+}
+int inner_owned(void)
+{
+    owned struct s *a = ({ mk(); });
+    return a->v;
+}

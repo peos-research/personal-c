@@ -328,10 +328,14 @@
      DEF(TOK___floattidf, "__floattidf")
      DEF(TOK___floatuntisf, "__floatuntisf")
      DEF(TOK___floatuntidf, "__floatuntidf")
+     DEF(TOK___floattixf, "__floattixf")
+     DEF(TOK___floatuntixf, "__floatuntixf")
      DEF(TOK___fixsfti, "__fixsfti")
      DEF(TOK___fixdfti, "__fixdfti")
      DEF(TOK___fixunssfti, "__fixunssfti")
      DEF(TOK___fixunsdfti, "__fixunsdfti")
+     DEF(TOK___fixxfti, "__fixxfti")
+     DEF(TOK___fixunsxfti, "__fixunsxfti")
 #endif
 
      DEF(TOK_alloca, "alloca")

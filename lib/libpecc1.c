@@ -362,6 +362,17 @@ float __floatuntisf(TIw a) { return ti_u2f(a); }
 double __floattidf(TIw a) { return a.hi >> 63 ? -ti_u2d(ti_neg(a)) : ti_u2d(a); }
 float __floattisf(TIw a) { return a.hi >> 63 ? -ti_u2f(ti_neg(a)) : ti_u2f(a); }
 
+/* a long double holds each half as it is: the sum rounds once */
+long double __floatuntixf(TIw a)
+{
+    return (long double)a.hi * 18446744073709551616.0L + (long double)a.lo;
+}
+
+long double __floattixf(TIw a)
+{
+    return (long double)(long long)a.hi * 18446744073709551616.0L + (long double)a.lo;
+}
+
 /* from floating: whole multiples of 2^64 and the rest (both exact for a
    value that large) */
 TIw __fixunsdfti(double d)
@@ -380,6 +391,24 @@ TIw __fixunsdfti(double d)
 TIw __fixdfti(double d)
 {
     return d < 0 ? ti_neg(__fixunsdfti(-d)) : __fixunsdfti(d);
+}
+
+TIw __fixunsxfti(long double d)
+{
+    TIw r = { 0, 0 };
+    if (!(d >= 1.0L))
+        return r;
+    if (d >= 18446744073709551616.0L) {
+        r.hi = (unsigned long long)(d / 18446744073709551616.0L);
+        d -= (long double)r.hi * 18446744073709551616.0L;
+    }
+    r.lo = (unsigned long long)d;
+    return r;
+}
+
+TIw __fixxfti(long double d)
+{
+    return d < 0 ? ti_neg(__fixunsxfti(-d)) : __fixunsxfti(d);
 }
 
 TIw __fixunssfti(float f) { return __fixunsdfti(f); }
@@ -434,4 +463,57 @@ __attribute__((noreturn)) void __pecc_bounds_fail(const char *file, int line, un
     }
     for (;;)
         __asm__ __volatile__("ud2");    /* (a trap: SIGILL, the OS's invalid opcode) */
+}
+
+/* -fcheck-undefined and -fcheck-overflow (CR8 there): a shift's count, and a
+   signed operation (op: its character, 'n' a unary minus of b; 256 more: of
+   64 bits). */
+
+static char *cf_place(char *b, const char *file, int line, const char *what)
+{
+    char *p = bf_str(b, file, b + 400);
+    *p++ = ':';
+    p = bf_dec(p, (unsigned long long)line);
+    return bf_str(p, what, b + 500);
+}
+
+static char *cf_value(char *p, long long v)
+{
+    if (v < 0)
+        *p++ = '-';
+    return bf_dec(p, v < 0 ? -(unsigned long long)v : (unsigned long long)v);
+}
+
+/* the line b, up to p (room for one more), said; then the end */
+static __attribute__((noreturn)) void cf_stop(const char *b, char *p)
+{
+    *p = 0;
+    if (write)
+        write(2, b, (unsigned long)(p - b));
+    for (;;)
+        __asm__ __volatile__("ud2");
+}
+
+__attribute__((noreturn)) void __pecc_shift_fail(const char *file, int line, long long count, int width)
+{
+    char b[600], *p = cf_place(b, file, line, ": shift count out of range (");
+    p = cf_value(p, count);
+    p = bf_str(p, ", width ", b + 590);
+    p = cf_value(p, width);
+    cf_stop(b, bf_str(p, ")\n", b + 599));
+}
+
+__attribute__((noreturn)) void __pecc_overflow_fail(const char *file, int line, long long a, long long b, int op)
+{
+    char s[600], *p = cf_place(s, file, line, ": signed overflow (");
+    if ((op & 255) == 'n') {
+        *p++ = '-', *p++ = '(';
+        p = cf_value(p, b);
+        *p++ = ')';
+    } else {
+        p = cf_value(p, a);
+        *p++ = ' ', *p++ = (char)op, *p++ = ' ';
+        p = cf_value(p, b);
+    }
+    cf_stop(s, bf_str(p, op & 256 ? ", 64 bits)\n" : ", 32 bits)\n", s + 599));
 }

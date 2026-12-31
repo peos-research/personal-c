@@ -1,0 +1,306 @@
+half_if(n) 0 0 dbffc116f32d6ce3
+half_hi_if(n) 0 0 dbffc116f32d6ce3
+half_st_if(n) 0 dbffc116f32d6ce3
+half_and_if(n) 0 dbffc116f32d6ce3
+turned8(n) 0 dbffc116f32d6ce3
+turned16(n) 0 dbffc116f32d6ce3
+turned8d(n) 0 dbffc116f32d6ce3
+turned32(n) 0 dbffc116f32d6ce3
+offset1(n, 5) 0 4028867898569951200 dbffc116f32d6ce3
+offset2(n, 6, 7) 0 4028867898569951200 dbffc116f32d6ce3
+offset3(n, 4, 9) 0 4028867898569951200 dbffc116f32d6ce3
+offset4(n, 11) 0 1671978802595801056 dbffc116f32d6ce3
+from_u(2, n) 0 dbffc116f32d6ce3
+rot16a(n) 0 dbffc116f32d6ce3
+rot16b(n) 0 dbffc116f32d6ce3
+rot16c(n) 0 dbffc116f32d6ce3
+rot16d(n) 0 dbffc116f32d6ce3
+sel_wide(n) 0 0 dbffc116f32d6ce3
+sel_wide2(n) 0 0 dbffc116f32d6ce3
+sel_wide3(n) 0 dbffc116f32d6ce3
+test0(n) 0 0 dbffc116f32d6ce3
+test1(n) 0 dbffc116f32d6ce3
+test3(n) 0 dbffc116f32d6ce3
+test4(n) 0 dbffc116f32d6ce3
+bound1(n) 0 0 dbffc116f32d6ce3
+bound2(n) 0 0 dbffc116f32d6ce3
+bound3(n, 298) 0 0 dbffc116f32d6ce3
+bytes(n) 0 0 dbffc116f32d6ce3
+bytes2(n) 0 0 dbffc116f32d6ce3
+bytes3(n) 0 0 dbffc116f32d6ce3
+satadd(n) 0 dbffc116f32d6ce3
+satadd2(n) 0 dbffc116f32d6ce3
+satsub(n) 0 dbffc116f32d6ce3
+satadd16(n) 0 dbffc116f32d6ce3
+half_if(n) 1 -1001699230 dbffc116f32d6ce3
+half_hi_if(n) 1 14 dbffc116f32d6ce3
+half_st_if(n) 1 545941dd166a568d
+half_and_if(n) 1 9bacfefe392b70ae
+turned8(n) 1 59ab25b28dce2c07
+turned16(n) 1 68bfe969719fd6c8
+turned8d(n) 1 dbffc116f32d6ce3
+turned32(n) 1 591f2698006b9c05
+offset1(n, 5) 1 -5389321716451349123 dbffc116f32d6ce3
+offset2(n, 6, 7) 1 1980074349594734155 dbffc116f32d6ce3
+offset3(n, 4, 9) 1 7791186497627786649 dbffc116f32d6ce3
+offset4(n, 11) 1 8269773445296894705 dbffc116f32d6ce3
+from_u(2, n) 1 dbffc116f32d6ce3
+rot16a(n) 1 9b8c4f18d516ea5a
+rot16b(n) 1 892d1076a3f5f6e5
+rot16c(n) 1 e8200560520737c5
+rot16d(n) 1 6c9993dbbaeb1e67
+sel_wide(n) 1 3293268066 dbffc116f32d6ce3
+sel_wide2(n) 1 3293268066 dbffc116f32d6ce3
+sel_wide3(n) 1 82ad2c2833f99781
+test0(n) 1 0 dbffc116f32d6ce3
+test1(n) 1 4422d4a1eac29d71
+test3(n) 1 7f2fe32e1a198b31
+test4(n) 1 dbffc116f32d6ce3
+bound1(n) 1 295121 dbffc116f32d6ce3
+bound2(n) 1 295121 dbffc116f32d6ce3
+bound3(n, 298) 1 150539 dbffc116f32d6ce3
+bytes(n) 1 8 9840a2e0bef08005
+bytes2(n) 1 6047 b362785a920a0bea
+bytes3(n) 1 0 dbffc116f32d6ce3
+satadd(n) 1 519efd091feeb709
+satadd2(n) 1 519efd091feeb709
+satsub(n) 1 ff3fd8c1fce2b589
+satadd16(n) 1 78d1d5172cf57e98
+half_if(n) 3 -1001699230 dbffc116f32d6ce3
+half_hi_if(n) 3 14 dbffc116f32d6ce3
+half_st_if(n) 3 545941dd166a568d
+half_and_if(n) 3 9bacfefe392b70ae
+turned8(n) 3 c3fb2c2ef035d379
+turned16(n) 3 6f91eca41e8ba1e4
+turned8d(n) 3 bbb90bb8b6ef1fb1
+turned32(n) 3 e0586a8afd65308a
+offset1(n, 5) 3 -4051425380541055416 dbffc116f32d6ce3
+offset2(n, 6, 7) 3 -1704784176940284640 dbffc116f32d6ce3
+offset3(n, 4, 9) 3 8812935799458883538 dbffc116f32d6ce3
+offset4(n, 11) 3 8534213392642460309 dbffc116f32d6ce3
+from_u(2, n) 3 9483a1e62e779d87
+rot16a(n) 3 b83880fb9affe297
+rot16b(n) 3 bc302a8264a979b7
+rot16c(n) 3 0adcdcf8ca761399
+rot16d(n) 3 e8f0bb826626b033
+sel_wide(n) 3 7319686308 dbffc116f32d6ce3
+sel_wide2(n) 3 9728985811 dbffc116f32d6ce3
+sel_wide3(n) 3 e4f572e63480abe1
+test0(n) 3 0 dbffc116f32d6ce3
+test1(n) 3 2606724dcae47fdd
+test3(n) 3 14b61c45a7415de9
+test4(n) 3 c810ce143265f5ec
+bound1(n) 3 -169464 dbffc116f32d6ce3
+bound2(n) 3 22118 dbffc116f32d6ce3
+bound3(n, 298) 3 379956 dbffc116f32d6ce3
+bytes(n) 3 33554441 58a5c6a98d1994fe
+bytes2(n) 3 13726 2d63aa5288033c2d
+bytes3(n) 3 33860 dbffc116f32d6ce3
+satadd(n) 3 5dae293310b4a2d4
+satadd2(n) 3 5dae293310b4a2d4
+satsub(n) 3 c16595b902f8420d
+satadd16(n) 3 3c3c00d5797202d7
+half_if(n) 7 2061498549 dbffc116f32d6ce3
+half_hi_if(n) 7 34 dbffc116f32d6ce3
+half_st_if(n) 7 2c9c4d5bfb4c1fa9
+half_and_if(n) 7 b60defef86089425
+turned8(n) 7 df9d9ee592ccbaeb
+turned16(n) 7 4a887e58f254a075
+turned8d(n) 7 0584fdc522f8a388
+turned32(n) 7 01e67fe34e87fd2a
+offset1(n, 5) 7 7002344765409314478 dbffc116f32d6ce3
+offset2(n, 6, 7) 7 -6148002474778536150 dbffc116f32d6ce3
+offset3(n, 4, 9) 7 65686750854333372 dbffc116f32d6ce3
+offset4(n, 11) 7 -7826111888402087304 dbffc116f32d6ce3
+from_u(2, n) 7 bc3c886a0ac1c6ff
+rot16a(n) 7 97ad9fb0985021c1
+rot16b(n) 7 2b695aad4fd4c422
+rot16c(n) 7 157eeb6d979442d0
+rot16d(n) 7 9c148f3c99cffa48
+sel_wide(n) 7 17233019156 dbffc116f32d6ce3
+sel_wide2(n) 7 16831728757 dbffc116f32d6ce3
+sel_wide3(n) 7 ac47e566f1d41967
+test0(n) 7 0 dbffc116f32d6ce3
+test1(n) 7 ae9731bfbcf36209
+test3(n) 7 4f675b24f983fbd9
+test4(n) 7 a9b33d2355300d73
+bound1(n) 7 -595990 dbffc116f32d6ce3
+bound2(n) 7 348234 dbffc116f32d6ce3
+bound3(n, 298) 7 -144066 dbffc116f32d6ce3
+bytes(n) 7 302056521 9d624f872db39bed
+bytes2(n) 7 41682 66978d2f83ca464c
+bytes3(n) 7 42309 dbffc116f32d6ce3
+satadd(n) 7 e5d074504ddb825c
+satadd2(n) 7 e5d074504ddb825c
+satsub(n) 7 5c97be7ee7eb48f6
+satadd16(n) 7 333744f28c44477c
+half_if(n) 16 -568255855 dbffc116f32d6ce3
+half_hi_if(n) 16 78 dbffc116f32d6ce3
+half_st_if(n) 16 630f9dc9983d8ea8
+half_and_if(n) 16 0a9928f99485ab0d
+turned8(n) 16 a59d8a6221137e7b
+turned16(n) 16 de6746a70cf61be1
+turned8d(n) 16 1201da07b4227e3c
+turned32(n) 16 24a8cda86a5b9ff7
+offset1(n, 5) 16 1765341977145764740 dbffc116f32d6ce3
+offset2(n, 6, 7) 16 -1002838208609518868 dbffc116f32d6ce3
+offset3(n, 4, 9) 16 1902961097890583240 dbffc116f32d6ce3
+offset4(n, 11) 16 -4375884663657285782 dbffc116f32d6ce3
+from_u(2, n) 16 5b6ad79f3ec8bfea
+rot16a(n) 16 274e8364a780adce
+rot16b(n) 16 ad14066cbf80322a
+rot16c(n) 16 6270887aed371b7c
+rot16d(n) 16 f80a9752815dd19e
+sel_wide(n) 16 41015806531 dbffc116f32d6ce3
+sel_wide2(n) 16 41655629821 dbffc116f32d6ce3
+sel_wide3(n) 16 bb6c2e57733a5b63
+test0(n) 16 0 dbffc116f32d6ce3
+test1(n) 16 45de4b367fd46b15
+test3(n) 16 0d4e483fdd31c710
+test4(n) 16 a892be92d2aadceb
+bound1(n) 16 405264 dbffc116f32d6ce3
+bound2(n) 16 46862 dbffc116f32d6ce3
+bound3(n, 298) 16 923898 dbffc116f32d6ce3
+bytes(n) 16 1409882507 caa78fb81616b6c2
+bytes2(n) 16 66666 3f4c43145445bc43
+bytes3(n) 16 178054 dbffc116f32d6ce3
+satadd(n) 16 3bd35303889ff1e2
+satadd2(n) 16 3bd35303889ff1e2
+satsub(n) 16 ff8da7cb33dca1dc
+satadd16(n) 16 0c46a2af9365ac27
+half_if(n) 31 -1492167705 dbffc116f32d6ce3
+half_hi_if(n) 31 103 dbffc116f32d6ce3
+half_st_if(n) 31 e3c58416ffa0087a
+half_and_if(n) 31 820d6c139159c4d6
+turned8(n) 31 f8092c7088e4ecb6
+turned16(n) 31 b0f886a79d4f7808
+turned8d(n) 31 e7c4d79726fc9235
+turned32(n) 31 66b7caf266899211
+offset1(n, 5) 31 8666432161445328919 dbffc116f32d6ce3
+offset2(n, 6, 7) 31 6535916797707022513 dbffc116f32d6ce3
+offset3(n, 4, 9) 31 9043548942712086895 dbffc116f32d6ce3
+offset4(n, 11) 31 -5709082871720428051 dbffc116f32d6ce3
+from_u(2, n) 31 1c19c2d8724e5df1
+rot16a(n) 31 4d8a38f1c569786e
+rot16b(n) 31 58ff549a12a6b623
+rot16c(n) 31 461f616d180e9ddc
+rot16d(n) 31 5d0b61a22a33ee09
+sel_wide(n) 31 72119171365 dbffc116f32d6ce3
+sel_wide2(n) 31 70699768592 dbffc116f32d6ce3
+sel_wide3(n) 31 04eb807e21e4d50a
+test0(n) 31 0 dbffc116f32d6ce3
+test1(n) 31 2600c549bbcc52e6
+test3(n) 31 6de4f5797110560c
+test4(n) 31 0db5828e88f86263
+bound1(n) 31 -1334721 dbffc116f32d6ce3
+bound2(n) 31 -278955 dbffc116f32d6ce3
+bound3(n, 298) 31 -556364 dbffc116f32d6ce3
+bytes(n) 31 2285665932 e9b16f0e40b2823f
+bytes2(n) 31 135599 ea6a9cc41d8b0bd1
+bytes3(n) 31 579818 dbffc116f32d6ce3
+satadd(n) 31 28c8f264c9ad3073
+satadd2(n) 31 28c8f264c9ad3073
+satsub(n) 31 ff4c4327efe41c17
+satadd16(n) 31 00be3bdeb52ea53a
+half_if(n) 62 1091874461 dbffc116f32d6ce3
+half_hi_if(n) 62 225 dbffc116f32d6ce3
+half_st_if(n) 62 9efb10383bab4407
+half_and_if(n) 62 d1ea284a128afefb
+turned8(n) 62 b68da82364380e48
+turned16(n) 62 cf446d05bb322d96
+turned8d(n) 62 01e911551a1cf2d9
+turned32(n) 62 b050b19ce183a7a5
+offset1(n, 5) 62 2681940087992917542 dbffc116f32d6ce3
+offset2(n, 6, 7) 62 3216242266690228954 dbffc116f32d6ce3
+offset3(n, 4, 9) 62 271927899674367470 dbffc116f32d6ce3
+offset4(n, 11) 62 253604078471383402 dbffc116f32d6ce3
+from_u(2, n) 62 a60ec6963ffd0df0
+rot16a(n) 62 2f73b466418bf6c5
+rot16b(n) 62 fda5630e4d01911a
+rot16c(n) 62 d7fd52d93a378204
+rot16d(n) 62 56be2d39295dd22c
+sel_wide(n) 62 149595891060 dbffc116f32d6ce3
+sel_wide2(n) 62 136961319493 dbffc116f32d6ce3
+sel_wide3(n) 62 5aa4d58f76a1d53f
+test0(n) 62 12 dbffc116f32d6ce3
+test1(n) 62 75f32abbe5467283
+test3(n) 62 44fd31bc80810ca8
+test4(n) 62 eca103123924bff6
+bound1(n) 62 -688650 dbffc116f32d6ce3
+bound2(n) 62 417622 dbffc116f32d6ce3
+bound3(n, 298) 62 -1095605 dbffc116f32d6ce3
+bytes(n) 62 342183370 d9a52d3acdabdfa1
+bytes2(n) 62 256957 a08974a381da143e
+bytes3(n) 62 585043 dbffc116f32d6ce3
+satadd(n) 62 2b822c7f8a9aca33
+satadd2(n) 62 2b822c7f8a9aca33
+satsub(n) 62 4ed667ffc265a366
+satadd16(n) 62 4f70bca1ae2cc854
+half_if(n) 150 1266181453 dbffc116f32d6ce3
+half_hi_if(n) 150 472 dbffc116f32d6ce3
+half_st_if(n) 150 7eab3d7467018779
+half_and_if(n) 150 bd49638d928619a2
+turned8(n) 150 b7a7084d5d3f4c8a
+turned16(n) 150 c6eebe8b6e485117
+turned8d(n) 150 8b431385b28d53c5
+turned32(n) 150 54150ae56b1bca95
+offset1(n, 5) 150 4908468519985252868 dbffc116f32d6ce3
+offset2(n, 6, 7) 150 -5002093941821334068 dbffc116f32d6ce3
+offset3(n, 4, 9) 150 -4540382536850751892 dbffc116f32d6ce3
+offset4(n, 11) 150 5928848318493365677 dbffc116f32d6ce3
+from_u(2, n) 150 b267a9b642c62f33
+rot16a(n) 150 bf9305c9f09706d8
+rot16b(n) 150 6c9f39a2bae0fd72
+rot16c(n) 150 c5af717fee240aa6
+rot16d(n) 150 ac5fa6153a23d522
+sel_wide(n) 150 336432209029 dbffc116f32d6ce3
+sel_wide2(n) 150 328872972055 dbffc116f32d6ce3
+sel_wide3(n) 150 92724049a89957fd
+test0(n) 150 30 dbffc116f32d6ce3
+test1(n) 150 ef954b67bfb32767
+test3(n) 150 b017e0ba686ab159
+test4(n) 150 98ec399562026f01
+bound1(n) 150 -659062 dbffc116f32d6ce3
+bound2(n) 150 -705064 dbffc116f32d6ce3
+bound3(n, 298) 150 -2256836 dbffc116f32d6ce3
+bytes(n) 150 3895265058 cba5227dcc434c88
+bytes2(n) 150 604477 dd7a3f33489e2f7d
+bytes3(n) 150 2333939 dbffc116f32d6ce3
+satadd(n) 150 e1c4dac1d388da60
+satadd2(n) 150 e1c4dac1d388da60
+satsub(n) 150 bf9676e9c7b9b94f
+satadd16(n) 150 7d37f608b3438c6c
+half_if(n) 270 -266834394 dbffc116f32d6ce3
+half_hi_if(n) 270 813 dbffc116f32d6ce3
+half_st_if(n) 270 8e83f6c08bde80ae
+half_and_if(n) 270 2eaf171c1cfa61c6
+turned8(n) 270 17ae996d94f5410a
+turned16(n) 270 3698d3daa30b5842
+turned8d(n) 270 3a78f59709ee7d85
+turned32(n) 270 e6044cf60c734267
+offset1(n, 5) 270 8103738805402125336 dbffc116f32d6ce3
+offset2(n, 6, 7) 270 3149964440937803624 dbffc116f32d6ce3
+offset3(n, 4, 9) 270 8752117970007797720 dbffc116f32d6ce3
+offset4(n, 11) 270 -3878192638385650339 dbffc116f32d6ce3
+from_u(2, n) 270 4e3c35f2bd5b300a
+rot16a(n) 270 893cda1ef21cc723
+rot16b(n) 270 2d7d1aa171a62449
+rot16c(n) 270 ad971664fcf6dee9
+rot16d(n) 270 c76250e501ec1c0f
+sel_wide(n) 270 607410936995 dbffc116f32d6ce3
+sel_wide2(n) 270 587416652576 dbffc116f32d6ce3
+sel_wide3(n) 270 0a123eb35581a4dd
+test0(n) 270 72 dbffc116f32d6ce3
+test1(n) 270 fcac42b67de840cc
+test3(n) 270 bc0e18a67d286cbc
+test4(n) 270 7c21e6090816f514
+bound1(n) 270 1001350 dbffc116f32d6ce3
+bound2(n) 270 -79452 dbffc116f32d6ce3
+bound3(n, 298) 270 -2760610 dbffc116f32d6ce3
+bytes(n) 270 2726093236 54166f3e4ef034a1
+bytes2(n) 270 1089384 1a09acd14d3b2f46
+bytes3(n) 270 3305322 dbffc116f32d6ce3
+satadd(n) 270 953193b2e2b04abc
+satadd2(n) 270 953193b2e2b04abc
+satsub(n) 270 80413fe6de63ddca
+satadd16(n) 270 744781dfd1bae2c7

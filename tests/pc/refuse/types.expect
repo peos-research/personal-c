@@ -1,0 +1,165 @@
+error: one ownership word per declaration
+ --> refuse/types.pc:6
+  |
+6 | void two_words(owned borrow int *p);
+  |                ----- the first
+  |                      ^^^^^^ a second one
+  |
+  = help: keep one of owned, shared, borrow and borrow mut
+
+error: 'owned' applies to a pointer or a slice, not to int
+ --> refuse/types.pc:7
+  |
+7 | void on_a_value(owned int n);
+  |                 ^^^^^ int is copied, never owned or lent
+  |
+  = help: leave out 'owned'
+
+error: 'borrow' applies to a pointer or a slice, not to struct item
+ --> refuse/types.pc:8
+  |
+8 | void on_a_struct(borrow struct item s);
+  |                  ^^^^^^ struct item is copied, never owned or lent
+  |
+  = help: leave out 'borrow'
+
+error: 'borrow' does not apply to a LockGuard
+ --> refuse/types.pc:9
+  |
+9 | void on_a_guard(borrow LockGuard<int> g);
+  |                 ^^^^^^ a LockGuard is what it is: a borrow mut of the value, holding the lock
+  |
+  = help: leave out 'borrow'
+
+error: a LockGuard is not passed
+ --> refuse/types.pc:9
+  |
+9 | void on_a_guard(borrow LockGuard<int> g);
+  |                                       ^ 'g' is LockGuard<int>
+  |
+  = help: lend what it guards: a parameter borrow mut int * takes the guard as it is
+
+error: Mutex<void>: the value is not one a lock can hold
+  --> refuse/types.pc:12
+   |
+12 |     Mutex<void> nothing;
+   |     ^^^^^ a value: not void, a function, an array or a Thread
+
+error: Mutex<int[4]>: the value is not one a lock can hold
+  --> refuse/types.pc:13
+   |
+13 |     Mutex<int[4]> array;
+   |     ^^^^^ a value: not void, a function, an array or a Thread
+   |
+   = help: put the array in a struct: Mutex<struct ...>
+
+error: Mutex<Atomic<int>>: the value of a Mutex is plain data
+  --> refuse/types.pc:14
+   |
+14 |     Mutex<Atomic<int>> atomic;
+   |     ^^^^^ what synchronizes itself inside the brackets
+   |
+   = help: keep it beside the Mutex, as a field of the same struct
+
+error: Mutex<Mutex<int>>: the value of a Mutex is plain data
+  --> refuse/types.pc:15
+   |
+15 |     Mutex<Mutex<int>> lock;
+   |     ^^^^^ what synchronizes itself inside the brackets
+   |
+   = help: keep it beside the Mutex, as a field of the same struct
+
+error: Mutex<Condvar>: the value of a Mutex is plain data
+  --> refuse/types.pc:16
+   |
+16 |     Mutex<Condvar> condvar;
+   |     ^^^^^ what synchronizes itself inside the brackets
+   |
+   = help: keep it beside the Mutex, as a field of the same struct
+
+error: Mutex<borrow int *>: a borrow is not kept in a Mutex
+  --> refuse/types.pc:17
+   |
+17 |     Mutex<borrow int *> lent;
+   |     ^^^^^ it would outlive what it borrows
+   |
+   = help: keep an owned value in the Mutex (owned Option<...>)
+
+error: Mutex<const int>: the type inside is plain
+  --> refuse/types.pc:18
+   |
+18 |     Mutex<const int> fixed;
+   |     ^^^^^ a qualifier inside the brackets
+   |
+   = help: the value changes through the lock: write Mutex<int>
+
+error: Slice<void> is not a slice of values
+  --> refuse/types.pc:21
+   |
+21 | void slices(borrow Slice<void> a, borrow Slice<int[2]> b, borrow Slice<owned int *> c);
+   |                    ^^^^^ a slice holds values: not void, a function or an array
+
+error: Slice<int[2]> is not a slice of values
+  --> refuse/types.pc:21
+   |
+21 | void slices(borrow Slice<void> a, borrow Slice<int[2]> b, borrow Slice<owned int *> c);
+   |                                          ^^^^^ a slice holds values: not void, a function or an array
+
+error: Slice<owned int *>: an element that owns is an Option
+  --> refuse/types.pc:21
+   |
+21 | void slices(borrow Slice<void> a, borrow Slice<int[2]> b, borrow Slice<owned int *> c);
+   |                                                                  ^^^^^ alloc_slice() makes the elements NULL
+   |
+   = help: write Slice<owned Option<int *>>, as an owned field is
+
+error: Option<int>: int is never NULL
+  --> refuse/types.pc:22
+   |
+22 | void options(Option<int> a, Option<struct item> b, Option<LockGuard<int>> c);
+   |              ^^^^^^ only a pointer or a slice may be NULL
+   |
+   = help: leave out Option<>, or make it Option<int *>
+
+error: Option<struct item>: struct item is never NULL
+  --> refuse/types.pc:22
+   |
+22 | void options(Option<int> a, Option<struct item> b, Option<LockGuard<int>> c);
+   |                             ^^^^^^ only a pointer or a slice may be NULL
+   |
+   = help: leave out Option<>, or make it Option<struct item *>
+
+error: Option<LockGuard<int>>: LockGuard<int> is never NULL
+  --> refuse/types.pc:22
+   |
+22 | void options(Option<int> a, Option<struct item> b, Option<LockGuard<int>> c);
+   |                                                    ^^^^^^ lock() waits for the lock: it always gives a guard
+   |
+   = help: leave out Option<>
+
+error: a LockGuard is not passed
+  --> refuse/types.pc:22
+   |
+22 | void options(Option<int> a, Option<struct item> b, Option<LockGuard<int>> c);
+   |                                                                           ^ 'c' is LockGuard<int>
+   |
+   = help: lend what it guards: a parameter borrow mut int * takes the guard as it is
+
+error: an array of owned Option<int *> in a struct is not supported yet
+  --> refuse/types.pc:24
+   |
+24 | struct rows { owned Option<int *> each[3]; };
+   |                                   ^^^^ 'each'
+   |
+   = help: an owned Option<Slice<...>> field of them is
+
+error: an Atomic<...> is not a bit-field
+  --> refuse/types.pc:25
+   |
+25 | struct bits { Atomic<int> flag : 2; };
+   |                                ^ its bits are not a value of their own in memory
+   |
+   = help: leave out ': N'
+
+pecc: 21 errors, nothing written
+exit 1

@@ -85,9 +85,21 @@ static struct flowstate *back_of(struct node *n)
 }
 
 /* --- borrows: lexical ------------------------------------------------------------ */
-struct borrow { struct sym *root, *by; bool mut; int tok; };
-static struct borrow borrows[256];
-static int nborrows;
+struct borrow { struct sym *root, *by; bool mut, seen; int tok; };
+static struct borrow *borrows;
+static int nborrows, cborrows;
+
+/* (as many as there are: one left out would be a borrow nobody checks) */
+static void borrow_add(struct sym *root, struct sym *by, bool mut, int tok)
+{
+    if (root == by)
+        return;
+    if (nborrows == cborrows) {
+        cborrows = cborrows ? 2 * cborrows : 32;
+        borrows = realloc(borrows, (size_t)cborrows * sizeof *borrows);
+    }
+    borrows[nborrows++] = (struct borrow){ .root = root, .by = by, .mut = mut, .tok = tok };
+}
 
 enum { U_READ, U_WRITE, U_MOVE, U_MUT };
 
@@ -155,11 +167,13 @@ static void note_function(struct node *fn)
     }
 }
 
-/* a use of s after token p on some path (depth: through what borrows
- * from it): the token of that use (of s, or of what borrows from it), its
+/* a use of s after token p on some path (again: called for what borrows
+ * from it, each once): the token of that use (of s, or of what borrows from it), its
  * scope's end for a LockGuard, or -1 when there is none */
-static int used_after(const struct sym *s, int p, int depth, const struct sym **who)
+static int used_after(const struct sym *s, int p, bool again, const struct sym **who)
 {
+    for (int i = 0; !again && i < nborrows; i++)
+        borrows[i].seen = false;
     if (s->type && s->type->guard)
         return *who = s, s->scope_end;  /* it unlocks where its scope ends */
     for (int i = 0; i < nuses; i++) {
@@ -174,12 +188,14 @@ static int used_after(const struct sym *s, int p, int depth, const struct sym **
                 uses[i].at >= spans[k].first && uses[i].at <= spans[k].last)
                 return *who = s, uses[i].tok;
     }
-    if (depth < 16)
-        for (int i = 0; i < nborrows; i++) {
-            int t;
-            if (borrows[i].root == s && borrows[i].by != s && (t = used_after(borrows[i].by, p, depth + 1, who)) >= 0)
-                return t;
-        }
+    for (int i = 0; i < nborrows; i++) {
+        if (borrows[i].root != s || borrows[i].seen)
+            continue;
+        borrows[i].seen = true;
+        int t = used_after(borrows[i].by, p, true, who);
+        if (t >= 0)
+            return t;
+    }
     return -1;
 }
 
@@ -192,7 +208,7 @@ static void borrow_check(struct sym *s, int use, int tok, const struct flowstate
         if (b->root != s)
             continue;
         const struct sym *who = b->by;
-        int later = used_after(b->by, tok, 0, &who);
+        int later = used_after(b->by, tok, false, &who);
         if (later < 0)
             continue;                   /* its last use is behind: the borrow is over */
         if (b->mut || use != U_READ) {
@@ -229,9 +245,10 @@ static struct sym *place_of(const struct node *e, const char **path)
     }
     if (!is_place(e))
         return NULL;
-    struct sym *b = place_of(e->a, path);
+    bool deref = !strcmp(e->op, ".") && e->a->kind == N_UNARY;      /* (*p).f is p->f */
+    struct sym *b = place_of(deref ? e->a->a : e->a, path);
     if (b)
-        *path = fmt("%s%s%s", *path, e->op, e->name);
+        *path = fmt("%s%s%s", *path, deref ? "->" : e->op, e->name);
     return b;
 }
 
@@ -554,50 +571,150 @@ static bool places_overlap(const struct node *a, const struct node *b)
     return true;
 }
 
-/* a pointer variable lent as borrow mut (either arm of ?:): the callee may change its fields */
+/* a pointer lent as borrow mut (either arm of ?:): who has it may change what it points at */
 static void lent_mut(struct node *a, struct flowstate *st)
 {
-    if (a->kind == N_IDENT)
+    const char *path;
+    struct sym *b;
+    if (a->kind == N_IDENT) {
         may_change(a, st);
-    else if (a->kind == N_COND) {
+    } else if (a->kind == N_MEMBER && (b = place_of(a, &path))) {
+        places_unknown(b, fmt("%s->", path), st);
+    } else if (a->kind == N_UNARY && !strcmp(a->op, "&") && a->a->kind == N_UNARY) {
+        lent_mut(a->a->a, st);              /* &*p is p */
+    } else if (a->kind == N_COND || a->kind == N_COMMA) {
         if (a->b)
             lent_mut(a->b, st);
-        lent_mut(a->c, st);
+        if (a->c)
+            lent_mut(a->c, st);
     }
+    for (int i = 0; a->kind == N_GENERIC && i < a->nlist; i++)
+        lent_mut(a->list[i], st);
+}
+
+/* what node n moves, releases or assigns: a local variable or a place, or NULL */
+static const struct node *changed_by(const struct node *n)
+{
+    const struct node *x = n->kind == N_MOVE || n->kind == N_RELEASE || (n->kind == N_ASSIGN && !strcmp(n->op, "=")) ? n->a :
+                           n->kind == N_SYNC && (n->name == K_unlock || n->name == K_join) && n->nlist ? n->list[0] : NULL;
+    /* (*p = v of a struct that owns: all that is reached through p) */
+    bool whole = x && n->kind == N_ASSIGN && x->kind == N_UNARY && x->type && type_owns(x->type) &&
+                 (x->a->kind == N_IDENT || is_place(x->a));
+    return whole || (x && var_of(x) >= 0) ? x : NULL;
+}
+
+/* the token where the tree n names x (a variable, or a place: the place itself), or -1 */
+static int names(const struct node *n, const struct node *x)
+{
+    if (!n || n->kind == N_SIZEOF || n->kind == N_ALIGNOF)
+        return -1;
+    const char *pn, *px;
+    if (n->kind == N_IDENT || (x->kind != N_IDENT && n->kind == N_MEMBER)) {
+        const struct sym *s = place_of(n, &pn);
+        bool whole = x->kind == N_UNARY;
+        if (s && s == place_of(whole ? x->a : x, &px) &&
+            (whole ? n->kind == N_MEMBER && !strncmp(pn, fmt("%s->", px), strlen(px) + 2) : !strcmp(pn, px)))
+            return n->first;
+    }
+    const struct node *in[] = { n->a, n->b, n->c, n->d };
+    int t = -1;
+    for (int i = 0; i < 4 && t < 0; i++)
+        t = names(in[i], x);
+    for (int i = 0; i < n->nlist && t < 0; i++)
+        t = names(n->list[i], x);
+    return t;
+}
+
+/* The operand x and another of the same call or operator, y before or after
+ * it: C computes them in any order, so what x moves, releases or assigns y
+ * does not use (a use after a move, in the text, is use()'s to say) */
+static void unsequenced(const struct node *x, const struct node *y, bool before, const struct flowstate *st)
+{
+    if (!x || !y || !st->reach)
+        return;
+    const struct node *s = changed_by(x);
+    int t = s && (before || x->kind == N_ASSIGN) ? names(y, s) : -1;
+    if (t >= 0) {
+        const char *how = x->kind == N_MOVE ? "moved" : x->kind == N_ASSIGN ? "assigned" :
+                          x->kind == N_RELEASE ? "released" : x->name == K_join ? "joined" : "unlocked";
+        error_at(&toks[t], "'%s' is used and %s in one expression, in no order", place_text(s), how);
+        diag_label("C may compute this after it");
+        note_at(&toks[x->first], "%s here", how);
+        diag_help("make it two statements: the one that uses '%s' first", place_text(s));
+        return;
+    }
+    const struct node *in[] = { x->a, x->b, x->c, x->d };
+    for (int i = 0; i < 4; i++)
+        unsequenced(in[i], y, before, st);
+    for (int i = 0; i < x->nlist; i++)
+        unsequenced(x->list[i], y, before, st);
+}
+
+static void unsequenced_list(struct node *const *list, int n, const struct flowstate *st)
+{
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            if (i != j)
+                unsequenced(list[i], list[j], j < i, st);
+}
+
+/* what is lent to one call or put in one { }: each variable, how, and by which expression */
+struct lent { struct sym *s; bool mut; struct node *a; struct lent *next; };
+
+static struct lent *lent_add(struct lent *next, struct sym *s, bool mut, struct node *a)
+{
+    struct lent *l = xalloc(sizeof *l);
+    *l = (struct lent){ s, mut, a, next };
+    return l;
+}
+
+/* prev, and before it what a lends: a borrow, or the borrows of a struct made
+ * there ((struct s){ .p = &x }). None is of a value prev has, when either is
+ * borrow mut. The parts of a are not compared with each other here: the arms
+ * of ?: exclude each other, those of { } are compared where it is walked. */
+static struct lent *lends(struct lent *prev, struct node *a, const char *to, const struct flowstate *st)
+{
+    struct lent *all = prev;
+    while (a->kind == N_COMPLIT || (a->kind == N_COMMA && type_borrows(a->type)))
+        a = a->kind == N_COMMA ? a->b : a->a;
+    struct node *arms[] = { a->b, a->c }, **parts = a->kind == N_INIT ? a->list : arms;
+    int nparts = a->kind == N_INIT ? a->nlist : a->kind == N_COND && type_borrows(a->type) ? 2 : 0;
+    for (int i = 0; i < nparts; i++)
+        for (struct lent *l = lends(prev, parts[i], to, st); l != prev; l = l->next)
+            all = lent_add(all, l->s, l->mut, l->a);
+    /* only what is lent counts: a value read (l.min) or moved lends nothing;
+     * ?: lends what either arm is */
+    int nr = 0;
+    struct sym **rs = nparts || a->kind == N_MOVE || !a->lent ? NULL : lend_roots(a, &nr);
+    for (int k = 0; k < nr; k++) {
+        for (struct lent *l = prev; l; l = l->next)
+            if (l->s == rs[k] && (a->borrow_mut_use || l->mut) && st->reach && places_overlap(l->a, a)) {
+                error_at(&toks[a->first], "'%s' is lent twice to one %s, once as borrow mut", rs[k]->name, to);
+                diag_label("lent again here");
+                note_at(&toks[l->a->first], "lent here first");
+                diag_help("a borrow mut is the only borrow while it lasts: lend it once, or make two %ss", to);
+                break;
+            }
+        all = lent_add(all, rs[k], a->borrow_mut_use, a);
+    }
+    return all;
 }
 
 static void call(struct node *e, struct flowstate *st)
 {
+    unsequenced_list(e->list, e->nlist, st);
+    for (int i = 0; i < e->nlist; i++)
+        unsequenced(e->list[i], e->a, true, st);
+    if (e->a && e->a->kind == N_IDENT && !e->a->sym && !strcmp(e->a->name, "__builtin_constant_p"))
+        return;                         /* it evaluates nothing */
     expr(e->a, st, U_READ);
-    struct { struct sym *s; bool mut; int tok; struct node *a; } lent[32];
-    int nlent = 0;
+    struct lent *lent = NULL;
     for (int i = 0; i < e->nlist; i++) {
         struct node *a = e->list[i];
         expr(a, st, a->borrow_mut_use ? U_MUT : U_READ);
         if (a->borrow_mut_use)
             lent_mut(a, st);
-        /* only what is lent counts: a value read (l.min) or moved lends nothing;
-         * ?: lends what either arm is */
-        struct sym *rs[8];
-        int nr = a->kind == N_MOVE || !a->lent ? 0 : lend_roots(a, rs, 8);
-        bool mut = a->borrow_mut_use;
-        for (int k = 0; k < nr && nlent < 32; k++) {
-            struct sym *r = rs[k];
-            for (int j = 0; j < nlent; j++)
-                if (lent[j].s == r && (mut || lent[j].mut) && st->reach && places_overlap(lent[j].a, a)) {
-                    error_at(&toks[a->first], "'%s' is lent twice to one call, once as borrow mut",
-                             r->name);
-                    diag_label("lent again here");
-                    note_at(&toks[lent[j].tok], "lent here first");
-                    diag_help("a borrow mut is the only borrow while it lasts: lend it once, or make "
-                              "two calls");
-                    break;
-                }
-            lent[nlent].s = r;
-            lent[nlent].mut = mut;
-            lent[nlent].a = a;
-            lent[nlent++].tok = a->first;
-        }
+        lent = lends(lent, a, "call", st);
     }
 }
 
@@ -633,6 +750,9 @@ static void expr(struct node *e, struct flowstate *st, int how)
     }
     case N_ASSIGN: {
         struct node *t = e->a;
+        /* (an owned one's value is made before its place is looked at: check.c's PC_SET) */
+        if (!t->type || !type_owns(t->type))
+            unsequenced(t, e->b, true, st);
         expr(e->b, st, U_READ);
         if (t->kind == N_IDENT && t->sym) {
             if (strcmp(e->op, "="))
@@ -665,6 +785,9 @@ static void expr(struct node *e, struct flowstate *st, int how)
         return;
     case N_UNARY:
         if (!strcmp(e->op, "&")) {
+            int v = var_of(e->a);
+            if (v >= 0 && e->in_unsafe && type_is_borrow(e->a->type))
+                st->v[v] &= (unsigned char)~F_UNSET;    /* given its value there, maybe */
             expr(e->a, st, how == U_MUT || e->borrow_mut_use ? U_MUT : U_READ);
             may_change(e->a, st);       /* through the address its fields may change */
             return;
@@ -680,10 +803,12 @@ static void expr(struct node *e, struct flowstate *st, int how)
             use(e, st);
         return;
     case N_INDEX:
+        unsequenced_list((struct node *[]){ e->a, e->b }, 2, st);
         expr(e->a, st, how);
         expr(e->b, st, U_READ);
         return;
     case N_SUBSLICE:
+        unsequenced_list((struct node *[]){ e->a, e->b, e->c }, 3, st);
         expr(e->a, st, how == U_MUT || (e->type && e->type->own == OWN_BORROW_MUT && e->borrow_mut_use)
                        ? U_MUT : U_READ);
         expr(e->b, st, U_READ);
@@ -709,8 +834,10 @@ static void expr(struct node *e, struct flowstate *st, int how)
             struct node *g = e->list[1];
             expr(a, st, U_READ);
             expr(g, st, U_MUT);
-            if (g->kind == N_IDENT && g->sym)
+            if (g->kind == N_IDENT && g->sym) {
                 wait_check(e, g->sym, st);
+                may_change(g, st);          /* another thread had the lock meanwhile */
+            }
             return;
         }
         for (int i = 0; i < e->nlist; i++)
@@ -727,6 +854,7 @@ static void expr(struct node *e, struct flowstate *st, int how)
             st_join(st, f);
             return;
         }
+        unsequenced_list((struct node *[]){ e->a, e->b }, 2, st);
         expr(e->a, st, U_READ);
         expr(e->b, st, U_READ);
         return;
@@ -744,6 +872,34 @@ static void expr(struct node *e, struct flowstate *st, int how)
     case N_STMTEXPR:
         stmt(e->a, st);
         return;
+    case N_GENERIC: {
+        /* one of its values is evaluated, which is not worked out; what chooses it never is */
+        struct flowstate *in = st_dup(st);
+        for (int i = 0; i < e->nlist; i++) {
+            struct flowstate *one = st_dup(in);
+            expr(e->list[i], one, how);
+            if (i)
+                st_join(st, one);
+            else
+                st_set(st, one);
+        }
+        return;
+    }
+    case N_ATOMIC:
+        unsequenced_list(e->list, e->nlist, st);
+        for (int i = 0; i < e->nlist; i++)
+            expr(e->list[i], st, U_READ);
+        return;
+    case N_INIT: {
+        struct lent *lent = NULL;
+        for (int i = 0; i < e->nlist; i++) {
+            expr(e->list[i], st, e->list[i]->borrow_mut_use ? U_MUT : U_READ);
+            if (e->list[i]->borrow_mut_use)
+                lent_mut(e->list[i], st);
+            lent = lends(lent, e->list[i], "struct", st);
+        }
+        return;
+    }
     case N_LEN:
         expr(e->a, st, U_READ);
         return;
@@ -802,24 +958,36 @@ static void cond(struct node *e, struct flowstate *st, struct flowstate *t, stru
 }
 
 /* --- statements -------------------------------------------------------------------------- */
-struct ctx { struct node *n; struct flowstate *brk, *cont, *head; bool has_default; };
-static struct ctx ctxs[256];
-static int nctx;
+struct ctx { struct node *n; struct flowstate *brk, *cont, *head; bool has_default; struct ctx *up; };
+static struct ctx *ctxs;        /* the innermost loop or switch */
 
 static struct ctx *ctx_of(struct node *target)
 {
-    for (int i = nctx - 1; i >= 0; i--)
-        if (ctxs[i].n == target)
-            return &ctxs[i];
-    return NULL;
+    struct ctx *x = ctxs;
+    while (x && x->n != target)
+        x = x->up;
+    return x;
+}
+
+static struct ctx *ctx_push(struct node *n)
+{
+    struct ctx *x = xalloc(sizeof *x);
+    x->n = n;
+    x->brk = st_new(false);
+    x->cont = n->kind == N_SWITCH ? NULL : st_new(false);
+    x->up = ctxs;
+    return ctxs = x;
 }
 
 static void decl(struct node *d, struct flowstate *st)
 {
+    expr(d->a, st, U_READ);             /* its arrays' lengths */
     for (int i = 0; i < d->nlist; i++) {
         struct node *v = d->list[i];
         if (v->a)
             expr(v->a, st, v->a->borrow_mut_use ? U_MUT : U_READ);
+        if (v->a && v->a->borrow_mut_use)
+            lent_mut(v->a, st);
         if (v->sym && v->sym->id >= 0 && v->sym->id < nvars && vars[v->sym->id] == v->sym) {
             int id = v->sym->id;
             if (!v->a && (v->type->kind == TY_STRUCT || v->type->kind == TY_UNION || v->type->kind == TY_MUTEX ||
@@ -840,37 +1008,25 @@ static void decl(struct node *d, struct flowstate *st)
             /* a borrowing struct (4.3) borrows what each of its borrows was
              * made of, until its scope ends: from { } its fields' values, from
              * a call or another struct what expr_root says */
-            const struct node *lent[64];
-            int n = init_lent(v->a, lent, 0, 64);
+            int n;
+            const struct node **lent = init_lent(v->a, &n);
             if (v->a->kind != N_INIT && v->a->kind != N_COMPLIT) {
                 lent[0] = v->a;
                 n = 1;
             }
             for (int k = 0; k < n; k++) {
-                struct sym *rs[8];
-                int nr = expr_roots(lent[k], rs, 8);     /* ?: borrows what either arm is */
-                for (int j = 0; j < nr && nborrows < 256; j++) {
-                    if (rs[j] == v->sym)
-                        continue;
-                    borrows[nborrows].root = rs[j];
-                    borrows[nborrows].by = v->sym;
-                    borrows[nborrows].mut = lent[k] == v->a ? type_borrows_mut(v->type) : lent[k]->borrow_mut_use;
-                    borrows[nborrows++].tok = v->first;
-                }
+                int nr;
+                struct sym **rs = expr_roots(lent[k], &nr);     /* ?: borrows what either arm is */
+                for (int j = 0; j < nr; j++)
+                    borrow_add(rs[j], v->sym, lent[k] == v->a ? type_borrows_mut(v->type) : lent[k]->borrow_mut_use, v->first);
             }
         }
         if (v->a && type_is_borrow(v->type)) {
-            struct sym *rs[8];
-            int nr = expr_roots(v->a, rs, 8);
-            for (int j = 0; j < nr && nborrows < 256; j++) {
-                if (rs[j] == v->sym)
-                    continue;
-                borrows[nborrows].root = rs[j];
-                borrows[nborrows].by = v->sym;
-                /* a guard only reads what its Mutex is in: other locks of it may be taken */
-                borrows[nborrows].mut = v->type->own == OWN_BORROW_MUT && !v->type->guard;
-                borrows[nborrows++].tok = v->first;
-            }
+            int nr;
+            struct sym **rs = expr_roots(v->a, &nr);
+            /* a guard only reads what its Mutex is in: other locks of it may be taken */
+            for (int j = 0; j < nr; j++)
+                borrow_add(rs[j], v->sym, v->type->own == OWN_BORROW_MUT && !v->type->guard, v->first);
         }
     }
 }
@@ -930,10 +1086,7 @@ static void stmt(struct node *s, struct flowstate *st)
             cond(c, st, t, f);
         else
             st_set(t, st);
-        struct ctx *x = &ctxs[nctx++];
-        x->n = s;
-        x->brk = st_new(false);
-        x->cont = st_new(false);
+        struct ctx *x = ctx_push(s);
         stmt(body, t);
         st_join(t, x->cont);
         if (s->kind == N_FOR)
@@ -943,16 +1096,13 @@ static void stmt(struct node *s, struct flowstate *st)
         st_join(st, x->brk);
         if (s->kind == N_FOR)
             leave(st, s->first, s->last, -1, s->last);     /* the variables its first clause declares */
-        nctx--;
+        ctxs = x->up;
         nborrows = nb;
         return;
     }
     case N_DO: {
         st_join(st, back_of(s));
-        struct ctx *x = &ctxs[nctx++];
-        x->n = s;
-        x->brk = st_new(false);
-        x->cont = st_new(false);
+        struct ctx *x = ctx_push(s);
         stmt(s->b, st);
         st_join(st, x->cont);
         struct flowstate *t = st_new(false), *f = st_new(false);
@@ -960,24 +1110,20 @@ static void stmt(struct node *s, struct flowstate *st)
         loop_end(s, t);
         st_set(st, f);
         st_join(st, x->brk);
-        nctx--;
+        ctxs = x->up;
         return;
     }
     case N_SWITCH: {
         expr(s->a, st, U_READ);
-        struct ctx *x = &ctxs[nctx++];
-        x->n = s;
-        x->brk = st_new(false);
-        x->cont = NULL;
+        struct ctx *x = ctx_push(s);
         x->head = st_dup(st);
-        x->has_default = false;
         struct flowstate *in = st_new(false);
         stmt(s->b, in);
         st_set(st, in);
         st_join(st, x->brk);
         if (!x->has_default)
             st_join(st, x->head);
-        nctx--;
+        ctxs = x->up;
         return;
     }
     case N_CASE:
@@ -1059,7 +1205,9 @@ static void collect(struct node *n)
     if (n->kind == N_DECL)
         for (int i = 0; i < n->nlist; i++) {
             struct node *v = n->list[i];
-            if (v->sym && v->sym->kind == S_VAR && !v->sym->is_static && followed(v->type))
+            /* (a borrow declared without a value is NULL until unsafe { } gives it one) */
+            bool later = !v->a && !n->in_unsafe && type_is_borrow(v->type) && v->type->kind == TY_PTR;
+            if (v->sym && v->sym->kind == S_VAR && !v->sym->is_static && (followed(v->type) || later))
                 track(v->sym, NULL);
         }
     /* an Option field of a local variable, each way to it once */
@@ -1075,6 +1223,17 @@ static void collect(struct node *n)
     collect(n->d);
     for (int i = 0; i < n->nlist; i++)
         collect(n->list[i]);
+}
+
+/* a pointer or a slice in a value of t */
+static bool holds_pointer(const struct type *t)
+{
+    while (t->kind == TY_ARRAY)
+        t = t->base;
+    for (int i = 0; (t->kind == TY_STRUCT || t->kind == TY_UNION) && t->tag && i < t->tag->nfields; i++)
+        if (holds_pointer(t->tag->fields[i].type))
+            return true;
+    return t->kind == TY_PTR || t->kind == TY_SLICE;
 }
 
 void flow_function(struct node *fn)
@@ -1095,12 +1254,13 @@ void flow_function(struct node *fn)
         moved_at[i] = -1;
         moved_how[i] = NULL;
     }
-    for (int pass = 0; pass < 64; pass++) {
-        bool last = !changed && pass > 0;
+    /* (it ends: each pass but the last adds a bit to what some label or loop keeps) */
+    for (bool last = false, first = true; !last; first = false) {
+        last = !changed && !first;
         pc_quiet = !last;
         changed = false;
         nborrows = 0;
-        nctx = 0;
+        ctxs = NULL;
         struct flowstate *st = st_new(true);
         for (int i = 0; i < nvars; i++) {
             st->v[i] = paths[i] || (vars[i]->is_param && vars[i]->type->optional) ? F_NULL : 0;
@@ -1109,8 +1269,15 @@ void flow_function(struct node *fn)
         }
         stmt(fn->body, st);
         leave(st, fn->first, fn->body->first - 1, -1, fn->body->last);     /* the parameters */
-        if (last)
-            break;
+        /* the end reached without a return: the pointer the caller would get
+         * is what a register held */
+        if (last && st->reach && fn->type->base && holds_pointer(fn->type->base))
+            edit_pre(fn->body->last, fmt("pc_stop(%s, \"the end of a function that returns a value\"); ",
+                                         where(fn->body->last)));
+        /* its callers' code goes on into whatever comes after the call */
+        if (last && st->reach && fn->sym->noreturn)
+            edit_pre(fn->body->last, fmt("pc_stop(%s, \"the end of a function that does not return\"); ",
+                                         where(fn->body->last)));
     }
     pc_quiet = false;
 }

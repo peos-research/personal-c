@@ -465,10 +465,11 @@ typedef struct DLLReference {
 typedef struct BufferedFile {
     uint8_t *buf_ptr;
     uint8_t *buf_end;
-    FILE *fp;
+    FILE *fp;        /* what is not in the buffer yet; NULL: all is */
+    int whole;       /* a file read whole when it was opened (pecc_open) */
     struct BufferedFile *prev;
     int line_num;    /* current line number - here to simplify code */
-    int line_ref;    /* pecc -E: last printed line */
+    int line_ref;    /* pecc -E: last printed line; 0: write a marker first */
     int ifndef_macro;  /* #ifndef macro / #endif search */
     int ifndef_macro_saved; /* saved ifndef_macro */
     int ifdef_depth; /* #if nesting at the start of the file */
@@ -642,9 +643,12 @@ struct PECCState {
     unsigned char self_check; /* -fopt-check: pecc checks its own facts and stops at the first wrong one (PECC-RELIABILITY.md CR1) */
     unsigned char range_trap; /* -fopt-range-trap: what OPTI_IRRANGE decides is checked at run time (a trap on the way it ruled out) */
     unsigned char check_bounds; /* -fcheck-bounds: an index into an array of known size checked (PECC-RELIABILITY.md CR7) */
+    unsigned char check_undefined; /* -fcheck-undefined: a shift's count checked (PECC-RELIABILITY.md CR8) */
+    unsigned char check_overflow; /* -fcheck-overflow: signed + - * checked, which wrap without it (CR8) */
     char *opt_profile; /* -fopt-profile=FILE (OPTI_IRPROFILE) */
     char *opt_profile_lib; /* -fopt-profile-lib=NAME: the profile's NAME: functions are this build's */
     void *profile; /* its functions, read at the first ask (peccopt.c) */
+    unsigned char error_quiet; /* errors are counted, not printed (pecc.c: OPTI_IRCALLERS' first making) */
     int opt_quiet_stk; /* nb_stk_data when the pre-scan began */
 
     /* use GNU C extensions */
@@ -721,6 +725,7 @@ struct PECCState {
     /* error handling */
     int error_set_jmp_enabled;
     jmp_buf error_jmp_buf;
+    char *stack_from; /* pecc: the frame the compilation started in (stack_check) */
     int nb_errors;
 
     /* output file for preprocessing (-E) */
@@ -770,6 +775,7 @@ struct PECCState {
     Section *text_section, *data_section, *rodata_section, *bss_section;
     Section *common_section;
     Section *cur_text_section; /* current section where function code is generated */
+    Section *last_text_section; /* to handle .previous asm directive */
     /* symbol section */
     union { Section *symtab_section, *symtab; }; /* historical alias */
     /* temporary dynamic symbol sections (for dll loading) */
@@ -1136,6 +1142,7 @@ ST_FUNC void cstr_free(CString *cstr);
 ST_FUNC int cstr_printf(CString *cs, const char *fmt, ...) PRINTF_LIKE(2,3);
 ST_FUNC int cstr_vprintf(CString *cstr, const char *fmt, va_list ap);
 ST_FUNC void cstr_reset(CString *cstr);
+ST_FUNC void stack_check(void);
 ST_FUNC void pecc_open_bf(PECCState *s1, const char *filename, int initlen);
 ST_FUNC int pecc_open(PECCState *s1, const char *filename);
 ST_FUNC void pecc_close(void);
@@ -1489,6 +1496,10 @@ ST_DATA vec_isa_t vec_isa; /* pecc_state->isa | the current function's */
 /* the current function wrote the upper half of a ymm (or zmm) register:
    vzeroupper before its calls and its return from there on (x86_64) */
 ST_DATA int vec_ymm;
+/* the code of a builtin is being made: its vectors of 32 bytes are in
+   registers with AVX alone too, which has instructions for them, while
+   those of the program are in memory (gen_vec_size_ok) */
+ST_DATA int vec_of_bi;
 ST_FUNC int vec_in_reg(CType *type);
 ST_FUNC void vec_make(CType *res, CType *elem, int n);
 ST_FUNC int vec_isa_parse(const char *s, vec_isa_t *isa);
@@ -1563,6 +1574,7 @@ ST_FUNC void resolve_common_syms(PECCState *s1);
 ST_FUNC void relocate_syms(PECCState *s1, Section *symtab, int do_resolve);
 ST_FUNC void relocate_sections(PECCState *s1);
 
+ST_FUNC int close_written(FILE *f);
 ST_FUNC long full_read(FILE *fp, void *buf, size_t count);
 ST_FUNC void *load_data(FILE *fp, unsigned long file_offset, unsigned long size);
 ST_FUNC int pecc_object_type(FILE *fp, ElfW(Ehdr) *h);
@@ -1571,7 +1583,6 @@ ST_FUNC int pecc_load_archive(PECCState *s1, FILE *fp, int alacarte);
 ST_FUNC void add_array(PECCState *s1, const char *sec, int c);
 
 ST_FUNC struct sym_attr *get_sym_attr(PECCState *s1, int index, int alloc);
-ST_FUNC addr_t get_sym_addr(PECCState *s, const char *name, int err, int forc);
 ST_FUNC int set_global_sym(PECCState *s1, const char *name, Section *sec, addr_t offs);
 
 /* Browse each elem of type <type> in section <sec> starting at elem <startoff>
@@ -1594,7 +1605,6 @@ ST_FUNC int gotplt_entry_type (int reloc_type);
    that unknown relocation don't create a GOT or PLT entry */
 enum gotplt_entry {
     NO_GOTPLT_ENTRY,    /* never generate (eg. GLOB_DAT & JMP_SLOT relocs) */
-    BUILD_GOT_ONLY,     /* only build GOT (eg. TPOFF relocs) */
     AUTO_GOTPLT_ENTRY,  /* generate if sym is UNDEF */
     ALWAYS_GOTPLT_ENTRY /* always generate (eg. PLTOFF relocs) */
 };
@@ -1746,6 +1756,7 @@ ST_FUNC void subst_asm_operand(CString *add_str, SValue *sv, int modifier);
 ST_FUNC void asm_gen_code(ASMOperand *operands, int nb_operands, int nb_outputs, int is_output, uint8_t *clobber_regs, int out_reg);
 ST_FUNC void asm_clobber(uint8_t *clobber_regs, const char *str);
 #if defined PECC_TARGET_X86_64
+ST_FUNC void asm_text_begin(void);
 ST_FUNC void asm_short_fixups(void);
 ST_FUNC void asm_pseudo_prefix(void);
 struct VecForm;
@@ -1757,9 +1768,6 @@ ST_FUNC int vec_form_find(int evex, int map, int pp, int w, int opc, int dig, in
 ST_FUNC void rv_asm_scan(ASMOperand *operands, int nb_operands, int nb_outputs, const uint8_t *clobber_regs);
 #endif
 #endif
-
-/* ------------ peccpe.c -------------- */
-#define ST_ASM_SET 0x04
 
 /* ------------ pecctools.c ----------------- */
 #if 0 /* included in pecc.c */

@@ -1,0 +1,56 @@
+error: 'n' is lent twice to one call, once as borrow mut
+  --> refuse/twice.pc:15
+   |
+15 | int literal(borrow mut struct node *n) { return both((struct hand){ n }, n); }
+   |                                                                     - lent here first
+   |                                                                          ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'n' is lent twice to one call, once as borrow mut
+  --> refuse/twice.pc:16
+   |
+16 | int literals(borrow mut struct node *n) { return hands((struct hand){ n }, (struct hand){ n }); }
+   |                                                                       - lent here first
+   |                                                                                           ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 'n' is lent twice to one struct, once as borrow mut
+  --> refuse/twice.pc:17
+   |
+17 | int fields(borrow mut struct node *n) { struct two t = { { n }, &n->id }; return *t.p; }
+   |                                                            - lent here first
+   |                                                                 ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two structs
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/twice.pc:18
+   |
+18 | int called(borrow mut Slice<int> s) { return with(edit_of(s), s); }
+   |                                                   ------- lent here first
+   |                                                               ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/twice.pc:19
+   |
+19 | int comma(borrow mut Slice<int> s) { return with((s[0]++, (struct edit){ s }), s); }
+   |                                                                          - lent here first
+   |                                                                                ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+error: 's' is lent twice to one call, once as borrow mut
+  --> refuse/twice.pc:22
+   |
+22 |     return with(c ? (struct edit){ t } : (struct edit){ s }, s);
+   |                                                         - lent here first
+   |                                                              ^ lent again here
+   |
+   = help: a borrow mut is the only borrow while it lasts: lend it once, or make two calls
+
+pecc: 6 errors, nothing written
+exit 1

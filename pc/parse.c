@@ -240,19 +240,75 @@ static struct node *done(struct node *n)
 }
 
 /* --- attributes and other GNU words ---------------------------------------------- */
+/* the attributes that change what the checks go by, or promise the compiler
+ * what nothing makes sure of (noreturn is made sure of: flow.c) */
+static const struct { const char *name, *why; } attrs_refused[] = {
+    { "mode", "another type than the one written" },
+    { "alias", "another function, of whatever type" },
+    { "ifunc", "another function, of whatever type" },
+    { "weakref", "another function, of whatever type" },
+    { "weak", "where nothing defines it, its address is NULL" },
+    { "naked", "a function without its entry and its return" },
+    { "ms_abi", "a pointer to it would be called another way" },
+    { "sysv_abi", "a pointer to it would be called another way" },
+    { "transparent_union", "any of its members is passed as the others" },
+    { "assume", "a check may be dropped by it, and nothing makes sure of it" },
+    { "nonnull", "a check may be dropped by it, and nothing makes sure of it" },
+    { "returns_nonnull", "a check may be dropped by it, and nothing makes sure of it" },
+    { "const", "a call may be dropped by it, and nothing makes sure of it" },
+    { "pure", "a call may be dropped by it, and nothing makes sure of it" },
+    { "malloc", "nothing makes sure of it" },
+};
+
+/* token i is the attribute name (or __name__), not a word in another's arguments */
+static bool is_attr(int i, const char *name)
+{
+    const char *w = tk(i)->text;
+    return i > 0 && (!strcmp(w, name) || (!strncmp(w, "__", 2) && !strcmp(w, fmt("__%s__", name)))) &&
+           tk(i - 1)->kind == T_PUNCT && tk(i + 1)->kind == T_PUNCT;
+}
+
+/* those among the tokens from..pos; cleanup calls a function nothing checks */
+static void attr_check(int from)
+{
+    for (int i = from; i < pos && tk(from)->pc && !recovering; i++) {
+        if (is_attr(i, "cleanup") && !unsafe_depth) {
+            error_at(tk(i), "the cleanup attribute outside unsafe { }");
+            diag_label("the function it calls is not checked");
+            diag_help("an owned value is released where its scope ends; or call the function there");
+        }
+        for (size_t k = 0; k < (unsafe_depth ? 1 : sizeof attrs_refused / sizeof attrs_refused[0]); k++)
+            if (is_attr(i, attrs_refused[k].name)) {
+                error_at(tk(i), "the %s attribute", attrs_refused[k].name);
+                diag_label("%s", attrs_refused[k].why);
+                diag_help("%s", k ? "leave it out; or keep the function in C, and declare it `safe` in a .ph"
+                                  : "write the type: int8_t, int64_t, ...");
+            }
+    }
+}
+
 static bool skip_attributes(void)
 {
     bool any = false;
     for (;;) {
+        int from = pos;
         if (at("__attribute__") || at("__attribute") || at("__declspec")) {
             pos++;
             skip_balanced();
+            attr_check(from);
         } else if (at("[") && is_p(tk(pos + 1), "[")) {
             skip_balanced();
+            attr_check(from);
         } else if (at("__extension__") || at("__restrict") || at("__restrict__") ||
                    at("_Nonnull") || at("_Nullable") || at("__unaligned")) {
             pos++;
         } else if (at("__asm__") || at("__asm") || at("asm")) {
+            /* code at file level, a variable's register, another symbol's name */
+            if (tk(from)->pc && !recovering && !unsafe_depth) {
+                error_at(tk(from), "asm outside unsafe { }");
+                diag_label("code, a register or a symbol nothing checks");
+                diag_help("keep it in C, and declare the function `safe` in a .ph");
+            }
             pos++;
             skip_balanced();
         } else {
@@ -392,6 +448,71 @@ static const char *tokens_text(int first, int last)
     return s;
 }
 
+/* the type of the place the tokens first..last name, a variable and its
+ * fields and elements ([n], one token), or NULL: what typeof is of */
+static const struct type *place_type(int first, int last)
+{
+    const struct sym *s = toks[first].kind == T_IDENT ? lookup(toks[first].text) : NULL;
+    const struct type *t = s && s->kind == S_VAR ? s->type : NULL;
+    for (int i = first + 1; t && i <= last;) {
+        if (is_p(&toks[i], "[") && i + 2 <= last && is_p(&toks[i + 2], "]")) {
+            t = t->base;
+            i += 3;
+        } else if ((is_p(&toks[i], ".") || is_p(&toks[i], "->")) && i < last) {
+            const struct field *f = type_field(toks[i].text[0] == '-' ? t->base : t, toks[i + 1].text);
+            t = f ? f->type : NULL;
+            i += 2;
+        } else {
+            t = NULL;
+        }
+    }
+    return t;
+}
+
+/* whether the tokens first..last compute an integer: numbers and places of
+ * integer types, and the operators that give one of them */
+static bool integer_tokens(int first, int last)
+{
+    static const char *ops[] = { "+", "-", "*", "/", "%", "&", "|", "^", "~", "<<", ">>", "(", ")", NULL };
+    for (int i = first; i <= last; i++) {
+        if (toks[i].kind == T_NUM) {
+            char *end;
+            strtoull(toks[i].text, &end, 0);
+            if (end[strspn(end, "uUlL")])
+                return false;           /* 1.5, 1e2 */
+        } else if (toks[i].kind == T_IDENT) {
+            int to = i;
+            while (to < last && (is_p(&toks[to + 1], ".") || is_p(&toks[to + 1], "->") || is_p(&toks[to + 1], "[")))
+                to += is_p(&toks[to + 1], "[") ? 3 : 2;
+            const struct type *t = place_type(i, to < last ? to : last);
+            if (!t || (t->kind != TY_INT && t->kind != TY_ENUM && t->kind != TY_BOOL && !t->integer))
+                return false;
+            i = to;
+        } else {
+            bool one = false;
+            for (int k = 0; ops[k]; k++)
+                one |= is_p(&toks[i], ops[k]);
+            if (!one)
+                return false;
+        }
+    }
+    return true;
+}
+
+/* whether the tokens first..last are C's words of an integer type */
+static bool integer_words(int first, int last)
+{
+    static const char *words[] = { "unsigned", "signed", "char", "short", "int", "long", "bool", "_Bool", NULL };
+    for (int i = first; i <= last; i++) {
+        bool one = false;
+        for (int k = 0; words[k]; k++)
+            one |= !strcmp(toks[i].text, words[k]);
+        if (!one)
+            return false;
+    }
+    return true;
+}
+
 long const_value(const struct node *e)
 {
     if (!e)
@@ -525,8 +646,45 @@ static void sync_rules(const struct type *t, int name_tok, int at)
     }
 }
 
+/* The arrays' lengths of the local declaration being read that are not
+ * constant: check.c checks them, as any expression, and that they are
+ * lengths. In a parameter, a type name or a struct (plain_lens) a length is
+ * looked at by nobody after this: only what cannot do harm. */
+static struct node *lens;
+static int plain_lens;
+
+static bool plain_length(const struct node *e)
+{
+    if (!e || const_expr(e))
+        return true;
+    if (e->kind == N_UNARY && (!strcmp(e->op, "&") || !strcmp(e->op, "*")))
+        return false;
+    return e->kind == N_IDENT || ((e->kind == N_UNARY || e->kind == N_CAST || e->kind == N_BINARY || e->kind == N_COND) &&
+                                  plain_length(e->a) && plain_length(e->b) && plain_length(e->c));
+}
+
+static void array_length(struct node *e)
+{
+    if (const_expr(e) || !e->pc || recovering)
+        return;
+    if (!plain_lens) {
+        struct node *l = lens ? node_new(N_COMMA, lens->first) : e;
+        if (lens) {
+            l->a = lens;
+            l->b = e;
+            l->last = l->pl = e->last;
+        }
+        lens = l;
+    } else if (!plain_length(e) && !unsafe_depth) {
+        error_node(e, "the length of an array computed here");
+        diag_label("only names, numbers and arithmetic are checked in it");
+        diag_help("compute it before, in a variable, and name that");
+    }
+}
+
 static void parse_struct_body(struct tagdef *d)
 {
+    plain_lens++;
     expect("{");
     while (!at("}")) {
         if (cur()->kind == T_EOF)
@@ -549,7 +707,8 @@ static void parse_struct_body(struct tagdef *d)
                 d->flat = true;
                 for (int i = 0; i < in->nfields; i++) {
                     d->fields = realloc(d->fields, (size_t)(d->nfields + 1) * sizeof *d->fields);
-                    d->fields[d->nfields++] = in->fields[i];
+                    d->fields[d->nfields] = in->fields[i];
+                    d->fields[d->nfields++].in_union |= sp.type->kind == TY_UNION;
                 }
             }
             continue;
@@ -599,11 +758,15 @@ static void parse_struct_body(struct tagdef *d)
                     diag_label("'%s'", tk(nt)->text);
                     diag_help("an owned Option<Slice<...>> field of them is");
                 }
+                if (d->kind == TY_UNION && type_owns(ft)) {
+                    error_at(tk(nt), "a union's member that owns: %s", type_pc(ft));
+                    diag_label("which member holds a value is not known, so nothing could release it");
+                    diag_help("use a struct with a tag, or keep a raw pointer in unsafe { }");
+                }
             }
             if (dc.name_tok >= 0) {
                 d->fields = realloc(d->fields, (size_t)(d->nfields + 1) * sizeof *d->fields);
-                d->fields[d->nfields].name = toks[dc.name_tok].text;
-                d->fields[d->nfields++].type = dc.type;
+                d->fields[d->nfields++] = (struct field){ .name = toks[dc.name_tok].text, .type = dc.type };
             }
             if (!accept(","))
                 break;
@@ -611,11 +774,24 @@ static void parse_struct_body(struct tagdef *d)
         expect(";");
     }
     expect("}");
+    plain_lens--;
     d->complete = true;
+}
+
+static int in_angles;      /* reading the type inside Slice<...>, Atomic<...>, ... */
+
+/* The type inside < >. The C it becomes only names it, so it is defined before. */
+static struct type *parse_inside(void)
+{
+    in_angles++;
+    struct type *t = parse_typename();
+    in_angles--;
+    return t;
 }
 
 static struct type *parse_tagged(void)
 {
+    int word = pos;
     int kind = at("struct") ? TY_STRUCT : at("union") ? TY_UNION : TY_ENUM;
     pos++;
     skip_attributes();
@@ -627,6 +803,13 @@ static struct type *parse_tagged(void)
     bool body = at("{") || (kind == TY_ENUM && at(":"));
     if (name)
         d = tag_lookup(name, body || at(";"));
+    int angles = in_angles;
+    if (body && angles) {
+        error_at(tk(word), "a type is defined inside < >");
+        diag_label("this %s", tk(word)->text);
+        diag_help("define it before and give its name inside the brackets");
+    }
+    in_angles = 0;
     if (!d || (body && d->complete)) {
         d = xalloc(sizeof *d);
         d->name = name;
@@ -665,6 +848,7 @@ static struct type *parse_tagged(void)
     } else if (at("{")) {
         parse_struct_body(d);
     }
+    in_angles = angles;
     skip_attributes();
     return t;
 }
@@ -677,7 +861,7 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
     sp->own_tok = sp->mut_tok = -1;
     sp->first = pos;
     int nchar = 0, nshort = 0, nint = 0, nlong = 0, nsigned = 0, nunsigned = 0;
-    int nfloat = 0, ndouble = 0, ncomplex = 0, nvoid = 0, nbool = 0, nint128 = 0;
+    int nfloat = 0, ndouble = 0, ncomplex = 0, nvoid = 0, nbool = 0, nint128 = 0, nauto = 0;
     const char *other = NULL;   /* _FloatN, _BitInt(N), ... spelled as written */
     struct type *t = NULL;
     bool is_const = false, is_volatile = false, any = false;
@@ -731,7 +915,7 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
             }
             int first = pos++;
             expect("<");
-            struct type *in = parse_typename();
+            struct type *in = parse_inside();
             expect_gt();
             int last = gt_split >= 0 ? gt_split : pos - 1;
             if (in->kind == TY_VOID || in->kind == TY_FUNC || in->kind == TY_ARRAY ||
@@ -790,7 +974,7 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
             }
             int first = pos++;
             expect("<");
-            struct type *in = parse_typename();
+            struct type *in = parse_inside();
             expect_gt();
             int last = gt_split >= 0 ? gt_split : pos - 1;
             bool narrow = in->kind == TY_INT && in->spelling && !strstr(in->spelling, "128") &&
@@ -834,7 +1018,7 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
                 diag_help("write %s%s Option<...>, as const goes in front", cur()->text,
                           is_kw(tk(pos + 1), K_mut) ? " mut" : "");
             }
-            struct type *in = parse_typename();
+            struct type *in = parse_inside();
             expect_gt();
             int last = pos - 1;
             if (gt_split >= 0)
@@ -880,7 +1064,7 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
         if (!strcmp(w, "typedef")) sp->storage = ST_TYPEDEF;
         else if (!strcmp(w, "extern")) sp->storage = ST_EXTERN;
         else if (!strcmp(w, "static")) sp->storage = ST_STATIC;
-        else if (!strcmp(w, "auto")) sp->storage = ST_AUTO;
+        else if (!strcmp(w, "auto")) sp->storage = ST_AUTO, nauto++;
         else if (!strcmp(w, "register")) sp->storage = ST_REGISTER;
         else if (!strcmp(w, "_Thread_local") || !strcmp(w, "thread_local") || !strcmp(w, "__thread"))
             sp->is_thread_local = true;
@@ -924,6 +1108,7 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
             skip_balanced();
             t = type_new(TY_UNKNOWN);
             t->spelling = tokens_text(s, pos - 1);
+            t->integer = integer_words(s + 2, pos - 2);
             any = true;
             continue;
         } else if (!strcmp(w, "_Atomic")) ;
@@ -936,8 +1121,13 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
                 expect(")");
             } else {
                 skip_balanced();
+                const struct type *of = place_type(s + 2, pos - 2);
                 t = type_new(TY_UNKNOWN);
                 t->spelling = tokens_text(s, pos - 1);
+                if (of && of->kind == TY_FLOAT)
+                    t = type_unqual(of);        /* (a double's conversions are followed: 4.9) */
+                else
+                    t->integer = integer_tokens(s + 2, pos - 2);
             }
             any = true;
             continue;
@@ -988,7 +1178,10 @@ static bool parse_specifiers(struct spec *sp, bool in_struct)
             t = arith(fmt("%slong long", u), TY_INT, nunsigned > 0);
         else if (nlong)
             t = arith(fmt("%slong", u), TY_INT, nunsigned > 0);
-        else
+        else if (nauto && !nint && !nsigned && !nunsigned) {
+            t = type_new(TY_UNKNOWN);       /* C23's: its value's type (check.c's local_decl) */
+            t->spelling = "auto";
+        } else
             t = arith(nunsigned ? "unsigned int" : "int", TY_INT, nunsigned > 0);
     }
     if (is_const || is_volatile) {
@@ -1099,7 +1292,9 @@ static struct type *parse_typename(void)
     if (!parse_specifiers(&sp, false))
         syntax("expected %s", "a type");
     struct declarator d;
+    plain_lens++;
     parse_declarator(sp.type, &d, true, tk(first)->pc);
+    plain_lens--;
     struct type *t = apply_own(d.type, sp.own, sp.own_tok >= 0 ? tk(sp.own_tok) : tk(first));
     if (tk(first)->pc && sp.pcwords)
         lower_spec(&sp, t);
@@ -1283,8 +1478,8 @@ static const char *lower_params_def(struct type *f, bool body_ok)
              * split_param): a one-line function stays one line, which
              * pecc inlines */
             if (p->type->own == OWN_OWNED)
-                pro = fmt("%s __attribute__((cleanup(%s_release))) %s %s = { pc_p_%s, pc_n_%s };", pro,
-                          slice_name(p->type), slice_name(p->type), n, n, n);
+                pro = fmt("%s __attribute__((cleanup(%s))) %s %s = { pc_p_%s, pc_n_%s };", pro,
+                          release_name(p->type), slice_name(p->type), n, n, n);
         } else if (type_owns(p->type)) {
             /* an owned or shared pointer, or a struct with owned fields by
              * value: released at the end */
@@ -1324,6 +1519,7 @@ static void parse_params(struct type *f, bool pc)
         return;
     }
     push_scope();
+    plain_lens++;
     for (;;) {
         if (accept("...")) {
             f->variadic = true;
@@ -1388,6 +1584,7 @@ static void parse_params(struct type *f, bool pc)
             break;
     }
     pop_scope();
+    plain_lens--;
     expect(")");
 }
 
@@ -1401,8 +1598,11 @@ static struct type *parse_suffix(struct type *t, bool pc, struct type **func)
             pos++;
         if (at("*") && is_p(tk(pos + 1), "]"))
             pos++;
-        else if (!at("]"))
-            n = const_value(parse_assign());
+        else if (!at("]")) {
+            struct node *e = parse_assign();
+            n = const_value(e);
+            array_length(e);
+        }
         expect("]");
         t = parse_suffix(t, pc, func);
         struct type *a = type_new(TY_ARRAY);
@@ -1630,7 +1830,10 @@ static struct node *parse_declaration(int ctx, bool *was_func)
     }
     if (accept(";"))
         return done(decl);
-    int ndecl = 0;
+    int ndecl = 0, around_plain = plain_lens;
+    struct node *around_lens = lens;
+    lens = NULL;
+    plain_lens = 0;
     bool bound = false;         /* a safe declaration of a C function: left out of the C */
     for (;;) {
         struct declarator d;
@@ -1673,12 +1876,23 @@ static struct node *parse_declaration(int ctx, bool *was_func)
             if (bind_check(s->type, t, d.name_tok, s->tok))
                 bound = true;
         }
+        if (!fresh && pc && s->pc && kind == S_FUNC && !recovering && type_same(s->type, t) && !s->type->oldstyle &&
+            !t->oldstyle && !type_func_match(t, s->type)) {
+            /* a caller goes by the one, the function by the other: what is lent would be released */
+            error_at(tk(d.name_tok), "'%s' is declared with other words than before", name);
+            diag_label("here %s", type_pc(t));
+            note_at(tk(s->tok), "here %s", type_pc(s->type));
+            diag_help("write owned, borrow, shared and Option the same in both");
+        }
         /* a redeclaration: a Personal C one (a `safe` C function) wins */
         if (fresh || pc || !s->pc) {
             s->type = t;
             s->pc = pc;
             s->tok = d.name_tok;
+            s->is_constexpr = sp.constexpr_;
         }
+        for (int i = first; i < pos && kind == S_FUNC && pc; i++)
+            s->noreturn |= !strcmp(tk(i)->text, "_Noreturn") || is_attr(i, "noreturn") || is_attr(i, "_Noreturn");
         /* a block-scope extern is a global: changed only in unsafe { } as one (4.1) */
         s->is_static = sp.storage == ST_STATIC || (sp.storage == ST_EXTERN && ctx != CTX_GLOBAL);
         if (pc && !recovering)
@@ -1696,7 +1910,8 @@ static struct node *parse_declaration(int ctx, bool *was_func)
                 skip_balanced();
                 return done(fn);
             }
-            const char *pro = lower_params_def(f, !body_has_unsafe(pos));
+            lens = NULL;                /* (none: a function's are its parameters') */
+            fn->func = f;
             push_scope();
             for (int i = 0; i < f->nparams; i++) {
                 struct param *p = &f->params[i];
@@ -1718,11 +1933,9 @@ static struct node *parse_declaration(int ctx, bool *was_func)
                 fn->params = realloc(fn->params, (size_t)(fn->nparams + 1) * sizeof *fn->params);
                 fn->params[fn->nparams++] = pv;
             }
-            int lbrace = pos;
             fn->body = parse_block();
-            if (*pro)
-                edit_post(lbrace, pro);
             pop_scope();
+            plain_lens = around_plain;
             return done(fn);
         }
 
@@ -1739,6 +1952,9 @@ static struct node *parse_declaration(int ctx, bool *was_func)
             break;
     }
     expect(";");
+    decl->a = lens;
+    lens = around_lens;
+    plain_lens = around_plain;
     if (bound && ndecl == 1)
         edit_skip(first, pos - 1, "");
     return done(decl);
@@ -1867,6 +2083,16 @@ static struct node *parse_primary(void)
             expect(",");
             n->b = parse_assign();
         }
+        expect(")");
+        return done(n);
+    }
+    if (builtin && is_kw(c, K_saturate)) {
+        /* saturate(T, x) (4.9) */
+        n = node_new(N_SATURATE, pos++);
+        expect("(");
+        n->type = parse_typename();
+        expect(",");
+        n->a = parse_assign();
         expect(")");
         return done(n);
     }
@@ -2022,7 +2248,7 @@ static struct node *parse_unary(void)
             if (at("{")) {
                 /* sizeof (T){...}: a compound literal */
                 pos = s;
-                n->a = parse_unary();
+                n->a = parse_cast();
             } else {
                 n->type = t;
                 n->is_typename = true;
@@ -2147,8 +2373,17 @@ static struct node *parse_initializer(void)
 
 /* --- statements ------------------------------------------------------------------------------- */
 static struct node *cur_func;
-static struct node *loops[256];
-static int nloops;
+static struct node **loops;     /* the loops and switches around */
+static int nloops, cloops;
+
+static void loop_push(struct node *n)
+{
+    if (nloops == cloops) {
+        cloops = cloops ? 2 * cloops : 16;
+        loops = realloc(loops, (size_t)cloops * sizeof *loops);
+    }
+    loops[nloops++] = n;
+}
 
 static bool is_decl_start(void)
 {
@@ -2156,6 +2391,13 @@ static bool is_decl_start(void)
         return true;
     if (at("__extension__"))
         return is_typename_start(pos + 1);
+    if (at("[") && is_p(tk(pos + 1), "[")) {       /* [[...]] before a declaration, or a statement */
+        int from = pos;
+        skip_balanced();
+        bool decl = is_decl_start();
+        pos = from;
+        return decl;
+    }
     if (cur()->kind == T_IDENT && is_p(tk(pos + 1), ":") && !is_type_word(cur()))
         return false;   /* a label */
     return is_typename_start(pos);
@@ -2183,6 +2425,8 @@ static struct node *parse_block(void)
 
 static struct node *parse_stmt(void)
 {
+    if (at("[") && is_p(tk(pos + 1), "["))
+        skip_attributes();
     int first = pos;
     struct tok *c = cur();
     struct node *n;
@@ -2232,14 +2476,14 @@ static struct node *parse_stmt(void)
         expect("(");
         n->a = parse_expr();
         expect(")");
-        loops[nloops++] = n;
+        loop_push(n);
         n->b = parse_stmt();
         nloops--;
         return done(n);
     }
     if (at("do")) {
         n = node_new(N_DO, pos++);
-        loops[nloops++] = n;
+        loop_push(n);
         n->b = parse_stmt();
         nloops--;
         expect("while");
@@ -2267,7 +2511,7 @@ static struct node *parse_stmt(void)
         if (!at(")"))
             n->c = parse_expr();
         expect(")");
-        loops[nloops++] = n;
+        loop_push(n);
         n->d = parse_stmt();
         nloops--;
         pop_scope();
@@ -2367,7 +2611,8 @@ void parse_reset(void)
     gover = NULL;
     ngover = 0;
     cur_func = NULL;
-    nloops = 0;
+    lens = NULL;
+    nloops = plain_lens = 0;
 }
 
 void parse_unit(void)
@@ -2407,8 +2652,8 @@ void parse_unit(void)
                     depth++;
                 else if (at(")") || at("]") || at("}")) {
                     depth--;
-                    if (depth == 0 && at("}") && !is_p(tk(pos + 1), ";") &&
-                        tk(pos + 1)->kind != T_IDENT && !is_p(tk(pos + 1), "*")) {
+                    if (depth == 0 && at("}") && !is_p(tk(pos + 1), ";") && !is_p(tk(pos + 1), "*") &&
+                        (tk(pos + 1)->kind != T_IDENT || is_typename_start(pos + 1))) {     /* a function's body */
                         pos++;
                         break;
                     }
@@ -2420,7 +2665,8 @@ void parse_unit(void)
             }
             while (scope != &global_scope)
                 scope = scope->up;
-            unsafe_depth = 0;
+            unsafe_depth = plain_lens = 0;
+            lens = NULL;
             gt_split = -1;
             continue;
         }
@@ -2438,4 +2684,13 @@ void parse_unit(void)
         recovering = false;
         add_unit(n);
     }
+    /* its parameters as the body has them: at the end, for what releases one
+     * goes by its struct's fields, which may come after the function */
+    for (int u = 0; u < nunit; u++)
+        if (unit[u]->func) {
+            int lbrace = unit[u]->body->first;
+            const char *pro = lower_params_def(unit[u]->func, !body_has_unsafe(lbrace));
+            if (*pro)
+                edit_post(lbrace, pro);
+        }
 }

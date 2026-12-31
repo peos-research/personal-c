@@ -83,9 +83,6 @@ ST_FUNC int gotplt_entry_type (int reloc_type)
         case R_X86_64_PC64:
             return AUTO_GOTPLT_ENTRY;
 
-        case R_X86_64_GOTTPOFF:
-            return BUILD_GOT_ONLY;
-
         case R_X86_64_GOT32:
         case R_X86_64_GOT64:
         case R_X86_64_GOTPC32:
@@ -102,6 +99,7 @@ ST_FUNC int gotplt_entry_type (int reloc_type)
         case R_X86_64_PLTOFF64:
             return ALWAYS_GOTPLT_ENTRY;
 
+        case R_X86_64_GOTTPOFF: /* (relocate: the offset itself, no slot) */
         case R_X86_64_TPOFF32:
         case R_X86_64_TPOFF64:
             return NO_GOTPLT_ENTRY;
@@ -190,9 +188,12 @@ ST_FUNC void relocate_plt(PECCState *s1)
 
 ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr, addr_t addr, addr_t val)
 {
-    int sym_index, esym_index;
+    int sym_index, esym_index, own;
 
     sym_index = ELFW(R_SYM)(rel->r_info);
+    /* a program's own thread-local variable: at a known distance from %fs */
+    own = s1->output_type != PECC_OUTPUT_DLL
+        && ((ElfW(Sym) *)symtab_section->data)[sym_index].st_shndx != SHN_UNDEF;
 
     switch (type) {
         case R_X86_64_64:
@@ -215,13 +216,8 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
         case R_X86_64_32:
         case R_X86_64_32S:
             if (s1->output_type & PECC_OUTPUT_DYN) {
-                /* XXX: this logic may depend on PECC's codegen
-                   now PECC uses R_X86_64_32 even for a 64bit pointer */
-                qrel->r_offset = rel->r_offset;
-                qrel->r_info = ELFW(R_INFO)(0, R_X86_64_RELATIVE);
-                /* Use sign extension! */
-                qrel->r_addend = (int)read32le(ptr) + val;
-                qrel++;
+                /* (no 32 bits hold where it is loaded) */
+                pecc_error_noabort("relocation 'R_X86_64_32[S]' in a shared library");
             }
             if (type == R_X86_64_32 ? val != (unsigned)val : val != (int)val) {
                 pecc_error_noabort("relocation 'R_X86_64_32[S]' out of range");
@@ -258,13 +254,6 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
         }
             break;
 
-        case R_X86_64_COPY:
-            break;
-
-        case R_X86_64_PLTOFF64:
-            add64le(ptr, val - s1->got->sh_addr + rel->r_addend);
-            break;
-
         case R_X86_64_PC64:
             if (s1->output_type == PECC_OUTPUT_DLL) {
                 /* DLL relocation */
@@ -289,7 +278,7 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
         case R_X86_64_GOTPCRELX:
         case R_X86_64_REX_GOTPCRELX:
             add32le(ptr, s1->got->sh_addr - addr +
-                         get_sym_attr(s1, sym_index, 0)->got_offset - 4);
+                         get_sym_attr(s1, sym_index, 0)->got_offset + rel->r_addend);
             break;
         case R_X86_64_GOTPC32:
             add32le(ptr, s1->got->sh_addr - addr + rel->r_addend);
@@ -298,17 +287,25 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
             add64le(ptr, s1->got->sh_addr - addr + rel->r_addend);
             break;
         case R_X86_64_GOTTPOFF:
-            add32le(ptr, val - s1->got->sh_addr);
+            /* mov or add x@gottpoff(%rip), %reg made mov or add $x@tpoff, %reg */
+            if (own && rel->r_offset >= 3 && (ptr[-3] & 0xfb) == 0x48
+                && (ptr[-2] == 0x8b || ptr[-2] == 0x03) && (ptr[-1] & 0xc7) == 5) {
+                ptr[-3] = ptr[-3] == 0x4c ? 0x49 : 0x48;
+                ptr[-2] = ptr[-2] == 0x8b ? 0xc7 : 0x81;
+                ptr[-1] = 0xc0 | (ptr[-1] >> 3 & 7);
+                write32le(ptr, val - rel->r_addend - s1->tls_end);
+            } else
+                pecc_error_noabort("unexpected R_X86_64_GOTTPOFF pattern");
             break;
         case R_X86_64_GOT32:
             /* we load the got offset */
-            add32le(ptr, get_sym_attr(s1, sym_index, 0)->got_offset);
+            add32le(ptr, get_sym_attr(s1, sym_index, 0)->got_offset + rel->r_addend);
             break;
         case R_X86_64_GOT64:
             /* we load the got offset */
-            add64le(ptr, get_sym_attr(s1, sym_index, 0)->got_offset);
+            add64le(ptr, get_sym_attr(s1, sym_index, 0)->got_offset + rel->r_addend);
             break;
-        case R_X86_64_GOTOFF64:
+        case R_X86_64_GOTOFF64: /* (PLTOFF64 too: build_got_entries made it this) */
             add64le(ptr, val - s1->got->sh_addr);
             break;
         case R_X86_64_TLSGD:
@@ -324,17 +321,11 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
                     /* lea -4(%rax),%rax */
                     0x48, 0x8d, 0x80, 0x00, 0x00, 0x00, 0x00 };
 
-                if (memcmp (ptr-4, expect, sizeof(expect)) == 0) {
-                    ElfW(Sym) *sym;
-                    Section *sec;
-                    int32_t x;
-
+                if (own && rel->r_offset >= 4
+                    && memcmp (ptr-4, expect, sizeof(expect)) == 0) {
                     memcpy(ptr-4, replace, sizeof(replace));
                     rel[1].r_info = ELFW(R_INFO)(0, R_X86_64_NONE);
-                    sym = &((ElfW(Sym) *)symtab_section->data)[sym_index];
-                    sec = s1->sections[sym->st_shndx];
-                    x = sym->st_value - sec->sh_addr - sec->data_offset;
-                    add32le(ptr + 8, x);
+                    add32le(ptr + 8, val - rel->r_addend - s1->tls_end);
                 } else
                     pecc_error_noabort("unexpected R_X86_64_TLSGD pattern");
             }
@@ -351,7 +342,8 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
                     0x66, 0x66, 0x66, 0x64, 0x48, 0x8b, 0x04, 0x25,
                     0x00, 0x00, 0x00, 0x00 };
 
-                if (memcmp (ptr-3, expect, sizeof(expect)) == 0) {
+                if (own && rel->r_offset >= 3
+                    && memcmp (ptr-3, expect, sizeof(expect)) == 0) {
                     memcpy(ptr-3, replace, sizeof(replace));
                     rel[1].r_info = ELFW(R_INFO)(0, R_X86_64_NONE);
                 } else
@@ -364,14 +356,9 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
         case R_X86_64_DTPOFF64:
         case R_X86_64_TPOFF64:
             {
-                int32_t x;
-                if (s1->tls_end) {
-                    x = val - s1->tls_end;
-                } else {
-                    ElfW(Sym) *sym = &((ElfW(Sym) *)symtab_section->data)[sym_index];
-                    Section *sec = s1->sections[sym->st_shndx];
-                    x = val - sec->sh_addr - sec->data_offset;
-                }
+                int32_t x = val - s1->tls_end;
+                if (s1->output_type == PECC_OUTPUT_DLL)
+                    pecc_error_noabort("thread-local data in a shared library");
                 switch (type) {
                 case R_X86_64_DTPOFF64:
                 case R_X86_64_TPOFF64:
@@ -383,14 +370,8 @@ ST_FUNC void relocate(PECCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr
                 }
             }
             break;
-        case R_X86_64_NONE:
-            break;
-        case R_X86_64_RELATIVE:
-            /* do nothing */
-            break;
-        default:
-            fprintf(stderr,"FIXME: handle reloc type %d at %x [%p] to %x\n",
-                type, (unsigned)addr, ptr, (unsigned)val);
+        default: /* (also COPY and RELATIVE, which only a loader has a use for) */
+            pecc_error_noabort("Unknown relocation type: %d", type);
             break;
     }
 }

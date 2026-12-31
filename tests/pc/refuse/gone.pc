@@ -1,0 +1,38 @@
+/* A lock, a Condvar or an atomic of a value that a call returned: it is gone before the guard is. */
+#include <stddef.h>
+
+struct plain { int a, b; };
+struct locked { int id; Mutex<struct plain> m; Mutex<int> k; Condvar c; Atomic<unsigned> hits; };
+static struct locked made(void) { return (struct locked){ 0 }; }
+
+int guard(void)
+{
+    LockGuard<int> g = lock(made().k);
+    *g += 1;
+    return *g;
+}
+int either(int x)
+{
+    LockGuard<struct plain> g = lock((x ? made() : made()).m);
+    return g->a;
+}
+int condvar(borrow struct locked *l)
+{
+    LockGuard<int> g = lock(l->k);
+    wait(made().c, g);
+    signal(made().c);
+    broadcast(made().c);
+    return *g;
+}
+int atomic(void)
+{
+    fetch_add(made().hits, 1);
+    return (int)load(made().hits) + load(nullptr) + load(true);
+}
+int fine(void)
+{
+    struct locked l = made();
+    LockGuard<int> g = lock(l.k);
+    LockGuard<int> h = lock((struct locked){ 0 }.k);
+    return *g + *h + (int)load(l.hits);
+}

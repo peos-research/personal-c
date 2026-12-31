@@ -62,7 +62,6 @@ void diag_note(const char *f, ...) PC_PRINTF(1, 2);
 void note_at(const struct tok *t, const char *f, ...) PC_PRINTF(2, 3);
 void diag_flush(void);
 _Noreturn void diag_fatal(void);        /* the message started is the last: written, exit 1 */
-_Noreturn void fatal_at(const struct tok *t, const char *f, ...) PC_PRINTF(2, 3);
 _Noreturn void fatal(const char *f, ...) PC_PRINTF(1, 2);
 void warning(const char *f, ...) PC_PRINTF(1, 2);   /* "pecc: warning: ..." at once */
 
@@ -116,7 +115,7 @@ extern const char *K_owned, *K_borrow, *K_mut, *K_move, *K_Slice, *K_len,
     *K_release, *K_from_raw, *K_copy, *K_shared, *K_weak, *K_Mutex, *K_Atomic, *K_LockGuard,
     *K_load, *K_store, *K_swap, *K_compare_swap, *K_fetch_add, *K_fetch_sub, *K_fetch_and,
     *K_fetch_or, *K_fetch_xor, *K_Condvar, *K_Thread, *K_lock, *K_unlock, *K_wait, *K_signal,
-    *K_broadcast, *K_spawn, *K_join, *K_share, *K_compare, *K_find;
+    *K_broadcast, *K_spawn, *K_join, *K_share, *K_compare, *K_find, *K_saturate;
 bool is_kw(const struct tok *t, const char *kw);   /* a Personal C keyword */
 bool is_p(const struct tok *t, const char *punct);  /* a punctuator or C keyword */
 
@@ -131,7 +130,7 @@ enum {
 enum { OWN_NONE, OWN_OWNED, OWN_BORROW, OWN_BORROW_MUT, OWN_SHARED };
 
 struct type;
-struct field { const char *name; struct type *type; };
+struct field { const char *name; struct type *type; bool in_union; };   /* (an anonymous union's, in a struct) */
 struct tagdef {
     const char *name;           /* NULL: anonymous */
     int kind;                   /* TY_STRUCT, TY_UNION, TY_ENUM */
@@ -160,6 +159,7 @@ struct type {
     bool atomic;                /* INT, BOOL, ENUM: Atomic<T>, used only through the built-ins */
     bool guard;                 /* PTR (borrow mut): LockGuard<base>, kept in a local variable */
     const char *spelling;       /* INT, FLOAT, VOID, BOOL: as C spells it; MUTEX, COND, THREAD: C's name */
+    bool integer;               /* UNKNOWN, spelled typeof, auto or _Atomic(T): an integer, though which is not worked out */
     const char *tdname;         /* reached through this typedef name */
     struct tagdef *tag;         /* STRUCT, UNION, ENUM */
     long arrlen;                /* ARRAY: -1 unknown */
@@ -175,7 +175,6 @@ struct type *type_new(int kind);
 struct type *type_copy(const struct type *t);
 struct type *type_ptr(struct type *base);
 bool type_is_ptr(const struct type *t);
-bool type_is_scalar(const struct type *t);
 bool type_is_func_ptr(const struct type *t);
 struct type *type_func_of(struct type *t);  /* FUNC or pointer to FUNC, else NULL */
 bool type_has_vla(const struct type *t);     /* an array of variable length, at any depth */
@@ -196,10 +195,16 @@ const char *type_pc(const struct type *t);  /* as Personal C writes it, for mess
  * owned pointer or slice, or such a struct). */
 bool type_drops(const struct type *t);
 bool type_owns(const struct type *t);
+bool type_owners(const struct type *t);
 bool type_is_borrow(const struct type *t);
 /* a borrowing struct: a borrow among its fields (4.3); _mut: a borrow mut */
 bool type_borrows(const struct type *t);
 bool type_borrows_mut(const struct type *t);
+/* the same type and the same words (owned, borrow, shared, Option), at every
+ * level; of two functions; of what two pointers or slices reach (ro: only read) */
+bool type_match(const struct type *a, const struct type *b);
+bool type_func_match(const struct type *to, const struct type *from);
+bool type_words(const struct type *to, const struct type *from, bool ro);
 const char *drop_name(const struct type *st);      /* pc_drop_struct_node */
 const char *release_name(const struct type *t);    /* what releases a value of t, given its address */
 void drop_use(const struct type *st, int tok);     /* emit.c: its drop function is needed */
@@ -237,7 +242,8 @@ struct sym {
     const char *name;
     struct type *type;
     bool pc;                    /* declared in Personal C */
-    bool global, is_static, is_param, defined;
+    bool global, is_static, is_param, defined, is_constexpr;
+    bool noreturn;              /* a function some declaration says does not return */
     int tok;                    /* where it was declared */
     int scope_end;              /* last token of its scope (locals) */
     int id;                     /* flow.c's index (locals of one function), -1 */
@@ -256,6 +262,7 @@ enum {
     N_GENERIC, N_BUILTIN, N_LABELADDR,
     N_MOVE, N_LEN, N_SUBSLICE, N_ALLOC, N_ALLOC_SLICE, N_RELEASE, N_FROM_RAW, N_COPY,
     N_SEARCH,                   /* compare(a, b), find(s, v): name the built-in, list its arguments */
+    N_SATURATE,                 /* saturate(type, a) */
     N_ATOMIC,                   /* load, store, swap, ...: name the built-in, list its arguments */
     N_SYNC,                     /* lock, unlock, wait, signal, broadcast, join: the same */
     N_SPAWN,                    /* spawn(a, b): a the function, b its argument or NULL */
@@ -276,7 +283,7 @@ struct node {
     bool pc;                    /* Personal C (checked) */
     bool in_unsafe;
     struct type *type;          /* expressions: check.c's; N_CAST, N_SIZEOF, ...: the type named */
-    struct node *a, *b, *c, *d;
+    struct node *a, *b, *c, *d; /* N_DECL: a its arrays' lengths that are not constant, joined by commas */
     struct node **list;
     int nlist;
     struct sym *sym;            /* N_IDENT, N_VAR, N_FUNC, N_LABEL, N_GOTO */
@@ -296,6 +303,7 @@ struct node {
     /* flow.c: loop heads and labels, what reaches them from below */
     struct flowstate *back;
     /* N_FUNC */
+    struct type *func;          /* a definition's in Personal C, with its parameters */
     struct node *body;
     struct node **params;       /* N_VAR of each named parameter */
     int nparams;
@@ -315,16 +323,17 @@ extern bool header_mode;        /* a .ph to a .h, no preprocessing */
 void parse_unit(void);
 /* an integer constant expression's value (numbers, + - * / <<), or -1 */
 long const_value(const struct node *e);
+bool const_expr(const struct node *e);          /* whether e is one (check.c) */
 
 /* --- the passes ---------------------------------------------------------------- */
 void check_unit(void);
 void flow_function(struct node *fn);
 bool is_null_const(const struct node *e);
 struct sym *expr_root(const struct node *e);
-int expr_roots(const struct node *e, struct sym **out, int max);   /* expr_root's, both arms of ?: */
-int lend_roots(const struct node *e, struct sym **out, int max);   /* and globals and static locals */
+struct sym **expr_roots(const struct node *e, int *n);     /* expr_root's, both arms of ?: */
+struct sym **lend_roots(const struct node *e, int *n);     /* and globals and static locals */
 /* the values an initializer of a borrowing struct lends to its borrow fields (check.c) */
-int init_lent(const struct node *e, const struct node **out, int n, int max);
+const struct node **init_lent(const struct node *e, int *n);
 /* a field of a local variable through `.` and owned or borrowed `->` (check.c) */
 bool is_place(const struct node *e);
 const char *place_text(const struct node *e);
@@ -343,7 +352,6 @@ struct edit *tok_edit(int t);
 void edit_pre(int t, const char *text);       /* prepended: call after the node's kids, so outer is first */
 void edit_post(int t, const char *text);      /* appended: call after the node's kids, so inner is first */
 void edit_post_range(int t, int first, int last);
-void edit_pre_range(int t, int first, int last);
 void edit_pre_pieces(int t, struct piece *p);   /* prepended, as edit_pre */
 void edit_post_pieces(int t, struct piece *p);  /* appended, as edit_post */
 void pieces_blank(struct piece *p, int n);      /* the first n pieces of p made empty: an edit taken back */

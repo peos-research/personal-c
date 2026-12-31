@@ -40,7 +40,7 @@ static int64_t xk_enc(int key, int W, int w, int i)
 static int xk_put(IRFunc *f, int bi, int *at, int64_t imm, int t, int w, int a, int b, int orig)
 {
     IRIns x = { 0 };
-    if (!imm) {
+    if (!imm) {         /* cover: an internal check: the instructions asked for are in the table */
         ir_fail(f, "an AVX-512 instruction not in the table");
         return 0;
     }
@@ -398,6 +398,13 @@ static int xk_rotate(IRFunc *f, IRIns *in, const int *uses)
     return 1;
 }
 
+/* a vector of w bits, all ones: the instruction, which reads nothing (of
+   512 bits not vpternlog as XW_E: that has a second operand to encode) */
+static int64_t xk_ones(int w)
+{
+    return 0x76 | 1 << 8 | 1 << 10 | (int64_t)(w == 256) << 12 | (int64_t)XW_ONES << 14 | (w == 512 ? XE_L2 : 0);
+}
+
 /* instruction (bi, j), a bitwise operation: with those it reads that
    nothing else does, one of at most three operands. 1 when changed */
 static int xk_logic(IRFunc *f, int bi, int j, int *uses)
@@ -455,12 +462,7 @@ static int xk_logic(IRFunc *f, int bi, int j, int *uses)
             in->imm = 0xef | 1 << 8 | 1 << 10 | (int64_t)XW_ZERO << 14;
             return 1;
         }
-        if (XE_CLS(in->imm) == XW_E && XK_KEY(in->imm) == XK_K(3, 1, 0x25) && XK_IMM(in->imm) == 255 && !had)
-            return 0;
-        if (w == 512)
-            in->imm = xk_enc(XK_K(3, 1, 0x25), 0, 512, 255);
-        else
-            in->imm = 0x76 | 1 << 8 | 1 << 10 | (int64_t)(w == 256) << 12 | (int64_t)XW_ONES << 14;
+        in->imm = xk_ones(w);
         return 1;
     }
     if (n == 1 && t.leaf[L[0]] > 0 && tab == (L[0] == 0 ? 0xf0 : L[0] == 1 ? 0xcc : 0xaa) && xk_fits(f, t.leaf[L[0]], w)) {
@@ -791,8 +793,7 @@ static int xk_fold(IRFunc *f)
                     in->op = IR_VOP, in->ro = 0;
                     memset(&in->m, 0, sizeof in->m);
                     in->imm = !ones ? 0xef | 1 << 8 | 1 << 10 | (int64_t)XW_ZERO << 14
-                        : in->w == 512 ? xk_enc(XK_K(3, 1, 0x25), 0, 512, 255)
-                        : 0x76 | 1 << 8 | 1 << 10 | (int64_t)(in->w == 256) << 12 | (int64_t)XW_ONES << 14;
+                        : xk_ones(in->w);
                     n++;
                 }
                 continue;

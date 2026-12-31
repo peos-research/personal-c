@@ -1,0 +1,25 @@
+/* { } where one value is wanted (PERSONALC.md 4.3): C fills a slice's pointer
+ * and length from it, or a pointer from a number. { 0 } and { NULL } are NULL. */
+#include <stddef.h>
+
+struct edit { borrow mut Slice<int> out; };
+struct pick { borrow Option<int *> p; int (*f)(int); };
+struct keep { owned Option<Slice<int>> data; };
+
+int field(int *p) { struct edit e = { .out = { p, 5 } }; return e.out[4]; }
+int kept(int *p) { struct keep k = { { p, 5 } }; return k.data == NULL; }
+int literal(int *p) { return ((Slice<int>){ p, 5 })[4]; }
+int one(void) { borrow int *p = { 5 }; return *p; }
+int one_literal(void) { return *(borrow int *){ 5 }; }
+int called(void) { int (*f)(int) = { 5 }; return f(1); }
+int zero(void) { borrow int *p = { 0 }; return *p; }
+int option(void) { borrow Option<int *> p = { 0 }; return p == NULL; }
+static int (*const everywhere)(int) = { 5 };
+static const struct { int (*f)(int); } table[1] = { { { 5 } } };
+
+int fine(void)
+{
+    struct pick p = { { NULL }, { 0 } }, q = { { 0 }, { } };
+    int (*f)(int) = { 0 };
+    return p.p == NULL && q.f == NULL && f == NULL;
+}

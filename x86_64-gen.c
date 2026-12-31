@@ -137,7 +137,6 @@ ST_DATA int reg_classes[NB_REGS] = {
 };
 
 static unsigned long func_sub_sp_offset;
-static int func_ret_sub;
 
 /* pecc: -fstack-protector */
 static Sym *ssp_func;   /* the function being compiled */
@@ -295,20 +294,15 @@ static int sse_vex(unsigned b, int w, int r, int x, int rb, int reg, int rm, int
         }
     } else {
         switch (opc) {
-        case 0x10: case 0x11: case 0x28: case 0x29: /* movups/pd, movaps/pd */
+        case 0x11: case 0x28: case 0x29:            /* movups/pd, movaps/pd */
         case 0x2e: case 0x2f: case 0x5a:            /* ucomis, comis, cvtps2pd, cvtpd2ps */
             break;
-        case 0x14: case 0x54: case 0x55: case 0x56: case 0x57: /* unpckl, and, andn, or, xor */
+        case 0x57:                                  /* xor */
             vvvv = reg;
             break;
         case 0x6e: case 0x7e: case 0xd6: case 0x6f: case 0x7f: /* movd/q, movdqa */
             if (pp != 1)
                 return 0;
-            break;
-        case 0xef:                                  /* pxor */
-            if (pp != 1)
-                return 0;
-            vvvv = reg;
             break;
         default:
             return 0;
@@ -596,22 +590,7 @@ static void load1(int r, SValue *sv)
             vg_mem(r, fr, sv, fc, 0); /* pecc: by VEX (x86_64-vgen.c) */
             return;
         }
-        /* Like GCC we can load from small enough properly sized
-           structs and unions as well.
-           XXX maybe move to generic operand handling, but should
-           occur only with asm, so peccasm.c might also be a better place */
-        if ((ft & VT_BTYPE) == VT_STRUCT) {
-            int align;
-            switch (type_size(&sv->type, &align)) {
-                case 1: ft = VT_BYTE; break;
-                case 2: ft = VT_SHORT; break;
-                case 4: ft = VT_INT; break;
-                case 8: ft = VT_LLONG; break;
-                default:
-                    pecc_error("invalid aggregate type for register load");
-                    break;
-            }
-        }
+        /* (a small struct as an asm operand: x86-asm.c's asm_operand_bits) */
         if ((ft & VT_BTYPE) == VT_VECTOR) {
             b = vg_mov_opc(&sv->type, 0); /* pecc: x86_64-vgen.c */
             r = REG_VALUE(r);
@@ -631,9 +610,6 @@ static void load1(int r, SValue *sv)
             b = 0xbf0f;   /* movswl */
         } else if ((ft & VT_TYPE) == (VT_SHORT | VT_UNSIGNED)) {
             b = 0xb70f;   /* movzwl */
-        } else if ((ft & VT_TYPE) == (VT_VOID)) {
-            /* Can happen with zero size structs */
-            return;
         } else {
             assert(((ft & VT_BTYPE) == VT_INT)
                    || ((ft & VT_BTYPE) == VT_LLONG)
@@ -719,39 +695,24 @@ static void load1(int r, SValue *sv)
             oad(0xb8 + REG_VALUE(r), t ^ 1); /* mov $0, r */
         } else if (v != r) {
             if ((r >= TREG_XMM0) && (r <= TREG_XMM7)) {
-                if (v == TREG_ST0) {
-                    /* gen_cvt_ftof(VT_DOUBLE); */
-                    o(0xf0245cdd); /* fstpl -0x10(%rsp) */
-                    /* movsd -0x10(%rsp),%xmmN */
-                    orex(0, VT_CONST, REG_VALUE(r), 0x100ff2);
-                    o(0x44 + REG_VALUE(r)*8); /* %xmmN */
-                    o(0xf024);
-                } else {
-                    assert((v >= TREG_XMM0) && (v <= TREG_XMM7));
-                    if ((ft & VT_BTYPE) == VT_VECTOR) {
-                        vg_move(r, v, vg_bytes(&sv->type)); /* pecc: a vector (x86_64-vgen.c) */
-                        return;
-                    } else if ((ft & VT_BTYPE) == VT_FLOAT) {
-                        /* pecc: movaps, not movss: movss keeps the
-                           rest of r, which the IR lifts as an insert of the
-                           low 32 bits into r's old value (fmaf: 18
-                           instructions), and waits for r */
-                        orex(0, REG_VALUE(v), REG_VALUE(r), 0x280f);
-                    } else {
-                        assert((ft & VT_BTYPE) == VT_DOUBLE);
-                        orex(0, REG_VALUE(v), REG_VALUE(r), 0x100ff2);
-                    }
-                    o(0xc0 + REG_VALUE(v) + REG_VALUE(r)*8);
-                }
-            } else if (r == TREG_ST0) {
+                /* (never from st0, nor to it: gen_cvt_ftof) */
                 assert((v >= TREG_XMM0) && (v <= TREG_XMM7));
-                /* gen_cvt_ftof(VT_LDOUBLE); */
-                /* movsd %xmmN,-0x10(%rsp) */
-                orex(0, VT_CONST, REG_VALUE(r), 0x110ff2);
-                o(0x44 + REG_VALUE(r)*8); /* %xmmN */
-                o(0xf024);
-                o(0xf02444dd); /* fldl -0x10(%rsp) */
+                if ((ft & VT_BTYPE) == VT_VECTOR) {
+                    vg_move(r, v, vg_bytes(&sv->type)); /* pecc: a vector (x86_64-vgen.c) */
+                    return;
+                } else if ((ft & VT_BTYPE) == VT_FLOAT) {
+                    /* pecc: movaps, not movss: movss keeps the
+                       rest of r, which the IR lifts as an insert of the
+                       low 32 bits into r's old value (fmaf: 18
+                       instructions), and waits for r */
+                    orex(0, REG_VALUE(v), REG_VALUE(r), 0x280f);
+                } else {
+                    assert((ft & VT_BTYPE) == VT_DOUBLE);
+                    orex(0, REG_VALUE(v), REG_VALUE(r), 0x100ff2);
+                }
+                o(0xc0 + REG_VALUE(v) + REG_VALUE(r)*8);
             } else {
+                assert(r < TREG_XMM0 && v < TREG_XMM0);
                 orex(is64_type(ft), r, v, 0x89);
                 o(0xc0 + REG_VALUE(r) + REG_VALUE(v) * 8); /* mov v, r */
             }
@@ -1672,6 +1633,7 @@ void gfunc_call(int nb_args)
        it, its value before kept in rsp_slot); the xmm registers whose
        arguments are in ymm ones (no vzeroupper before the call) */
     int named = 0x7fffffff, salign = 16, rsp_slot = 0, ymm_arg = 0;
+    unsigned vec_arg = 0;
     gfunc_tail = 0;
     if (vtop[-nb_args].type.ref->f.func_type == FUNC_ELLIPSIS) {
         Sym *p = vtop[-nb_args].type.ref;
@@ -1720,7 +1682,10 @@ void gfunc_call(int nb_args)
         }
         if (pn)
             goto stack;
-        if (size == 0) continue;
+        if (size == 0) {
+            onstack[i] = 0;
+            continue;
+        }
         if (mode == x86_64_mode_sse && size > 16 && nb_args - 1 - i >= named)
             goto stack;
         if (mode == x86_64_mode_sse && nb_sse_args + reg_count <= 8) {
@@ -1732,8 +1697,6 @@ void gfunc_call(int nb_args)
         } else if (X86_64_MIXED(mode) && nb_reg_args < nregs && nb_sse_args < 8) {
             /* pecc: one of each, or all of it on the stack */
             nb_reg_args++, nb_sse_args++;
-            onstack[i] = 0;
-        } else if (mode == x86_64_mode_none) {
             onstack[i] = 0;
         } else {
         stack:
@@ -1934,6 +1897,8 @@ void gfunc_call(int nb_args)
             } else {
                 assert(reg_count == 1);
                 --sse_reg;
+                if (size == 16)
+                    vec_arg |= 0x1000000u << sse_reg; /* (a vector in an xmm register) */
                 if (size > 16)
                     ymm_arg |= 1 << sse_reg; /* (a ymm register: ir_call_ymm) */
                 if (size > 32)
@@ -1950,9 +1915,10 @@ void gfunc_call(int nb_args)
                 /* pecc: preserve_none: to a slot of its own (each
                    eightbyte), into its register at the end */
                 for (k = 0; k < reg_count; k++) {
+                    /* (gv() first: it may save a register to a slot, at loc) */
+                    r = k ? vtop->r2 : gv(RC_INT);
                     loc = (ir_frame_note((loc - 8) & -8, loc), (loc - 8) & -8);
                     ir_frame_scalar(loc, NULL);
-                    r = k ? vtop->r2 : gv(RC_INT);
                     gen_modrm64(0x89, r, VT_LOCAL, NULL, loc); /* mov r, slot */
                     pn_dst[pn_n] = pn_r[i][k], pn_slot[pn_n++] = loc;
                 }
@@ -2028,7 +1994,7 @@ void gfunc_call(int nb_args)
         ir_call_note(ind, nb_reg_args, nb_sse_args, 0, gfunc_retmask(&vtop->type.ref->type),
                      direct ? vtop->sym->c : 0);
         ir_call_conv(ind, IR_CONV_TAIL | (pn ? IR_CONV_PN : 0), pn_mask);
-        ir_call_ymm(ind, ymm_arg | gfunc_ret_vbits(&vtop->type.ref->type));
+        ir_call_ymm(ind, ymm_arg | vec_arg | gfunc_ret_vbits(&vtop->type.ref->type));
         vtop--;
         pecc_free(pn_r);
         return;
@@ -2066,7 +2032,7 @@ void gfunc_call(int nb_args)
                  direct ? vtop->sym->c : 0);
     if (pn)
         ir_call_conv(ind, IR_CONV_PN, pn_mask);
-    ir_call_ymm(ind, ymm_arg | gfunc_ret_vbits(&vtop->type.ref->type));
+    ir_call_ymm(ind, ymm_arg | vec_arg | gfunc_ret_vbits(&vtop->type.ref->type));
 #ifdef PECC_REGVARS
     rv_fsave(0);
     if (pn)
@@ -2124,7 +2090,6 @@ void gfunc_prolog(Sym *func_sym)
         ssp_slot = 1; /* allocated below */
         ind += 5;
     }
-    func_ret_sub = 0;
     ret_mode = classify_x86_64_arg(&func_vt, NULL, &size, &align, &reg_count);
     /* pecc: preserve_none: its parameters in pn_regs, no register
        saved (rv_prolog, the IR's lowering) */
@@ -2521,13 +2486,7 @@ void gfunc_epilog(void)
     if (vec_ymm && !gfunc_ret_ymm(&func_vt))
         o(0x77f8c5); /* vzeroupper (pecc: after 256-bit code, x86_64-vgen.c) */
     o(0xc9); /* leave */
-    if (func_ret_sub == 0) {
-        o(0xc3); /* ret */
-    } else {
-        o(0xc2); /* ret n */
-        g(func_ret_sub);
-        g(func_ret_sub >> 8);
-    }
+    o(0xc3); /* ret */
     if (ssp_fail)
         ssp_tail(ssp_fail);
     opt_regs_end();
@@ -3455,8 +3414,7 @@ void gen_opf(int op)
             swapped = !swapped;
 
             switch (op) {
-            default:
-            case '+':
+            default: /* '+' */
                 a = 0;
                 break;
             case '-':
@@ -3532,8 +3490,7 @@ void gen_opf(int op)
         } else {
             assert((vtop->type.t & VT_BTYPE) != VT_LDOUBLE);
             switch (op) {
-            default:
-            case '+':
+            default: /* '+' */
                 a = 0;
                 break;
             case '-':
@@ -3647,7 +3604,7 @@ void gen_cvt_ftof(int t)
             o(0xc0 + REG_VALUE(vtop->r)*9);
             }
         } else if (tbt == VT_LDOUBLE) {
-            save_reg(RC_ST0);
+            save_reg(TREG_ST0); /* (a long double already there: an argument, an operand) */
             /* movss %xmm0,-0x10(%rsp) */
             orex(0, VT_CONST, REG_VALUE(vtop->r), 0x110ff3);
             o(0x44 + REG_VALUE(vtop->r)*8);
@@ -3669,7 +3626,7 @@ void gen_cvt_ftof(int t)
             o(0xc0 + REG_VALUE(vtop->r)*9);
             }
         } else if (tbt == VT_LDOUBLE) {
-            save_reg(RC_ST0);
+            save_reg(TREG_ST0);
             /* movsd %xmm0,-0x10(%rsp) */
             orex(0, VT_CONST, REG_VALUE(vtop->r), 0x110ff2);
             o(0x44 + REG_VALUE(vtop->r)*8);
@@ -3811,24 +3768,14 @@ ST_FUNC void gen_vla_sp_restore(int addr) {
 
 /* Subtract from the stack pointer, and push the resulting value onto the stack */
 ST_FUNC void gen_vla_alloc(CType *type, int align) {
-    int use_call = 0;
-
-    if (use_call)
-    {
-        vpush_helper_func(TOK_alloca);
-        vswap(); /* Move alloca ref past allocation size */
-        gfunc_call(1);
-    } else {
-        int r;
-        r = gv(RC_INT); /* allocation size */
-        /* sub r,%rsp */
-        orex(1, r, 0, 0x2b);
-        o(0xe0 | REG_VALUE(r));
-        /* We align to 16 bytes rather than align */
-        /* and ~15, %rsp */
-        o(0xf0e48348);
-        vpop();
-    }
+    int r = gv(RC_INT); /* allocation size */
+    /* sub r,%rsp */
+    orex(1, r, 0, 0x2b);
+    o(0xe0 | REG_VALUE(r));
+    /* We align to 16 bytes rather than align */
+    /* and ~15, %rsp */
+    o(0xf0e48348);
+    vpop();
 }
 
 /*

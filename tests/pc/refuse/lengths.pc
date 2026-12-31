@@ -1,0 +1,48 @@
+/* An array's length is an expression as any other is (PERSONALC.md 4.4): what
+ * it reads, moves and calls is checked. In a type name, a parameter and a
+ * struct it is names, numbers and arithmetic only. */
+#include <stddef.h>
+
+struct s { int v; };
+safe owned struct s *mk(void);
+int plain(int x);
+enum { N = 4 };
+
+int raw(int *p)
+{
+    int v[*p];
+    return v[0];
+}
+int released(owned struct s *a)
+{
+    int v[(release(a), 3)];
+    return v[0] + a->v;
+}
+int two(owned struct s *a, int n)
+{
+    int v[n][(release(a), 3)], w[a->v];
+    return v[0][0] + w[0];
+}
+int of_a_type(int *p, int n)
+{
+    return (int)(sizeof(int[*p]) + sizeof(int[n + 1]) + sizeof(int[N]) + sizeof(char[offsetof(struct s, v) + 1]));
+}
+int parameter(int *p, int a[*p], int n, int b[-n]);
+int parameter_call(int a[mk()->v])
+{
+    return 0;
+}
+int width(void)
+{
+    int a[200] = { 0 }, n = 0;
+    for (int i __attribute__((mode(QI))) = 0; i < 200; i++)
+        n += a[i];
+    return n;
+}
+int trusted(int *p)
+{
+    unsafe {
+        int v[*p];
+        return (int)(sizeof(int[*p]) + sizeof v);
+    }
+}

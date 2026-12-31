@@ -23,6 +23,7 @@
 
 ST_DATA vec_isa_t vec_isa;
 ST_DATA int vec_ymm;
+ST_DATA int vec_of_bi;
 
 /* the vector types of this file: one Sym per element type and count */
 static Sym **vec_types;
@@ -31,6 +32,7 @@ static int vec_ntypes;
 static void vec_begin_file(void)
 {
     vec_isa = vec_isa_of(0);
+    vec_of_bi = 0; /* (an error ended the last one) */
 }
 
 /* the extensions of the code of a function with target(...)'s func_isa:
@@ -1104,8 +1106,12 @@ static int vec_builtin(int t)
     if (*p == '8' || *p == '6')
         size = *p++ == '8' ? 8 : 64;
     vec_sig_type(&rt, *p, size);
+    vec_of_bi = 1;
     gen_vec_bi_emit(i, imm, rnd, wzero);
     vtop->type = rt;
+    vec_of_bi = 0;
+    if (VEC_MEM(&rt)) /* (to where the program has such a vector) */
+        vec_of_bi = 1, vec_to_mem(), vec_of_bi = 0;
     return 1;
 }
 

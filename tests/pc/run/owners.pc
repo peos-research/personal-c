@@ -1,0 +1,136 @@
+/* What owns owners releases each (PERSONALC.md 4.2): slices of slices, of
+ * shared pointers and of a struct's own type, beside slices of raw pointers
+ * and of borrows, which release nothing and are the same type in C. */
+#include <stdio.ph>
+
+safe pc_size pc_live(void);
+struct tree;
+static int early(owned Option<struct tree *> t, owned Slice<owned Option<struct tree *>> more) { return (int)len(more) + (t == NULL); }
+static int leaves(owned Option<struct tree *> t);
+struct tree { int id; owned Option<Slice<owned Option<struct tree *>>> kids; owned Option<Slice<struct tree>> more; };
+struct plain { int v; };
+struct under;
+struct over { owned Option<struct under *> u; };
+static int overs(borrow mut Slice<struct over> s) { s[0].u = NULL; return (int)len(s); }
+struct under { int id; owned Option<Slice<int>> data; };
+struct holder { shared Option<struct plain *> p; owned Option<Slice<owned Option<Slice<int>>>> rows; };
+
+static owned struct tree *made(int id, int deep)
+{
+    owned Option<struct tree *> t = alloc(struct tree);
+    while (t == NULL)
+        t = alloc(struct tree);
+    t->id = id;
+    if (deep) {
+        t->kids = alloc_slice(owned Option<struct tree *>, 2);
+        if (t->kids != NULL)
+            t->kids[1] = made(id * 2, deep - 1);
+        t->more = alloc_slice(struct tree, 2);
+        if (t->more != NULL)
+            t->more[0].kids = alloc_slice(owned Option<struct tree *>, 3);
+    }
+    return t;
+}
+static int leaves(owned Option<struct tree *> t) { return t == NULL ? 0 : t->id; }
+static owned Option<Slice<owned Option<Slice<int>>>> rows(int n)
+{
+    owned Option<Slice<owned Option<Slice<int>>>> r = alloc_slice(owned Option<Slice<int>>, n);
+    if (r != NULL)
+        for (pc_size i = 0; i < len(r); i++)
+            r[i] = alloc_slice(int, 3);
+    return r;
+}
+static int counted(owned Slice<owned Option<Slice<int>>> r) { return (int)len(r) + (r[0] != NULL); }
+
+static void raws(void)
+{
+    /* first a slice of raw pointers, whose release releases none of them */
+    owned Option<struct plain *> own = alloc(struct plain);
+    owned Option<Slice<struct plain *>> raw = alloc_slice(struct plain *, 2);
+    if (raw != NULL && own != NULL)
+        raw[0] = own;
+    printf("raw %zu\n", pc_live());
+    release(raw);
+    printf("still %zu\n", pc_live());
+}
+static void owned_ones(void)
+{
+    owned Option<Slice<owned Option<struct plain *>>> own = alloc_slice(owned Option<struct plain *>, 2);
+    if (own != NULL)
+        own[1] = alloc(struct plain);
+    printf("owned %zu\n", pc_live());
+}
+static void deeper(void)
+{
+    owned Option<Slice<owned Option<Slice<owned Option<Slice<int>>>>>> all = alloc_slice(owned Option<Slice<owned Option<Slice<int>>>>, 2);
+    if (all != NULL) {
+        all[0] = rows(2);
+        all[1] = rows(1);
+        all[1] = rows(3);
+    }
+    owned Option<Slice<owned Option<Slice<int>>>> t[2];
+    t[1] = rows(2);
+    struct holder h = { .rows = rows(1) };
+    Mutex<owned Option<Slice<owned Option<Slice<int>>>>> m = { 0 };
+    {
+        LockGuard<owned Option<Slice<owned Option<Slice<int>>>>> g = lock(m);
+        *g = rows(2);
+    }
+    printf("deeper %zu\n", pc_live());
+}
+static void shares(void)
+{
+    owned Option<struct plain *> p = alloc(struct plain);
+    if (p == NULL)
+        return;
+    shared Option<struct plain *> s = share(move(p));
+    owned Option<Slice<shared Option<struct plain *>>> all = alloc_slice(shared Option<struct plain *>, 3);
+    if (all != NULL && s != NULL) {
+        all[0] = share(s);
+        all[2] = share(s);
+        struct holder h = { .p = share(s) };
+    }
+    printf("shared %zu\n", pc_live());
+}
+
+int main(void)
+{
+    raws();
+    printf("%zu\n", pc_live());
+    owned_ones();
+    printf("%zu\n", pc_live());
+    {
+        owned struct tree *t = made(1, 2);
+        printf("tree %zu\n", pc_live());
+        printf("%d\n", leaves(move(t)));
+    }
+    printf("%zu\n", pc_live());
+    {
+        owned Option<Slice<owned Option<struct tree *>>> two = alloc_slice(owned Option<struct tree *>, 2);
+        if (two != NULL) {
+            two[0] = made(2, 1);
+            printf("early %d\n", early(made(1, 1), move(two)));
+        }
+    }
+    printf("%zu\n", pc_live());
+    {
+        owned Option<Slice<struct over>> o = alloc_slice(struct over, 2);
+        if (o != NULL) {
+            for (int i = 0; i < 2; i++)
+                o[i].u = alloc(struct under);
+            if (o[1].u != NULL)
+                printf("over %d\n", overs(o));
+        }
+        printf("%zu\n", pc_live());
+    }
+    printf("%zu\n", pc_live());
+    deeper();
+    printf("%zu\n", pc_live());
+    owned Option<Slice<owned Option<Slice<int>>>> r = rows(2);
+    if (r != NULL)
+        printf("%d\n", counted(move(r)));
+    printf("%zu\n", pc_live());
+    shares();
+    printf("%zu\n", pc_live());
+    return 0;
+}

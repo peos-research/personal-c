@@ -1,0 +1,99 @@
+/* Values that do not fit where they go: slices and arrays of the wrong
+ * ownership, length or elements, NULL where nothing may be NULL, the
+ * built-ins' arguments (lock, wait, signal, join, find, copy, the atomics),
+ * ?: of two owners, format arguments beyond the list. */
+#include <stddef.h>
+
+safe int printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+struct item { int n; };
+Mutex<int> locked;
+static Condvar changed;
+Atomic<int> hits;
+
+void take(owned Slice<int> s);
+void write(borrow mut Slice<int> s);
+void read(borrow Slice<int> s);
+void maybe(borrow Option<Slice<int>> s);
+void four(borrow int a[4]);
+void four_mut(borrow mut int a[4]);
+void item(borrow struct item *p);
+owned Slice<int> make(void);
+
+void slices(borrow Slice<int> s, borrow Slice<const long> l, borrow struct item *p)
+{
+    take(s);
+    read(NULL);
+    maybe(NULL);                    /* fine */
+    read(make());
+    read(l);
+    item(s);
+    read(p);
+}
+
+void arrays(borrow Slice<int> s, borrow int *p, borrow int six[6], borrow int two[2])
+{
+    int a[4] = { 0 }, b[3] = { 0 };
+    long c[4] = { 0 };
+    const int d[4] = { 0 };
+    int e[8] = { 0 };
+    four(a);                        /* fine */
+    four(e);                        /* fine */
+    four(six);                      /* fine */
+    four(b);
+    four(c);
+    four(two);
+    four(NULL);
+    four(s);                        /* fine: checked when it runs */
+    four_mut(d);
+    four_mut(s);
+    four(p);
+    item(a);
+}
+
+void atomics(borrow struct item *p)
+{
+    load(3);
+    store(hits);
+    fetch_add(p->n, 1);
+}
+
+void locks(borrow struct item *p)
+{
+    int n = 0;
+    LockGuard<int> g = lock(p->n);
+    LockGuard<int> h = lock(changed);
+    lock();
+    wait(changed);
+    wait(changed, n);
+    wait(locked, g);
+    signal(locked);
+    signal(changed, 1);
+    join(n);
+}
+
+void copies(borrow mut Slice<int> to, borrow Slice<long> from)
+{
+    int rows[2][2] = { { 0 } }, more[2][2] = { { 0 } };
+    copy(to, from);
+    copy(rows, more);
+}
+
+int finds(borrow Slice<const char> s, borrow struct item *p)
+{
+    return (int)(find(s, p) != 0);
+}
+
+int either(int k, owned Option<struct item *> a, borrow struct item *b)
+{
+    return (k ? a : b) != NULL;
+}
+
+void formats(int n, borrow struct item *p)
+{
+    printf("%*d\n", n);
+    printf("%y\n", n);
+    printf("%.*f\n", n);
+    printf("%s\n", n);
+    printf("%c\n", p);
+}

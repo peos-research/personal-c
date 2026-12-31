@@ -688,13 +688,13 @@ ST_FUNC int rv_target_regs(const unsigned char **regs)
 /* a register variable used as memory: peccopt.c's pass 1 missed an address
    taken; it is never compiled as one (an error, not wrong code) */
 ST_FUNC void rv_no_memory(void)
-{
+{       /* cover: an internal check that ends the compiler */
     rv_error("a register variable used as memory");
 }
 
 /* what cannot be: an internal error (-fno-opt-regvars compiles it) */
 ST_FUNC void rv_error(const char *msg)
-{
+{       /* cover: an internal check that ends the compiler */
     pecc_error("internal compiler error: regvars: %s in %s (-fno-opt-regvars)",
               msg, funcname);
 }
@@ -724,10 +724,10 @@ static int rv_operand(int ll)
     return rv_reg_of(vtop);
 }
 
-/* OPTI_FPREGS: a move between xmm(8 + k) and register r: an xmm (TREG_XMM0
-   up) by movaps (a float) or movapd (a double) of the whole register, an
-   integer register by movd or movq (its bits, as a load or store of
-   memory would move them); to: into the variable */
+/* OPTI_FPREGS: a move between xmm(8 + k) and register r, an xmm (TREG_XMM0
+   up), by movaps (a float) or movapd (a double) of the whole register; to:
+   into the variable. (A float is in no integer register: RC_TYPE; an asm
+   statement, which could ask for one, ends these registers: rv_asm) */
 static void rv_fmove(int r, int k, int dbl, int to)
 {
     if (r >= TREG_XMM0 && r <= TREG_XMM7) {
@@ -740,15 +740,7 @@ static void rv_fmove(int r, int k, int dbl, int to)
             o(0x280f);
         }
         o(to ? 0xc0 | k << 3 | x : 0xc0 | x << 3 | k);
-    } else if (r < 16) {
-        /* movd/movq: 66 REX 0f 6e (to the xmm) or 7e (from it), reg the xmm */
-        if (!sse_vex(to ? 0x6e0f66 : 0x7e0f66, dbl, 1, 0, r >= 8, 8 + k, r, 1)) {
-            o(0x66);
-            o(0x44 | (dbl ? 8 : 0) | (r >= 8 ? 1 : 0)); /* REX.R: xmm8+; .W; .B */
-            o(to ? 0x6e0f : 0x7e0f);
-        }
-        o(0xc0 | k << 3 | REG_VALUE(r));
-    } else {
+    } else {    /* cover: an internal check that ends the compiler */
         rv_no_memory();
     }
 }
@@ -1385,7 +1377,7 @@ ST_FUNC int opt_inplace_store(int r, SValue *v)
         if (!exact)
             return 0;
         break;
-    default:
+    default:            /* cover: every kind is above */
         return 0;
     }
     if ((op.kind == OPK_ALU_REG || op.kind == OPK_IMUL) && op.src == r)

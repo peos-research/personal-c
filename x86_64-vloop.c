@@ -75,6 +75,7 @@ typedef struct XWRed {
     signed char acc[XW_MAXPART];
     int aux;                        /* its start's; -1: imm */
     int64_t imm;
+    int above;                      /* the start in aux may have bits above ew */
     int step;                       /* XR_CNT: what each lane adds (a pointer's: 1, 2, 4, 8) */
     int rw, sx;                     /* its result's bits (32, 64), sign-extended to them (a minimum of narrower lanes) */
 } XWRed;
@@ -323,7 +324,7 @@ static void xw_rng1(XWA *A, int v, int *u, int *s, int *s6)
             break;
         case IR_ADD: case IR_SUB: case IR_MUL: case IR_AND: case IR_OR: case IR_XOR: {
             int ss = w == 64 ? 64 : 32;
-            if (w != 32 && w != 64) {
+            if (w != 32 && w != 64) {   /* cover: x86_64-gen.c makes sums of 32 and 64 bits */
                 *u = w;
                 break;
             }
@@ -450,11 +451,6 @@ static int xw_lin(XWA *A, XWAddr *E, int v, int64_t mult, int sx, int depth)
         return 0;
     if (!sx && d->op == IR_SEXT && d->w == 32)
         return xw_lin(A, E, d->a, mult, 1, depth + 1);
-    if (!sx && d->op == IR_ZEXT && d->w == 32 && ir_res(f, d->a) == A->i && A->iw == 32) {
-        A->needz = 1;
-        E->coef += mult;
-        return 1;
-    }
     /* (an int's sum, shift or product under its sign extension: overflow
        is undefined, as in xv_stride) */
     if (d->w != w)
@@ -1056,6 +1052,9 @@ static int xw_val0(XWA *A, int v, int ew)
         if (u <= d->w)
             return xw_val(A, d->a, ew);
         return xw_ext(A, xw_val(A, d->a, d->w), d->w, ew, 0);
+    case IR_INSERT:
+        /* (a short's rotation, made in the low half of its register) */
+        return d->w < ew ? xv_vnop("an operation the lanes do not have:", d->op) : xw_val(A, d->b, ew);
     }
     if (d->w < ew && d->op != IR_SELECT && d->op != IR_FTOSI) {
         /* (an operation's result is zero-extended from its width) */
@@ -2149,9 +2148,12 @@ static void xw_combine(XWProg *p)
                 b->kind = XZ_NONE;
                 continue;
             }
-            if (o->kind == XZ_TEST && u[o->a] == 1 && a->kind == XZ_BIN && a->op == IR_AND && a->k < 0 && o->a == o->b) {
+            if (o->kind == XZ_TEST && a->kind == XZ_BIN && a->op == IR_AND && a->k < 0 && o->a == o->b) {
+                /* (vptestm ands by itself; the and goes in the next pass
+                   when tests were all that read it) */
+                u[o->a] -= 2;
                 o->a = a->a, o->b = a->b;
-                a->kind = XZ_NONE;
+                u[o->a]++, u[o->b]++;
                 continue;
             }
             if (o->kind == XZ_MBIN && o->op == IR_AND && (u[o->b] == 1 || u[o->a] == 1)) {
@@ -2379,7 +2381,6 @@ static int xw_opc(int op, int ew, int *map, int *W)
     case XC_MADDWD: *W = 0; return 0xf5;
     case XC_UMUL32: *W = 1; return 0xf4;
     case XC_SMUL32: *map = 2, *W = 1; return 0x28;
-    case XB_ADDUS: return l ? 0xdd : 0xdc;
     case XB_SUBUS: return l ? 0xd9 : 0xd8;
     case XB_MINS: if (l == 1) return 0xea; *map = 2; return l ? 0x39 : 0x38;
     case XB_MAXS: if (l == 1) return 0xee; *map = 2; return l ? 0x3d : 0x3c;
@@ -2481,36 +2482,6 @@ static int xw_k(XWProg *p, int m, int ew, int j, int L, int s)
     return s;
 }
 
-/* chunk i of sb bits of vector s, in t */
-static void xw_piece(int t, int s, int sb, int i)
-{
-    if (sb == 256) {
-        xe(2, 1, 3, 1, 0x3b, s, -1, t, 0, 0); g(i);         /* vextracti64x4 */
-        return;
-    }
-    if (sb == 128 || i >= 2) {
-        xe(2, 1, 3, 0, 0x39, s, -1, t, 0, 0); g(sb == 128 ? i : i / 2);     /* vextracti32x4 */
-        s = t;
-    }
-    if (sb == 64 && (i & 1)) {
-        xe(0, 1, 1, 0, 0x70, t, -1, s, 0, 0); g(0x4e);      /* vpshufd */
-    }
-}
-
-/* t's low bits (64: i 1 only) into chunk i of d */
-static void xw_place(int d, int t, int bits, int i)
-{
-    if (bits == 256)
-        xe(2, 1, 3, 1, 0x3a, d, d, t, 0, 0);                /* vinserti64x4 */
-    else if (bits == 128)
-        xe(i > 1 ? 2 : 1, 1, 3, 0, 0x38, d, d, t, 0, 0);    /* vinserti32x4 */
-    else {
-        xe(0, 1, 1, 1, 0x6c, d, d, t, 0, 0);                /* vpunpcklqdq */
-        return;
-    }
-    g(i);
-}
-
 /* d = the n lanes of s in the other order (idx: xw_kvec's constant) */
 static void xw_reverse(XWProg *p, int d, int s, int idx, int ew, int n)
 {
@@ -2529,11 +2500,11 @@ static void xw_reverse(XWProg *p, int d, int s, int idx, int ew, int n)
 
 static void xs3(int ll, int pp, int map, int W, int opc, int reg, int vvvv, int s, int j, int k, int z);
 
-/* conversion o, part j of its result */
-static void xw_cvt(XWProg *p, XWOp *o, XWOp *a, int j, int L, int k)
+/* conversion o of a round of L lanes, one register (xw_pairs: no two
+   where one is) */
+static void xw_cvt(XWOp *o, XWOp *a, int L, int k)
 {
-    int ew = o->ew, sw = o->sw, P = xw_parts(p, ew, L), sP = xw_parts(p, sw, L), pp, map = 1, W, opc, i;
-    int LP = L / xw_max(P, sP), ll = xw_ll(LP * xw_max(ew, sw));
+    int ew = o->ew, sw = o->sw, pp, map = 1, W, opc, ll = xw_ll(L * xw_max(ew, sw));
     if (o->op == IR_FCVT) {
         /* vcvtps2pd (0f.W0 5a), vcvtpd2ps (66.W1 5a) */
         opc = 0x5a, W = sw == 64, pp = W;
@@ -2557,33 +2528,10 @@ static void xw_cvt(XWProg *p, XWOp *o, XWOp *a, int j, int L, int k)
         else
             opc = 0xe6, pp = o->imm ? 3 : 1;
     }
-    if (P >= sP) {
-        int r = P / sP, s = a->reg[a->inv ? 0 : j / r];
-        i = j % r;
-        if (i) {
-            xw_piece(p->tmp, s, LP * sw, i);
-            s = p->tmp;
-        }
-        if (a->fold)
-            xs3(ll, pp, map, W, opc, o->reg[j], -1, o->a, j, k, 1);
-        else
-            xe(ll, pp, map, W, opc, o->reg[j], -1, s, k, 1);
-    } else
-        for (i = 0; i < sP / P; i++) {
-            /* (k's lanes: this result's, whose pieces each source gives) */
-            int t = i ? p->tmp : o->reg[j];
-            xe(ll, pp, map, W, opc, t, -1, a->reg[a->inv ? 0 : j * (sP / P) + i], 0, 0);
-            if (i)
-                xw_place(o->reg[j], t, LP * ew, i);
-        }
-}
-
-/* rdx = min(rounds left, L1) */
-static void xw_nmin(XWProg *p)
-{
-    g(0xba); gen_le32(p->L1);                           /* mov $L1, %edx */
-    xs_rr(0, 0x39, 1, 1, 2, 1);                         /* cmp %rdx, %rcx */
-    xs_rr(0, 0x420f, 2, 1, 2, 1);                       /* cmovb %rcx, %rdx */
+    if (a->fold)
+        xs3(ll, pp, map, W, opc, o->reg[0], -1, o->a, 0, k, 1);
+    else
+        xe(ll, pp, map, W, opc, o->reg[0], -1, a->reg[0], k, 1);
 }
 
 /* the round being made (xw_round) */
@@ -2651,6 +2599,20 @@ static void xs3(int ll, int pp, int map, int W, int opc, int reg, int vvvv, int 
         xe(ll, pp, map, W, opc, reg, vvvv, o->reg[o->inv ? 0 : j], k, z);
 }
 
+/* whether load x, a term of a reduction in lanes m (-1: all of the round's),
+   has 0 in its register's other lanes, so that vpsadbw or vpdpbusd may add
+   them up: it was read under the same mask, or is 32 bits or more
+   (xw_few's vpinsrw leaves the others as they were); not turned by vpermb,
+   whose order has byte 0 there (XK_REV) */
+static int xw_zeroes(XWOp *x, int m, int L, int tail)
+{
+    if (x->kind != XZ_LOAD || x->bm || (x->neg && (vec_isa & ISA_AVX512VBMI)))
+        return 0;
+    if (m >= 0)
+        return x->k == m;
+    return tail || (x->k < 0 && L * x->nw >= 32);
+}
+
 /* the code of one round of L lanes (tail:
  under the mask k7 of the rounds
    left, at most L) */
@@ -2658,16 +2620,11 @@ static void xw_round(XWProg *p, int *gr, int nxr, int L, int tail, int kall)
 {
     int k, j, xr = 0, ks = p->nkreg, VB = p->VB;
     if (tail && p->rev) {
-        /* the lowest index of the round: rdx = i - rounds + 1 */
+        /* the lowest index of the round: rdx = i - rounds + 1 (one
+           register a round, xw_pairs: the rounds left, at most L) */
         int i = p->nx ? nxr : 0;
-        if (p->U > 1) {
-            xw_nmin(p);
-            xs_rr(0, 0xf7, 1, 1, 3, 2);                     /* neg %rdx */
-            xs_rr(0, 0x01, 1, 1, i, 2);                     /* add %i, %rdx */
-        } else {
-            xs_rr(0, 0x89, 1, 1, i, 2);                     /* mov %i, %rdx */
-            xs_rr(0, 0x29, 1, 1, 1, 2);                     /* sub %rcx, %rdx */
-        }
+        xs_rr(0, 0x89, 1, 1, i, 2);                         /* mov %i, %rdx */
+        xs_rr(0, 0x29, 1, 1, 1, 2);                         /* sub %rcx, %rdx */
         xs_rr(0, 0xff, 1, 1, 0, 2);                         /* inc %rdx */
         xr = 2;
     }
@@ -2806,23 +2763,16 @@ static void xw_round(XWProg *p, int *gr, int nxr, int L, int tail, int kall)
                 break;
             }
             case XZ_CVT:
-                xw_cvt(p, o, a, j, L, kt);
+                xw_cvt(o, a, L, kt);
                 break;
-            case XZ_EXT: {
-                int sP = xw_parts(p, o->sw, L), r = P / sP, i = j % r, s = a->reg[a->inv ? 0 : j / r];
-                int opc = o->sw == 8 ? (ew == 16 ? 0x30 : ew == 32 ? 0x31 : 0x32) : o->sw == 16 ? (ew == 32 ? 0x33 : 0x34) : 0x35;
-                int sb = LP * o->sw;        /* (the source's bits for this part) */
-                if (i) {
-                    xw_piece(p->tmp, s, sb, i);
-                    s = p->tmp;
-                }
-                xe(ll, 1, 2, 0, o->sx ? opc - 0x10 : opc, d, -1, s, 0, 0);
+            case XZ_EXT:
+                /* (one register a round: xw_pairs) */
+                xe(ll, 1, 2, 0, xw_extop(o->sw, ew, o->sx), d, -1, a->reg[0], 0, 0);
                 break;
-            }
             case XZ_TRUNC: {
                 /* vpmovwb 30, db 31, qb 32, dw 33, qw 34, qd 35 (f3; the
                    source in ModRM.reg) */
-                int sP = xw_parts(p, o->sw, L), r = sP / P, i;
+                int sP = xw_parts(p, o->sw, L), r = sP / P;
                 int opc = ew == 8 ? (o->sw == 16 ? 0x30 : o->sw == 32 ? 0x31 : 0x32) : ew == 16 ? (o->sw == 32 ? 0x33 : 0x34) : 0x35;
                 int sl = L / sP;
                 if (o->c >= 0) {
@@ -2838,12 +2788,8 @@ static void xw_round(XWProg *p, int *gr, int nxr, int L, int tail, int kall)
                     }
                     break;
                 }
-                for (i = 0; i < r; i++) {
-                    int t = i ? p->tmp : d;
-                    xe(xw_ll(sl * o->sw), 2, 2, 0, opc, a->reg[a->inv ? 0 : j * r + i], -1, t, 0, 0);
-                    if (i)
-                        xw_place(d, p->tmp, sl * ew, i);
-                }
+                /* (one register a round: xw_pairs) */
+                xe(xw_ll(sl * o->sw), 2, 2, 0, opc, a->reg[0], -1, d, 0, 0);
                 break;
             }
             case XZ_CMP: {
@@ -2967,8 +2913,8 @@ static void xw_round(XWProg *p, int *gr, int nxr, int L, int tail, int kall)
                     break;
                 }
                 case XR_SAD: case XR_MADD: case XR_DPB: {
-                    /* (a lane left out: 0; a load under the same mask has it) */
-                    if (km && !(x->kind == XZ_LOAD && !x->bm && (m ? x->k == R->t[q].m : x->k < 0 || tail))) {
+                    /* (a lane left out: 0) */
+                    if (km && !xw_zeroes(x, R->t[q].m, L, tail)) {
                         xe(ll, 3, 1, tw == 16, 0x6f, p->tmp, -1, rx, km, 1);
                         rx = p->tmp;
                     }
@@ -2977,8 +2923,7 @@ static void xw_round(XWProg *p, int *gr, int nxr, int L, int tail, int kall)
                         break;
                     }
                     if (R->kind == XR_SAD) {
-                        if (km && !xw_isbc(p, R->t[q].y, 0)
-                            && !(y->kind == XZ_LOAD && !y->bm && (m ? y->k == R->t[q].m : y->k < 0 || tail))) {
+                        if (km && !xw_isbc(p, R->t[q].y, 0) && !xw_zeroes(y, R->t[q].m, L, tail)) {
                             xe(ll, 3, 1, 0, 0x6f, p->tmp2, -1, ry, km, 1);
                             ry = p->tmp2;
                         }
@@ -3316,8 +3261,13 @@ static void xw_lower(XLow *W, IRIns *in)
                     g(0x48); g(0xba); gen_le64(R->imm);
                 }
                 xe(0, 1, 1, 1, 0x6e, a, -1, 2, 0, 0);   /* vmovq %rdx, %a */
-            } else
+            } else if (!R->above)
                 xe(0, 2, 1, 1, 0x7e, a, -1, a, 0, 0);   /* vmovq: the other lanes 0 */
+            else {
+                /* (and what the start has above its lane) */
+                xe(0, 1, 1, 0, 0x73, 7, a, a, 0, 0); g(16 - ew / 8);    /* vpslldq */
+                xe(0, 1, 1, 0, 0x73, 3, a, a, 0, 0); g(16 - ew / 8);    /* vpsrldq */
+            }
         }
     }
     /* the rounds of L lanes */
@@ -3452,15 +3402,11 @@ static void xw_lower(XLow *W, IRIns *in)
         }
         xw_round(p, gr, nxr, L1, 1, 0);
         if (p->U > 1) {
-            for (k = 0; k < p->nops; k++)
-                if (p->op[k].kind == XZ_IV)
-                    xw_ivstep(p, &p->op[k], 0, L1);
-            if (p->x) {
+            /* (no lanes that count: xw_pairs) */
+            if (p->x)
                 xw_alu(p->down ? 5 : 0, 0, L1);
-            }
-            if (p->nx) {
+            if (p->nx)
                 xw_alu(p->down ? 0 : 5, nxr, L1);
-            }
             cs = ind;
             xw_alu(5, 1, L1);          /* sub $L1, %rcx */
             if (W->lshort && top - (ind + 2) >= -128) {
@@ -4278,12 +4224,12 @@ static int xw_loop(IRFunc *f, int h)
                 /* (its start: in a general register, a vector one, or made) */
                 R->aux = -1;
                 if (R->kind != XR_CNT && R->op != IR_MUL && ir_constv(f, start, &v))
-                    R->imm = R->rw == 32 ? (int64_t)(uint32_t)v : v;
+                    R->imm = R->fl || R->ew == 64 ? R->rw == 32 ? (int64_t)(uint32_t)v : v : v & (((int64_t)1 << R->ew) - 1);
                 else if (p->naux == XW_MAXAUX)
                     XW_NO("more loop invariants than XW_MAXAUX");
                 else
                     A.aux[p->naux] = start, A.auxb[p->naux] = 0, p->auxk[p->naux] = R->kind == XR_CNT || (R->op == IR_MUL && !R->fl) ? 3 : 4,
-                    R->aux = p->naux++;
+                    R->aux = p->naux++, R->above = R->ew < 64 && A.zb[start] > R->ew;
             }
             redprm[p->nred++] = k;
         }

@@ -517,13 +517,8 @@ static void gen_disp32(ExprValue *pe)
            elimination in the linker */
         gen_le32(pe->v + esym->st_value - ind - 4);
     } else {
-        if (sym && sym->type.t == VT_VOID) {
-            sym->type.t = VT_FUNC;
-            sym->type.ref = NULL;
-        }
         greloca(cur_text_section, sym, ind, R_X86_64_PLT32, pe->v - 4);
         gen_le32(0);
-
     }
 }
 
@@ -727,6 +722,14 @@ static void asm_short_add(ExprValue *pe)
     g(0);
 }
 
+/* a new text: nothing is left of one before, which an error ended */
+ST_FUNC void asm_text_begin(void)
+{
+    asm_short_n = 0;
+    asm_pfx_n = asm_pfx_held = 0;
+    asm_pfx_end = -1;
+}
+
 ST_FUNC void asm_short_fixups(void)
 {
     ShortFixup *f;
@@ -789,46 +792,6 @@ static int asm_movabs(VecOps *vo, const char *name)
     return 1;
 }
 
-static void maybe_print_stats (void)
-{
-    static int already;
-
-    if (0 && !already)
-    /* print stats about opcodes */
-    {
-        const struct ASMInstr *pa;
-        int freq[4];
-        int op_vals[500];
-        int nb_op_vals, i, j;
-
-        already = 1;
-        nb_op_vals = 0;
-        memset(freq, 0, sizeof(freq));
-        for (pa = asm_instrs; pa->sym != 0; pa++) {
-            freq[pa->nb_ops]++;
-            //for(i=0;i<pa->nb_ops;i++) {
-                for (j=0;j<nb_op_vals;j++) {
-                    //if (pa->op_type[i] == op_vals[j])
-                    if (pa->instr_type == op_vals[j])
-                        goto found;
-                }
-                //op_vals[nb_op_vals++] = pa->op_type[i];
-                op_vals[nb_op_vals++] = pa->instr_type;
-            found: ;
-            //}
-        }
-        for (i=0;i<nb_op_vals;i++) {
-            int v = op_vals[i];
-            //if ((v & (v - 1)) != 0)
-                printf("%3d: %08x\n", i, v);
-        }
-        printf("size=%d nb=%d f0=%d f1=%d f2=%d f3=%d\n",
-               (int)sizeof(asm_instrs),
-               (int)sizeof(asm_instrs) / (int)sizeof(ASMInstr),
-               freq[0], freq[1], freq[2], freq[3]);
-    }
-}
-
 ST_FUNC void asm_opcode(PECCState *s1, int opcode)
 {
     const ASMInstr *pa;
@@ -845,11 +808,10 @@ ST_FUNC void asm_opcode(PECCState *s1, int opcode)
     int p66;
     int rex64;
 
-    maybe_print_stats();
     /* force synthetic ';' after prefix instruction, so we can handle */
     /* one-line things like "rep stosb" instead of only "rep\nstosb" */
     pfx_inline = 0;
-    if (opcode >= TOK_ASM_wait && opcode <= TOK_ASM_repnz) {
+    if (opcode == TOK_ASM_wait || (opcode >= TOK_ASM_lock && opcode <= TOK_ASM_repnz)) {
         /* rep movsw: the prefix goes where gas has it (rep alone on a
            line, or before a ';', is an instruction of its own) */
         pfx_inline = tok != ';' && tok != TOK_LINEFEED;
@@ -911,6 +873,11 @@ ST_FUNC void asm_opcode(PECCState *s1, int opcode)
         ops[1] = ops[2];
         nb_ops = 2;
     }
+    /* the 32 bits of the shorter form are sign-extended */
+    if ((opcode == TOK_ASM_mov || opcode == TOK_ASM_movq) && nb_ops == 2
+        && (ops[0].type & OP_IM32) && !ops[0].e.sym
+        && ops[0].e.v != (int32_t)ops[0].e.v && (ops[1].type & OP_REG64))
+        ops[0].type = OP_IM64;
     s = 0; /* avoid warning */
 
 again:
@@ -1018,7 +985,7 @@ again:
     next: ;
     }
     if (pa->sym == 0) {
-        if (opcode >= TOK_ASM_first && opcode <= TOK_ASM_last) {
+        if (opcode >= TOK_ASM_first && opcode <= TOK_ASM_last && !nb_ops) {
             int b;
             b = op0_codes[opcode - TOK_ASM_first];
             if (opcode != TOK_ASM_lock && (opcode < TOK_ASM_rep || opcode > TOK_ASM_repnz))
@@ -1074,6 +1041,8 @@ again:
             else if ((opcode == TOK_ASM_push || opcode == TOK_ASM_pop) &&
                      (ops[0].type & OP_EA))
                 s = NBWLX - 2;
+            else if (alltypes & OP_SEG)
+                s = 2; /* mov of a segment register: always 16 bits */
             else
                 pecc_error("cannot infer opcode suffix");
         }
@@ -1099,7 +1068,8 @@ again:
               && opcode != TOK_ASM_pushw && opcode != TOK_ASM_pushl
               && opcode != TOK_ASM_pushq && opcode != TOK_ASM_popw
               && opcode != TOK_ASM_popl && opcode != TOK_ASM_popq
-              && opcode != TOK_ASM_call && opcode != TOK_ASM_jmp))
+              && opcode != TOK_ASM_call && opcode != TOK_ASM_jmp
+              && opcode != TOK_ASM_callq && opcode != TOK_ASM_jmpq))
             && !default64)
             rex64 = 1;
     }
@@ -1131,8 +1101,9 @@ again:
                 && ops[i].type & OP_SSE)
                 p66 = 1;
     }
-    if (p66 && pa->opcode == 0x8e && !(pa->instr_type & OPC_0F))
-        p66 = 0; /* mov to a segment register: gas has no 66 */
+    if (p66 && (pa->opcode == 0x8e || (pa->opcode == 0x8c && ops[1].type & OP_EA))
+        && !(pa->instr_type & OPC_0F))
+        p66 = 0; /* mov to a segment register, or of one to memory: gas has no 66 */
     if (p66)
         g(0x66);
     asm_pfx_put();
@@ -1152,10 +1123,10 @@ again:
         case 0x67:
         case 0xf2:
         case 0xf3: v = v & 0xff; g(p); break;
-        case 0xd4: case 0xd5: break; /* aam and aad, not prefix, but hardcoded immediate argument "10" */
         case 0xd8: case 0xd9: case 0xda: case 0xdb: /* x87, no normal prefix */
         case 0xdc: case 0xdd: case 0xde: case 0xdf: break;
-        default: pecc_error("bad prefix 0x%2x in opcode table", p); break;
+        default: /* cover: cannot happen: x86_64-asm.h has no other prefix */
+            pecc_error("bad prefix 0x%2x in opcode table", p);
     }
     if (pa->instr_type & OPC_0F)
         v = ((v & ~0xff) << 8) | 0x0f00 | (v & 0xff);
@@ -1174,7 +1145,8 @@ again:
             /* push/pop %fs or %gs */
             v = 0x0fa0 + (v - 0x06) + ((ops[0].reg - 4) << 3);
         } else {
-            v += ops[0].reg << 3;
+            pecc_error("bad operand with opcode '%s'", /* (not in 64-bit code) */
+                      get_tok_str(opcode, NULL));
         }
         nb_ops = 0;
     } else if (v <= 0x05) {
@@ -1341,6 +1313,9 @@ again:
             } else if (pa->op_type[i] == OPT_DISP || pa->op_type[i] == OPT_DISP8) {
                 gen_disp32(&ops[i].e);
             } else {
+                if ((rex64 || pa->opcode == 0x68) && !ops[i].e.sym && ops[i].e.v != (int32_t)ops[i].e.v)
+                    pecc_error("$0x%llx does not fit 32 bits that are sign-extended",
+                              (unsigned long long)ops[i].e.v);
                 gen_expr32(&ops[i].e);
             }
         }
@@ -1376,7 +1351,7 @@ static inline int constraint_priority(const char *str)
         case 'D':
             pr = 1;
             break;
-        case 'q':
+        case 'q': case 'Q':
             pr = 2;
             break;
         case 'r':
@@ -1387,9 +1362,10 @@ static inline int constraint_priority(const char *str)
         case 'N':
         case 'M':
         case 'I':
+        case 'n':
         case 'e':
         case 'i':
-        case 'm':
+        case 'm': case 'o':
         case 'g':
             pr = 4;
             break;
@@ -1437,6 +1413,40 @@ ST_FUNC int asm_parse_regvar (int t)
 #define REG_IN_MASK  0x02
 
 #define is_reg_allocated(reg) (regs_allocated[reg] & reg_mask)
+
+/* pecc: an operand of 16 bytes, which only a register pair holds */
+static int asm_operand_is_pair(SValue *sv)
+{
+    return (sv->type.t & VT_BTYPE) == VT_QLONG;
+}
+
+/* pecc: the operand sv as what a general register holds of it: a
+   float, double or struct its bits, a pair's lower half (a register
+   variable as it is: load and store know where it is) */
+static SValue asm_operand_bits(const SValue *sv)
+{
+    SValue v = *sv;
+    int bt = v.type.t & VT_BTYPE, align;
+#ifdef PECC_REGVARS
+    if (rv_regmask && rv_reg_of(&v) >= 0)
+        return v;
+#endif
+    if (bt == VT_FLOAT)
+        v.type.t = VT_INT;
+    else if (bt == VT_DOUBLE || bt == VT_QLONG)
+        v.type.t = VT_LLONG;
+    else if (bt == VT_STRUCT)
+        switch (type_size(&v.type, &align)) {
+        case 1: v.type.t = VT_BYTE; break;
+        case 2: v.type.t = VT_SHORT; break;
+        case 4: v.type.t = VT_INT; break;
+        case 8: v.type.t = VT_LLONG; break;
+        default: pecc_error("a struct of an asm operand in a register has 1, 2, 4 or 8 bytes");
+        }
+    else if (bt == VT_LDOUBLE || bt == VT_VECTOR || bt == VT_VOID)
+        pecc_error("an asm operand of this type does not fit a general register");
+    return v;
+}
 
 ST_FUNC void asm_compute_constraints(ASMOperand *operands,
                                     int nb_operands, int nb_outputs,
@@ -1553,7 +1563,15 @@ ST_FUNC void asm_compute_constraints(ASMOperand *operands,
             reg_mask = REG_IN_MASK | REG_OUT_MASK;
             goto try_next;
         case 'A':
-            /* allocate both eax and edx */
+            /* pecc: 16 bytes in rdx:rax; anything else in rax or, that
+               one taken, in rdx, as gcc's x86-64 (it was the 32-bit pair
+               edx:eax, whose upper half was stored 4 bytes on, past an
+               object of 8 bytes) */
+            if (!asm_operand_is_pair(op->vt)) {
+                if ((reg = op->reg) < 0)
+                    reg = is_reg_allocated(TREG_XAX) ? TREG_XDX : TREG_XAX;
+                goto alloc_reg;
+            }
             if (is_reg_allocated(TREG_XAX) ||
                 is_reg_allocated(TREG_XDX))
                 goto try_next;
@@ -1585,7 +1603,7 @@ ST_FUNC void asm_compute_constraints(ASMOperand *operands,
             if (is_reg_allocated(reg))
                 goto try_next;
             goto reg_found;
-        case 'q':
+        case 'q': case 'Q':
             /* eax, ebx, ecx or edx */
             if (op->reg >= 0) {
                 if ((reg = op->reg) < 4)
@@ -1620,10 +1638,11 @@ ST_FUNC void asm_compute_constraints(ASMOperand *operands,
         case 'I':
         case 'N':
         case 'M':
+        case 'n':
             if (!((op->vt->r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST))
                 goto try_next;
             break;
-        case 'm':
+        case 'm': case 'o':
         case 'g':
             /* nothing special to do because the operand is already in
                memory, except if the pointer itself is stored in a
@@ -1633,7 +1652,7 @@ ST_FUNC void asm_compute_constraints(ASMOperand *operands,
                in a register, so we reserve the register in the
                input registers and a load will be generated
                later */
-            if (j < nb_outputs || c == 'm') {
+            if (j < nb_outputs || c != 'g') {
                 if ((op->vt->r & VT_VALMASK) == VT_LLOCAL) {
                     /* any general register */
                     for (reg = 0; reg < NB_ASM_REGS; reg++) {
@@ -1764,7 +1783,8 @@ ST_FUNC void rv_asm_scan(ASMOperand *operands, int nb_operands, int nb_outputs,
 ST_FUNC void subst_asm_operand(CString *add_str,
                               SValue *sv, int modifier)
 {
-    int r, reg, size, val;
+    int r, reg, size, align;
+    long long val;
 
     r = sv->r;
 #ifdef PECC_REGVARS
@@ -1792,12 +1812,22 @@ ST_FUNC void subst_asm_operand(CString *add_str,
                 goto no_offset;
             cstr_ccat(add_str, '+');
         }
+        /* pecc: all of a 64-bit constant (its low 32 bits were
+           printed), and an address without a symbol as it is (it was
+           N(%rip), N bytes on from the instruction) */
         val = sv->c.i;
+        size = sv->type.t & VT_BTYPE;
+        if (r & VT_LVAL) {
+            if (!(r & VT_SYM) && val != (int)val)
+                pecc_error("the address 0x%llx of an asm operand does not fit an instruction: "
+                           "pass it in a register", val);
+        } else if (!(r & VT_SYM) && size != VT_LLONG && size != VT_PTR && size != VT_FUNC)
+            val = (int)val;
         if (modifier == 'n')
-            val = -val;
-        cstr_printf(add_str, "%d", val);
+            val = -(unsigned long long)val;
+        cstr_printf(add_str, "%lld", val);
     no_offset:;
-        if (r & VT_LVAL)
+        if ((r & (VT_LVAL | VT_SYM)) == (VT_LVAL | VT_SYM))
             cstr_cat(add_str, "(%rip)", -1);
     } else if ((r & VT_VALMASK) == VT_LOCAL) {
         cstr_printf(add_str, "%d(%%%s)", (int)sv->c.i, get_tok_str(TOK_ASM_xax + 5, NULL));
@@ -1805,7 +1835,10 @@ ST_FUNC void subst_asm_operand(CString *add_str,
         reg = r & VT_VALMASK;
         if (reg >= VT_CONST)
             pecc_internal_error("");
-        cstr_printf(add_str, "(%%%s)", get_tok_str(TOK_ASM_xax + reg, NULL));
+        if (reg >= 8)   /* (pecc: the names after rdi are not r8's) */
+            cstr_printf(add_str, "(%%r%d)", reg);
+        else
+            cstr_printf(add_str, "(%%%s)", get_tok_str(TOK_ASM_xax + reg, NULL));
     } else {
         /* register case */
         reg = r & VT_VALMASK;
@@ -1819,16 +1852,18 @@ ST_FUNC void subst_asm_operand(CString *add_str,
         else if ((sv->type.t & VT_BTYPE) == VT_SHORT)
             size = 2;
         else if ((sv->type.t & VT_BTYPE) == VT_LLONG ||
+                 (sv->type.t & VT_BTYPE) == VT_DOUBLE ||
+                 (sv->type.t & VT_BTYPE) == VT_QLONG ||
                  (sv->type.t & VT_BTYPE) == VT_PTR)
             size = 8;
+        else if ((sv->type.t & VT_BTYPE) == VT_STRUCT)
+            size = type_size(&sv->type, &align); /* (load: 1, 2, 4 or 8) */
         else
             size = 4;
-        if (size == 1 && reg >= 4)
-            size = 4;
 
+        /* (pecc: a byte in rsi, rdi or r8-r15 by its own name, not
+           the register's 32 bits, which `mov %1, (%0)` would all store) */
         if (modifier == 'b') {
-            if (reg >= 4)
-                pecc_error("cannot use byte register");
             size = 1;
         } else if (modifier == 'h') {
             if (reg >= 4)
@@ -1851,7 +1886,7 @@ ST_FUNC void subst_asm_operand(CString *add_str,
             reg = TOK_ASM_ah + reg;
             break;
         case 1:
-            reg = TOK_ASM_al + reg;
+            reg = reg >= 4 ? TOK_ASM_spl + reg - 4 : TOK_ASM_al + reg;
             break;
         case 2:
             reg = TOK_ASM_ax + reg;
@@ -1914,12 +1949,23 @@ ST_FUNC void asm_gen_code(ASMOperand *operands, int nb_operands,
                     load(op->reg, &sv);
                 } else if (i >= nb_outputs || op->is_rw) {
                     /* load value in register */
-                    load(op->reg, op->vt);
+                    SValue sv = asm_operand_bits(op->vt);
+                    load(op->reg, &sv);
                     if (op->is_llong) {
-                        SValue sv;
-                        sv = *op->vt;
-                        sv.c.i += 4;
-                        load(TREG_XDX, &sv);
+                        /* the upper half: a constant's, at the pointer kept
+                           in the frame, or in memory */
+                        if ((sv.r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST) {
+                            memcpy(&sv.c, (char *)&op->vt->c + 8, 8);
+                            load(TREG_XDX, &sv);
+                        } else if ((sv.r & VT_VALMASK) == VT_LLOCAL) {
+                            sv.r = (sv.r & ~VT_VALMASK) | VT_LOCAL | VT_LVAL;
+                            sv.type.t = VT_PTR;
+                            load(TREG_XDX, &sv);
+                            o(0x08528b48); /* mov 8(%rdx), %rdx */
+                        } else {
+                            sv.c.i += 8;
+                            load(TREG_XDX, &sv);
+                        }
                     }
                 }
             }
@@ -1937,16 +1983,23 @@ ST_FUNC void asm_gen_code(ASMOperand *operands, int nb_operands,
                         sv.type.t = VT_PTR;
                         load(out_reg, &sv);
 
-                        sv = *op->vt;
+                        sv = asm_operand_bits(op->vt);
                         sv.r = (sv.r & ~VT_VALMASK) | out_reg;
                         store(op->reg, &sv);
+                        if (op->is_llong) { /* mov %rdx, 8(out_reg) */
+                            g(0x48 | out_reg >> 3);
+                            g(0x89);
+                            g(0x50 | (out_reg & 7));
+                            if ((out_reg & 7) == 4)
+                                g(0x24);
+                            g(8);
+                        }
                     }
                 } else {
-                    store(op->reg, op->vt);
+                    SValue sv = asm_operand_bits(op->vt);
+                    store(op->reg, &sv);
                     if (op->is_llong) {
-                        SValue sv;
-                        sv = *op->vt;
-                        sv.c.i += 4;
+                        sv.c.i += 8;
                         store(TREG_XDX, &sv);
                     }
                 }
@@ -1973,7 +2026,7 @@ ST_FUNC void asm_clobber(uint8_t *clobber_regs, const char *str)
         !strcmp(str, "cc") ||
         !strcmp(str, "flags"))
         return;
-    reg = tok_alloc_const(str);
+    reg = tok_alloc_const(str + (*str == '%')); /* (gcc takes "%rax" too) */
     /* pecc, phase XS: vector and mask registers are taken and
        ignored: pecc keeps no value in them across an asm statement
        (asm_instr saves every register first) */

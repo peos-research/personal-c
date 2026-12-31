@@ -52,7 +52,10 @@ KNOWN=""
     opt/80_ir_vex_scalar opt/82_ir_vex_lift opt/87_ir_xmm15 opt/88_ir_leaf opt/90_has_attribute
     opt/111_atomic16 opt/112_isa_macros opt/113_ir_fsign opt/114_ir_fma opt/115_ir_carry
     opt/132_ir_vec_float opt/133_ir_vla opt/134_ir_vec_fminmax opt/135_ir_fcmp_scratch
-    opt/150_ir_x32 opt/151_ir_zmm opt/152_ir_mask_fold opt/153_ir_cold_call opt/154_ir_mask_chain"
+    opt/150_ir_x32 opt/151_ir_zmm opt/152_ir_mask_fold opt/153_ir_cold_call opt/154_ir_mask_chain
+    opt/166_folds opt/169_lane_forms opt/172_few_lanes opt/201_avx_builtins opt/202_vec_move_unaligned
+    opt/246_ymm_pressure opt/247_zmm_pressure opt/254_whole_xmm opt/257_ymm_calls opt/258_zmm_shapes
+    opt/259_small_stores opt/267_zmm_places"
 
 FAILS=$W/fails
 KNOWNS=$W/known
@@ -248,7 +251,7 @@ suite_slimcc() {
     cd "$TOP" || exit 2
 }
 
-OPTS="regs addr loops regvars inline stackshare index leafregs inplace rotate noreturn cold shortjmp checks inlinecalls inlinevoid merge fpregs inlinelocals vector ir irinline irvector irspec irprofile irshort irlayout irregs irsel irvex irloops irslp irleaf irmemv irjtab irstr irsplit irhint irguess irret irorder irwrap irsink irdispatch irrange"
+OPTS="regs addr loops regvars inline stackshare index leafregs inplace rotate noreturn cold shortjmp checks inlinecalls inlinevoid merge fpregs inlinelocals vector ir irinline irvector irspec irprofile irshort irlayout irregs irsel irvex irloops irslp irleaf irmemv irjtab irstr irsplit irhint irguess irret irorder irwrap irsink irdispatch irrange irjoin irborrow ircallers irinduct irreturns"
 # the flag sets, one a line ("-" is none)
 opt_sets() {
     all=""; for o in $OPTS; do all="$all -fopt-$o"; done
@@ -257,7 +260,8 @@ opt_sets() {
     for o in $OPTS; do printf '%s\n' "-fopt-$o"; done
     printf '%s\n' "-O2$all"
     for o in $OPTS; do printf '%s\n' "-O2 -fno-opt-$o"; done
-    printf '%s\n' "-O2$all -fopt-limit=0" "-O2 -fopt-range-trap"
+    printf '%s\n' "-O2$all -fopt-limit=0" "-O2 -fopt-range-trap" \
+        "-O2 -fno-opt-ircallers -fno-opt-irinduct -fno-opt-irreturns -fopt-range-trap"
 }
 # one test of tests/opt at every set (run by suite_opt, several at once)
 opt_one() {
@@ -316,17 +320,18 @@ suite_pc() {
     for f in run/*.pc; do
         n=$(basename "$f" .pc)
         o=$d/run-$n
+        s=$std; case $n in c23*) s=-std=gnu23 ;; esac   # c23NAME.pc is built as C23
         # pecc -c
         # shellcheck disable=SC2086
-        if "$PECC" $peccflags -c "$f" -o "$o.o" > "$o.msg" 2>&1 &&
+        if "$PECC" $peccflags $s -c "$f" -o "$o.o" > "$o.msg" 2>&1 &&
            "$PECC" -o "$o" "$o.o" "$d/pcrt-pecc.a" -lpthread -lm >> "$o.msg" 2>&1; then
             pc_built "$o.got" "$o"
         else cp "$o.msg" "$o.got"; fi
         exact "pc/run/$n (pecc -c)" "run/$n.expect" "$o.got"
         # pecc --to-c, then pecc -c
         # shellcheck disable=SC2086
-        if "$PECC" --to-c "$f" -o "$o-to.c" > "$o.msg" 2>&1 &&
-           "$PECC" $peccflags -c "$o-to.c" -o "$o-to.o" >> "$o.msg" 2>&1 &&
+        if "$PECC" --to-c $s "$f" -o "$o-to.c" > "$o.msg" 2>&1 &&
+           "$PECC" $peccflags $s -c "$o-to.c" -o "$o-to.o" >> "$o.msg" 2>&1 &&
            "$PECC" -o "$o-to" "$o-to.o" "$d/pcrt-pecc.a" -lpthread -lm >> "$o.msg" 2>&1; then
             pc_built "$o-to.got" "$o-to"
         else cp "$o.msg" "$o-to.got"; fi
@@ -334,9 +339,9 @@ suite_pc() {
         # CC -E, pecc --to-c, CC
         for cc in $ccs; do
             # shellcheck disable=SC2086
-            if $cc $std -E -idirafter "$TOP/ph" -x c "$f" -o "$o-$cc.i" > "$o.msg" 2>&1 &&
+            if $cc $s -E -idirafter "$TOP/ph" -x c "$f" -o "$o-$cc.i" > "$o.msg" 2>&1 &&
                "$PECC" --to-c "$o-$cc.i" -o "$o-$cc.c" >> "$o.msg" 2>&1 &&
-               $cc $cflags -o "$o-$cc" "$o-$cc.c" "$d/pcrt-$cc.a" -pthread -lm >> "$o.msg" 2>&1; then
+               $cc $cflags $s -o "$o-$cc" "$o-$cc.c" "$d/pcrt-$cc.a" -pthread -lm >> "$o.msg" 2>&1; then
                 pc_built "$o-$cc.got" "$o-$cc"
             else cp "$o.msg" "$o-$cc.got"; fi
             exact "pc/run/$n ($cc -E, pecc --to-c, $cc)" "run/$n.expect" "$o-$cc.got"

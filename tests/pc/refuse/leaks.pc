@@ -1,0 +1,116 @@
+/* Owners that no scope releases (PERSONALC.md 4.2), and values that end while
+ * something still borrows them (4.3): made in an argument of "...", kept in a
+ * variable whose type is not worked out, in a union, in memory. */
+#include <stddef.h>
+#include <stdio.ph>
+
+struct s { int v; };
+struct view { borrow int *p; };
+struct outer { struct view v; int n; };
+struct edit { borrow mut Slice<int> out; };
+struct arr { int a[4]; char name[8]; int m[2][2]; };
+union own { owned Option<struct s *> p; int i; };
+struct anonymous { int i; union { owned Option<struct s *> q; long l; }; };
+union within { struct { owned Option<struct s *> p; } s; long l; };
+typedef borrow int *lent;
+struct lents { lent a[2]; };
+safe owned struct s *mk(int v);
+safe struct arr made(void);
+safe struct view look(borrow int *p);
+safe int total(borrow Slice<int> s);
+int several(int n, ...);
+
+int variadic(void)
+{
+    owned struct s *a = mk(1);
+    return printf("%p %p\n", mk(2), move(a)) + several(1, mk(3));
+}
+int by_itself(void)
+{
+    __auto_type b = mk(1);
+    return 1;
+}
+int of_type(void)
+{
+    owned struct s *a = mk(1);
+    typeof(a) b = move(a);
+    return 1;
+}
+int a_view(void)
+{
+    struct view w = look(&made().a[1]);
+    return *w.p;
+}
+int its_borrow(void)
+{
+    borrow int *q = look(&made().a[1]).p;
+    return *q;
+}
+int before_the_call(int i)
+{
+    return total(subslice(made().a, i, 2)) + printf("%s\n", made().name) + made().m[i++][0];
+}
+int within_a_struct(void)
+{
+    owned struct s *a = mk(1);
+    struct view w = { .p = &a->v };
+    struct outer o = { .v = w };
+    release(a);
+    return *o.v.p;
+}
+int changed_behind(borrow mut Slice<int> s)
+{
+    borrow Slice<int> r = s;
+    struct edit e = { .out = s };
+    e.out[0] = 1;
+    return r[0];
+}
+int array_of_slices(void)
+{
+    Slice<int> t[1];
+    {
+        int x[2] = { 1 };
+        t[0] = x;
+    }
+    return t[0][1];
+}
+int array_of_borrows(void)
+{
+    int x = 1;
+    lent a[2] = { &x, &x };
+    struct lents b = { { &x, &x } };
+    return *a[0] + *b.a[1];
+}
+int allocated(void)
+{
+    owned Option<lent *> a = alloc(lent);
+    owned Option<Slice<borrow int *>> t = alloc_slice(borrow int *, 2);
+    return a == NULL && t == NULL;
+}
+int stored(borrow mut Slice<borrow int *> s, borrow mut lent *p)
+{
+    int x = 1;
+    s[0] = &x;
+    *p = &x;
+    return 0;
+}
+int no_value(void)
+{
+    borrow int *p;
+    return *p;
+}
+borrow int *nothing(borrow int *p)
+{
+    if (*p)
+        return;
+    return p;
+}
+int cleaned(void)
+{
+    __attribute__((cleanup(perror))) int x = 1;
+    [[gnu::__cleanup__(perror)]] int y = 1;
+    unsafe {
+        __attribute__((cleanup(perror))) int z = 1;
+    }
+    return x + y;
+}

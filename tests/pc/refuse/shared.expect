@@ -128,7 +128,7 @@ error: the owner this makes is never released
   --> refuse/shared.pc:48
    |
 48 |     share(y);
-   |     ^^^^^^^^^ made here and never stored
+   |     ^^^^^^^^ made here and never stored
    |
    = help: store it in a shared variable; it is released when that variable's scope ends
 

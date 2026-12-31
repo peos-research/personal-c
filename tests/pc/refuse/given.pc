@@ -1,0 +1,17 @@
+/* A Mutex or a Condvar is never given a value, by a declaration, an initializer, a call or a return. */
+#include <stddef.h>
+
+typedef Mutex<int> mtx;
+struct l { int id; mtx m; Condvar c; };
+static mtx gives(void) { return 3; }
+static int call(int (*f)(mtx)) { return f(3); }
+int all(void)
+{
+    struct l a = { 1, 5 };
+    mtx t[2] = { 1, 2 };
+    t[0] = 4;
+    *&a.m = 5;
+    mtx n = 5;
+    Condvar c = 6;
+    return 0;
+}

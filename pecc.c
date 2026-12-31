@@ -332,8 +332,8 @@ redo:
     }
 
     set_environment(s);
-    if (s->output_type == 0)
-        s->output_type = PECC_OUTPUT_EXE;
+    if (s->output_type == 0) /* (-M: a rule for each file, nothing linked) */
+        s->output_type = s->just_deps ? PECC_OUTPUT_OBJ : PECC_OUTPUT_EXE;
     ret = pecc_set_output_type(s, s->output_type);
     if (ppfp)
         s->ppfp = ppfp;
@@ -351,7 +351,8 @@ redo:
     /* OPTI_IRCALLERS: one file made more than once, into an object, or
        linked when it is the only one (static functions are known by
        name: two files' would be one); the first making quiet (its
-       warnings are the later one's) */
+       messages are the later one's: after an error another is made, with
+       no facts, that says them all, the warnings before the error too) */
     if (!callers && (s->output_type == PECC_OUTPUT_OBJ || s->output_type == PECC_OUTPUT_EXE
                      || s->output_type == PECC_OUTPUT_DLL)
         && !s->to_c && !s->option_r && !s->just_deps && s->nb_files > n
@@ -364,7 +365,7 @@ redo:
             callers = 1, callers_n = n, callers_round = 0;
     }
     if (callers == 1)
-        s->warn_none = 1;
+        s->warn_none = s->error_quiet = 1;
     ir_callers_begin(callers == 3 ? 0 : callers);
 #endif
 
@@ -399,7 +400,7 @@ redo:
         ;
     } else if (0 == ret && s->to_c) {
         if (s->gen_deps)
-            gen_makedeps(s, s->outfile && strcmp(s->outfile, "-") ? s->outfile
+            ret = gen_makedeps(s, s->outfile && strcmp(s->outfile, "-") ? s->outfile
                             : to_c_outputfile(first_file), s->deps_outfile);
     } else if (0 == ret) {
 #ifdef PECC_TARGET_X86_64
@@ -425,12 +426,18 @@ redo:
         if (!s->just_deps)
             ret = pecc_output_file(s, s->outfile);
         if (!ret && s->gen_deps)
-            gen_makedeps(s, s->outfile, s->deps_outfile);
+            ret = gen_makedeps(s, s->outfile, s->deps_outfile);
     }
 
 #ifdef PECC_TARGET_X86_64
     if (callers) { /* (the making failed) */
         ir_callers_begin(0);
+        if (callers == 1) {
+            callers = 3;
+            pecc_delete(s);
+            n = callers_n;
+            goto redo;
+        }
         callers = 0;
     }
 #endif
@@ -447,7 +454,9 @@ redo:
     pecc_delete(s);
     if (!done)
         goto redo;
-    if (ppfp)
-        pecc_fclose(ppfp);
+    if (ppfp && close_written(ppfp)) {
+        fprintf(stderr, "pecc: error: could not write the output of -E\n");
+        ret = 1;
+    }
     return ret;
 }

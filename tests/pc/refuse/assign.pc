@@ -42,6 +42,10 @@ void no_variable(owned struct name *v)
     *made() = (struct name){ 0 };
     made()->text = move(v->text);
 }
+void either(borrow mut struct name *a, borrow mut struct name *b, int c)
+{
+    (c ? a : b)->text = NULL;
+}
 
 void copies(borrow mut struct resolver *r, owned struct name *n)
 {

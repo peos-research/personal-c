@@ -1,0 +1,47 @@
+error: 'a' is used and moved in one expression, in no order
+  --> refuse/order.pc:13
+   |
+13 |     return both(&a->v, move(a));
+   |                  ^ C may compute this after it
+   |                        ---- moved here
+   |
+   = help: make it two statements: the one that uses 'a' first
+
+error: 'a' is used and released in one expression, in no order
+  --> refuse/order.pc:18
+   |
+18 |     return numbers(a->v, (release(a), 1));
+   |                    ^ C may compute this after it
+   |                           ------- released here
+   |
+   = help: make it two statements: the one that uses 'a' first
+
+error: 'a' is used and released in one expression, in no order
+  --> refuse/order.pc:23
+   |
+23 |     return numbers(*pick(a), (release(a), 1));
+   |                          ^ C may compute this after it
+   |                               ------- released here
+   |
+   = help: make it two statements: the one that uses 'a' first
+
+error: 'a' is used and released in one expression, in no order
+  --> refuse/order.pc:28
+   |
+28 |     return a->v + (release(a), 1);
+   |            ^ C may compute this after it
+   |                    ------- released here
+   |
+   = help: make it two statements: the one that uses 'a' first
+
+error: 'a' is used and released in one expression, in no order
+  --> refuse/order.pc:33
+   |
+33 |     return t[a->v & (release(a), 1)];
+   |              ^ C may compute this after it
+   |                      ------- released here
+   |
+   = help: make it two statements: the one that uses 'a' first
+
+pecc: 5 errors, nothing written
+exit 1

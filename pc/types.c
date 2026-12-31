@@ -32,12 +32,6 @@ bool type_is_ptr(const struct type *t)
     return t && (t->kind == TY_PTR || t->kind == TY_NULLPTR);
 }
 
-bool type_is_scalar(const struct type *t)
-{
-    return t && (t->kind == TY_INT || t->kind == TY_BOOL || t->kind == TY_FLOAT ||
-                 t->kind == TY_ENUM || t->kind == TY_PTR || t->kind == TY_NULLPTR);
-}
-
 struct type *type_func_of(struct type *t)
 {
     if (!t)
@@ -81,8 +75,9 @@ bool type_same(const struct type *a, const struct type *b)
     case TY_STRUCT:
     case TY_UNION:
     case TY_ENUM:
+        /* (one of another scope, not defined there, is taken as the same; two defined ones are not) */
         return a->tag == b->tag ||
-               (a->tag && b->tag && a->tag->name && b->tag->name &&
+               (a->tag && b->tag && a->tag->name && b->tag->name && !(a->tag->complete && b->tag->complete) &&
                 strcmp(a->tag->name, b->tag->name) == 0);
     case TY_PTR:
     case TY_ARRAY:
@@ -193,7 +188,7 @@ const char *type_c(const struct type *t, const char *name)
     return cdecl(t, name ? name : "");
 }
 
-const char *slice_elem_c(const struct type *t)
+static const char *elem_c(const struct type *t)
 {
     const struct type *e = t->base;
     if ((t->own == OWN_BORROW || t->own == OWN_NONE) && !e->is_const) {
@@ -204,7 +199,16 @@ const char *slice_elem_c(const struct type *t)
     return type_c(e, NULL);
 }
 
-/* prefix + the C spelling e as a name: "const int" "const_int", "Job *" "Job_p" */
+/* a slice's element as C names it, so that `*name` can follow (one that
+ * is written around its name, a pointer to a function or an array, in __typeof__) */
+const char *slice_elem_c(const struct type *t)
+{
+    const char *e = elem_c(t);
+    return strchr(e, '(') && strncmp(e, "__typeof", 8) ? fmt("__typeof__(%s)", e) : e;
+}
+
+/* prefix + the C spelling e as a name: "const int" "const_int", "Job *" "Job_p",
+ * "int (*)(int)" "int_l_p_r_l_int_r" */
 static const char *mangle(const char *prefix, const char *e)
 {
     char *m = xalloc(strlen(prefix) + strlen(e) * 2 + 16);
@@ -221,6 +225,11 @@ static const char *mangle(const char *prefix, const char *e)
                 *o++ = '_';
             *o++ = 'p';
             sep = true;
+        } else if (strchr("().", *p)) {
+            if (o[-1] != '_')
+                *o++ = '_';
+            *o++ = *p == '(' ? 'l' : *p == ')' ? 'r' : 'd';
+            sep = true;
         } else {
             sep = true;
         }
@@ -231,7 +240,7 @@ static const char *mangle(const char *prefix, const char *e)
 
 const char *slice_name(const struct type *t)
 {
-    return mangle("pc_slice_", slice_elem_c(t));
+    return mangle("pc_slice_", elem_c(t));
 }
 
 bool type_drops(const struct type *t)
@@ -264,19 +273,19 @@ bool type_is_borrow(const struct type *t)
 /* a borrowing struct (PERSONALC.md 4.3): one with a borrow among its
  * fields, in a struct or an array field at any depth (by value: a struct
  * cannot hold itself); mut: a borrow mut among them */
-static bool borrows1(const struct type *t, bool mut, int depth)
+static bool borrows1(const struct type *t, bool mut)
 {
-    if (!t || depth > 32)
+    if (!t)
         return false;
     if (t->kind == TY_ARRAY || t->kind == TY_MUTEX)
-        return borrows1(t->base, mut, depth + 1);
+        return (type_is_borrow(t->base) && (!mut || t->base->own == OWN_BORROW_MUT)) || borrows1(t->base, mut);
     if (t->kind != TY_STRUCT || !t->tag || !t->tag->complete)
         return false;
     for (int i = 0; i < t->tag->nfields; i++) {
         const struct type *f = t->tag->fields[i].type;
         if (type_is_borrow(f) && !f->guard && (!mut || f->own == OWN_BORROW_MUT))
             return true;
-        if (borrows1(f, mut, depth + 1))
+        if (borrows1(f, mut))
             return true;
     }
     return false;
@@ -284,12 +293,61 @@ static bool borrows1(const struct type *t, bool mut, int depth)
 
 bool type_borrows(const struct type *t)
 {
-    return borrows1(t, false, 0);
+    return borrows1(t, false);
 }
 
 bool type_borrows_mut(const struct type *t)
 {
-    return borrows1(t, true, 0);
+    return borrows1(t, true);
+}
+
+/* one value's type as another's for a function pointer or another
+ * declaration: C's type, and Personal C's words (owned, borrow, shared,
+ * Option) at every level, and an array parameter's length */
+bool type_match(const struct type *a, const struct type *b)
+{
+    if (!type_same(a, b))
+        return false;
+    if (!a || !b || a->kind == TY_UNKNOWN || b->kind == TY_UNKNOWN)
+        return true;
+    return a->own == b->own && a->optional == b->optional && a->guard == b->guard && a->fixed == b->fixed &&
+           (a->kind != TY_PTR || !a->base || !b->base || a->base->is_const == b->base->is_const) &&
+           type_words(a->base, b->base, false);
+}
+
+/* a function given to a function pointer: the same parameters and result,
+ * each with the same words (an owned parameter where the pointer lends one
+ * would release what it was lent) */
+bool type_func_match(const struct type *to, const struct type *from)
+{
+    if (to->nparams != from->nparams || to->variadic != from->variadic || to->oldstyle != from->oldstyle)
+        return false;
+    for (int i = 0; i < to->nparams; i++)
+        if (!type_match(to->params[i].type, from->params[i].type))
+            return false;
+    return type_match(to->base, from->base);
+}
+
+/* what a pointer or a slice reaches, given as another's (of one C type:
+ * type_same): its words the same at every level, or an owner would be read
+ * or stored as a raw pointer and a raw one as an owner. Only read (ro), an
+ * owner or a borrow may be seen as raw, and what is never NULL as Option. */
+bool type_words(const struct type *to, const struct type *from, bool ro)
+{
+    if (!to || !from || to == from || to->kind != from->kind)
+        return true;
+    if (to->kind == TY_FUNC)
+        return to->safe == from->safe ? !to->safe || type_func_match(to, from) : ro && !to->safe;
+    if (to->kind == TY_PTR || to->kind == TY_SLICE) {
+        if (ro && to->kind == TY_PTR && to->own == OWN_NONE && to->base->kind != TY_FUNC)
+            return true;
+        if (to->own != from->own || (to->own != OWN_NONE && to->optional != from->optional && !(ro && to->optional)))
+            return false;
+    }
+    if (to->kind == TY_ARRAY && to->arrlen != from->arrlen)
+        return false;                   /* indexed as if it were as long */
+    return (to->kind != TY_PTR && to->kind != TY_SLICE && to->kind != TY_ARRAY && to->kind != TY_MUTEX) ||
+           type_words(to->base, from->base, ro);
 }
 
 bool type_owns(const struct type *t)
@@ -305,17 +363,35 @@ bool type_owns(const struct type *t)
     return type_drops(t);
 }
 
+/* an owned slice whose elements are owners themselves: pointers or slices */
+bool type_owners(const struct type *t)
+{
+    return t->kind == TY_SLICE && t->own == OWN_OWNED && (t->base->kind == TY_PTR || t->base->kind == TY_SLICE) &&
+           type_owns(t->base);
+}
+
+/* the end of the name of what releases t (or its elements): how its slices' elements are
+ * released, which C's type does not say (Slice<T *> and Slice<owned Option<T *>> are one there) */
+static const char *of_owners(const struct type *t)
+{
+    while (t->kind == TY_ARRAY || t->kind == TY_MUTEX)
+        t = t->base;
+    return type_owners(t) ? fmt("_of_%s", release_name(t->base)) : "";
+}
+
 const char *drop_name(const struct type *st)
 {
+    if (st->kind == TY_SLICE)
+        return release_name(st);
     struct type *u = type_unqual(st);
     u->tdname = NULL;               /* one name for the struct, however it was reached */
-    return mangle(st->kind == TY_ARRAY ? "pc_drop_array_" : "pc_drop_", type_c(u, NULL));
+    return fmt("%s%s", mangle(st->kind == TY_ARRAY ? "pc_drop_array_" : "pc_drop_", type_c(u, NULL)), of_owners(st));
 }
 
 const char *release_name(const struct type *t)
 {
     if (t->kind == TY_SLICE)
-        return fmt("%s_release", slice_name(t));
+        return fmt("%s_release%s", slice_name(t), of_owners(t));
     if (type_is_thread(t))
         return "pc_release_thread";     /* joined (5.2) */
     if (t->kind == TY_PTR && t->own == OWN_SHARED)     /* the last owner drops and frees (4.6) */
@@ -510,9 +586,6 @@ static bool thread_ok(const struct type *t, int k, const char *path, struct thre
         }
         case TY_COND:
             return true;
-        case TY_THREAD:
-            what = "a Thread";
-            break;
         case TY_STRUCT:
         case TY_UNION:
             if (t->tag && t->tag->complete)
@@ -521,10 +594,7 @@ static bool thread_ok(const struct type *t, int k, const char *path, struct thre
             break;
         case TY_VOID:
             what = "void: what it holds is not known";
-            break;
-        case TY_FUNC:
-            what = "a function";
-            break;
+            break;                      /* (a Thread and a function are always behind a pointer: above) */
         }
     }
     if (why) {

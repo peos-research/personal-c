@@ -1,0 +1,20 @@
+0 8 0
+df9b5712ce8a464b 0 31 17 99 0 3
+2123456789abce27 5 59169 9 50 1 3
+10ceab896745235d 12 52772 -3 33 2 4
+3c23456789abce5f 17 46375 -11 27 2 6
+tls128(_mm_set1_epi32(77)) d1f90cb6880add51
+tls128(_mm_set1_epi32(5)) 9d9c58edbd305341
+_mm_and_ps(sse(x, y), _mm_castsi128_ps(_mm_setr_epi32(0, -1, -1, -1))) 82e8f5f562b65440
+cvt(z, x) 48ac92bab9832fd0
+cvt2(x, &f, &d) ddf5a8fba9ae680d
+_mm_unpackhi_pd(ssed(z, _mm_set1_pd(2)), z) 2d5122470fda7671
+tls256(a) d91c48eac182cb61
+tls256(b) d91c48eac182cb61
+tlsop(a, b) 432f0947d9a45ac2
+tlsf(_mm256_set1_ps(2.5f)) 682cf3b9d7492141
+tlsf(tp256) 682cf3b9d7492141
+tlsd(_mm256_set1_pd(3)) 4170409ac53338a1
+tlsd(_mm256_set1_pd(5)) e3a24988c1eee6c9
+callmany(a, (const V *)(m + 7)) 6ead30c440c406e3
+-404007330

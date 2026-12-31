@@ -49,16 +49,13 @@ static int xc_reg(IRIns *in, int k)
 {
     return (in->conv & IR_CONV_PN) ? xc_pn_args[k] : xc_args[k];
 }
-/* a relocation type for a place in the function's own section before it,
-   which pecc reaches without a relocation: addend is its offset */
-#define IR_REL_SECT (-1)
 
 /* the decoded instruction's kind */
 enum {
     XI_BAD, XI_NOP, XI_MOV, XI_MOVZX, XI_MOVSX, XI_LEA, XI_ALU, XI_TEST,
-    XI_NOT, XI_NEG, XI_MUL1, XI_DIV, XI_IDIV, XI_IMUL, XI_SHIFT, XI_CDQ, XI_CWDE,
+    XI_NEG, XI_MUL1, XI_DIV, XI_IDIV, XI_IMUL, XI_SHIFT, XI_CDQ,
     XI_PUSH, XI_POP, XI_CALL, XI_JMP, XI_JCC, XI_RET, XI_LEAVE, XI_SETCC,
-    XI_CMOV, XI_MOVS, XI_STOS, XI_BSWAP, XI_POPCNT, XI_LZCNT, XI_TZCNT, XI_CRC32, XI_BTX,
+    XI_CMOV, XI_MOVS, XI_BSWAP, XI_POPCNT, XI_LZCNT, XI_TZCNT, XI_CRC32, XI_BTX,
     /* SSE scalar */
     XI_MOVD_TO, XI_MOVD_FROM, XI_MOVQ_X, XI_MOVQ_XST, XI_MOVSF, XI_MOVSF_ST,
     XI_MOVAP, XI_FARITH, XI_CVTFF, XI_CVTSI2F, XI_CVTF2SI, XI_UCOMI,
@@ -122,7 +119,7 @@ typedef struct XDec {
 
 static int xd_byte(XDec *d, int *ok)
 {
-    if (d->pos >= d->end - d->base) {
+    if (d->pos >= d->end - d->base) {   /* cover: a function's code ends with a whole instruction */
         *ok = 0;
         return 0;
     }
@@ -708,29 +705,16 @@ static void xd_insn(XDec *d, XIns *x)
     x->size = osz;
 
 #define DONE(k) do { x->kind = (k); goto done; } while (0)
-    if (b <= 0x3f && (b & 7) <= 5) {
-        /* add or adc sbb and sub xor cmp, the six forms */
+    if (b <= 0x3f && ((b & 7) <= 1 || (b & 7) == 3)) {
+        /* add or adc sbb and sub xor cmp, the forms pecc makes */
         x->sub = b >> 3;
-        switch (b & 7) {
-        case 0: case 1:   /* r/m, r */
+        if ((b & 7) <= 1) {     /* r/m, r */
             x->size = (b & 1) ? osz : 1;
             reg = xd_modrm(d, x, &x->d, rex, &ok, 0);
             xd_reg(&x->s, XO_REG, reg);
-            break;
-        case 2: case 3:   /* r, r/m */
-            x->size = (b & 1) ? osz : 1;
+        } else {                /* r, r/m */
             reg = xd_modrm(d, x, &x->s, rex, &ok, 0);
             xd_reg(&x->d, XO_REG, reg);
-            break;
-        case 4:           /* al, imm8 */
-            x->size = 1;
-            xd_reg(&x->d, XO_REG, 0);
-            xd_immop(d, &x->s, 1, &ok);
-            break;
-        case 5:           /* eax, imm32 */
-            xd_reg(&x->d, XO_REG, 0);
-            xd_immop(d, &x->s, osz == 2 ? 2 : 4, &ok);
-            break;
         }
         if (!ok)
             return;
@@ -742,15 +726,9 @@ static void xd_insn(XDec *d, XIns *x)
         x->sub = xd_modrm(d, x, &x->d, rex, &ok, 0) & 7;
         xd_immop(d, &x->s, b == 0x81 ? (osz == 2 ? 2 : 4) : 1, &ok);
         DONE(XI_ALU);
-    case 0x84: case 0x85:
-        x->size = b == 0x84 ? 1 : osz;
+    case 0x85:
         reg = xd_modrm(d, x, &x->d, rex, &ok, 0);
         xd_reg(&x->s, XO_REG, reg);
-        DONE(XI_TEST);
-    case 0xa8: case 0xa9:
-        x->size = b == 0xa8 ? 1 : osz;
-        xd_reg(&x->d, XO_REG, 0);
-        xd_immop(d, &x->s, b == 0xa8 ? 1 : osz == 2 ? 2 : 4, &ok);
         DONE(XI_TEST);
     case 0x88: case 0x89:
         x->size = b == 0x88 ? 1 : osz;
@@ -787,8 +765,6 @@ static void xd_insn(XDec *d, XIns *x)
         xd_reg(&x->d, XO_REG, reg);
         x->ssize = 4;
         DONE(w ? XI_MOVSX : XI_MOV);
-    case 0x98:
-        DONE(XI_CWDE);
     case 0x99:
         DONE(XI_CDQ);
     case 0x90:
@@ -813,10 +789,6 @@ static void xd_insn(XDec *d, XIns *x)
         x->target = (int)xd_imm(d, 1, &ok);
         x->target += d->base + d->pos;
         DONE(XI_JMP);
-    case 0x68:
-        x->size = 8;
-        xd_immop(d, &x->s, 4, &ok);
-        DONE(XI_PUSH);
     case 0x6a:
         x->size = 8;
         xd_immop(d, &x->s, 1, &ok);
@@ -826,7 +798,7 @@ static void xd_insn(XDec *d, XIns *x)
         xd_reg(&x->d, XO_REG, reg);
         xd_immop(d, &x->s2, b == 0x69 ? (osz == 2 ? 2 : 4) : 1, &ok);
         DONE(XI_IMUL);
-    case 0xc0: case 0xc1: case 0xd0: case 0xd1: case 0xd2: case 0xd3:
+    case 0xc0: case 0xc1: case 0xd2: case 0xd3:
         x->size = (b & 1) ? osz : 1;
         x->sub = xd_modrm(d, x, &x->d, rex, &ok, 0) & 7;
         if (x->sub == XS_RCL || x->sub == XS_RCR || x->sub == 6)
@@ -835,10 +807,7 @@ static void xd_insn(XDec *d, XIns *x)
             x->sub = XS_SHL;
         if (b <= 0xc1)
             xd_immop(d, &x->s, 1, &ok);
-        else if (b <= 0xd1) {
-            memset(&x->s, 0, sizeof x->s);
-            x->s.kind = XO_IMM, x->s.imm = 1;
-        } else
+        else
             xd_reg(&x->s, XO_REG, 1); /* %cl */
         DONE(XI_SHIFT);
     case 0xf6: case 0xf7:
@@ -848,7 +817,6 @@ static void xd_insn(XDec *d, XIns *x)
         case 0:
             xd_immop(d, &x->s, b == 0xf6 ? 1 : osz == 2 ? 2 : 4, &ok);
             DONE(XI_TEST);
-        case 2: DONE(XI_NOT);
         case 3: DONE(XI_NEG);
         case 4:
             if (b == 0xf7)
@@ -869,21 +837,12 @@ static void xd_insn(XDec *d, XIns *x)
             x->size = 8;
             DONE(XI_JMP);
         }
-        if (reg == 6) {
-            x->size = 8;
-            DONE(XI_PUSH);
-        }
         return;
     case 0xa4: case 0xa5:
         /* rep movs, or one movs (pecc's copy of a small struct) */
         x->rep = pf3;
         x->size = b == 0xa4 ? 1 : osz;
         DONE(XI_MOVS);
-    case 0xaa: case 0xab:
-        if (!pf3)
-            return;
-        x->size = b == 0xaa ? 1 : osz;
-        DONE(XI_STOS);
     case 0x0f:
         goto two;
     }
@@ -1024,18 +983,13 @@ two_b:
         reg = xd_modrm(d, x, &x->d, rex, &ok, 1);
         xd_reg(&x->s, XO_XMM, reg);
         DONE(XI_MOVSF_ST);
-    case 0x28: case 0x29:
+    case 0x28:
         if (pf2 || pf3)
             return;
-        if (b == 0x28) {
-            reg = xd_modrm(d, x, &x->s, rex, &ok, 1);
-            xd_reg(&x->d, XO_XMM, reg);
-        } else {
-            reg = xd_modrm(d, x, &x->d, rex, &ok, 1);
-            xd_reg(&x->s, XO_XMM, reg);
-        }
-        /* only register to register: a 16-byte move to memory is vector code */
-        if (x->s.kind != XO_XMM || x->d.kind != XO_XMM)
+        reg = xd_modrm(d, x, &x->s, rex, &ok, 1);
+        xd_reg(&x->d, XO_XMM, reg);
+        /* only register to register: a 16-byte load is vector code */
+        if (x->s.kind != XO_XMM)
             return;
         DONE(XI_MOVAP);
     case 0x58: case 0x59: case 0x5c: case 0x5e: case 0x5d: case 0x5f: case 0x51:
@@ -1132,7 +1086,7 @@ two_b:
     return;
 done:
 #undef DONE
-    if (!ok) {
+    if (!ok) {      /* cover: a function's code ends with a whole instruction */
         x->kind = XI_BAD;
         return;
     }
@@ -1151,7 +1105,7 @@ done:
     }
     if (pf2 && x->kind < XI_MOVD_TO && x->kind != XI_CRC32)
         x->kind = XI_BAD;
-    if (pf3 && x->kind < XI_MOVD_TO && x->kind != XI_MOVS && x->kind != XI_STOS
+    if (pf3 && x->kind < XI_MOVD_TO && x->kind != XI_MOVS
         && x->kind != XI_POPCNT && x->kind != XI_LZCNT && x->kind != XI_TZCNT)
         x->kind = XI_BAD;
     if (vex >= 0 && (x->kind < XI_MOVD_TO || x->kind > XI_CVTP || !xd_vex_ok(x, vex)))
@@ -1292,8 +1246,8 @@ static int xl_imm(XLift *L, XOp *o)
     XRel *r = o->imm_size ? xl_rel_at(L, o->imm_at) : NULL;
     in.op = IR_CONST, in.t = IRT_I64, in.imm = o->imm;
     if (r) {
-        if (o->imm_size != 4 && o->imm_size != 8) {
-            ir_fail(L->f, "relocation on a short immediate");
+        if (o->imm_size != 4 || r->type != R_X86_64_TPOFF32) {  /* cover: the one the generator makes in an immediate */
+            ir_fail(L->f, "relocation on an immediate");
             return 0;
         }
         in.rel.type = r->type, in.rel.sym = r->sym, in.rel.addend = r->addend;
@@ -1315,7 +1269,7 @@ static int xl_addr(XLift *L, XIns *x, XOp *o, IRAddr *m)
             /* local-exec TLS: %fs:sym@tpoff */
             XRel *r = xl_rel_at(L, o->disp_at);
             if (r) {
-                if (r->type != R_X86_64_TPOFF32) {
+                if (r->type != R_X86_64_TPOFF32) {  /* cover: the one gen_modrm_impl makes there */
                     ir_fail(L->f, "relocation on %fs: displacement");
                     return 0;
                 }
@@ -1327,17 +1281,9 @@ static int xl_addr(XLift *L, XIns *x, XOp *o, IRAddr *m)
     if (o->rip) {
         XRel *r = xl_rel_at(L, o->disp_at);
         m->kind = IRA_SYM;
-        if (!r) {
-            /* code or data of this section before the function, which
-               pecc reaches without a relocation: the section offset */
-            int t = x->at + x->len + (int)o->disp;
-            if (t >= L->base && t < L->end) {
-                ir_fail(L->f, "rip-relative into the function itself");
-                return 0;
-            }
-            m->rel.type = IR_REL_SECT, m->rel.sym = 0, m->rel.addend = t;
-            m->disp = 0;
-            return 1;
+        if (!r) {       /* cover: the code generator makes one with each (greloca) */
+            ir_fail(L->f, "rip-relative without a relocation");
+            return 0;
         }
         m->rel.type = r->type, m->rel.sym = r->sym;
         /* the place referred to, from the symbol: what the instruction's
@@ -1346,7 +1292,7 @@ static int xl_addr(XLift *L, XIns *x, XOp *o, IRAddr *m)
         m->disp = 0;
         return 1;
     }
-    if (xl_rel_at(L, o->disp_at) && o->base != -1) {
+    if (xl_rel_at(L, o->disp_at) && o->base != -1) {    /* cover: symbols are reached by rip or %fs */
         ir_fail(L->f, "relocation on a displacement");
         return 0;
     }
@@ -1354,7 +1300,7 @@ static int xl_addr(XLift *L, XIns *x, XOp *o, IRAddr *m)
         ir_fail(L->f, "absolute address");
         return 0;
     }
-    if (o->index == XR_RSP || o->index == XR_RBP) {
+    if (o->index == XR_RSP || o->index == XR_RBP) {     /* cover: an index is a value's register */
         ir_fail(L->f, "rsp or rbp as an index");
         return 0;
     }
@@ -1458,7 +1404,7 @@ static int xl_src(XLift *L, XIns *x, XOp *o, int size)
     case XO_REG:
         if (o->reg == XR_RSP && size == 8)
             return xl_sp(L);
-        if (o->reg == XR_RSP || o->reg == XR_RBP) {
+        if (o->reg == XR_RSP || o->reg == XR_RBP) {     /* cover: a value is in neither */
             ir_fail(L->f, "rsp or rbp as an operand");
             return 0;
         }
@@ -1479,7 +1425,7 @@ static void xl_dst(XLift *L, XIns *x, XOp *o, int size, int v)
         xl_store(L, x, o, size * 8, v);
         return;
     }
-    if (o->kind != XO_REG || o->reg == XR_RSP || o->reg == XR_RBP) {
+    if (o->kind != XO_REG || o->reg == XR_RSP || o->reg == XR_RBP) {    /* cover: a value is in neither */
         ir_fail(L->f, "destination");
         return;
     }
@@ -1497,8 +1443,8 @@ static void xl_flags(XLift *L, int kind, int a, int b, int w, int r)
 }
 
 /* the carry flag as a 1/0 value of w bits: after an add, the sum below an
-   operand; after a sub or cmp, the first operand below the second; after
-   a logic operation 0; 0 (no value) when not modelled */
+   operand; after a sub or cmp, the first operand below the second; 0 (no
+   value) when not modelled */
 static int xl_carry(XLift *L, int w)
 {
     IRIns in = { 0 };
@@ -1512,8 +1458,6 @@ static int xl_carry(XLift *L, int w)
     case XF_SUBF:
         in.a = L->fl.a, in.b = L->fl.b;
         return xl_emit(L, &in);
-    case XF_LOGIC:
-        return xl_const(L, 0);
     }
     return 0;
 }
@@ -1545,24 +1489,17 @@ static int xl_cond(XLift *L, int cc)
 {
     static const signed char sub_cc[16] = {
         -1, -1, IRC_ULT, IRC_UGE, IRC_EQ, IRC_NE, IRC_ULE, IRC_UGT,
-        -2, -3, -1, -1, IRC_SLT, IRC_SGE, IRC_SLE, IRC_SGT };
+        -1, -1, -1, -1, IRC_SLT, IRC_SGE, IRC_SLE, IRC_SGT };
     static const signed char fp_cc[16] = {
         -1, -1, IRF_ULT, IRF_OGE, IRF_UEQ, IRF_ONE, IRF_ULE, IRF_OGT,
         -1, -1, IRF_UNO, IRF_ORD, -1, -1, -1, -1 };
     IRIns in = { 0 };
-    int w = L->fl.w, zero;
+    int w = L->fl.w;
     in.t = IRT_I64, in.w = w;
     switch (L->fl.kind) {
     case XF_SUBF:
         if (sub_cc[cc] >= 0) {
             in.op = IR_ICMP, in.cc = sub_cc[cc], in.a = L->fl.a, in.b = L->fl.b;
-            return xl_emit(L, &in);
-        }
-        if (sub_cc[cc] == -2 || sub_cc[cc] == -3) {
-            /* s, ns: the sign of the difference */
-            zero = xl_const(L, 0);
-            in.op = IR_ICMP, in.cc = sub_cc[cc] == -2 ? IRC_SLT : IRC_SGE;
-            in.a = xl_op(L, IR_SUB, w, IRT_I64, L->fl.a, L->fl.b, 0), in.b = zero;
             return xl_emit(L, &in);
         }
         if (cc == 0 || cc == 1) {
@@ -1602,8 +1539,6 @@ static int xl_cond(XLift *L, int cc)
         switch (cc) {
         case 4: c = IRC_EQ; break;
         case 5: c = IRC_NE; break;
-        case 8: c = IRC_SLT; break;
-        case 9: c = IRC_SGE; break;
         }
         if (L->fl.kind == XF_LOGIC)
             switch (cc) {
@@ -1724,7 +1659,7 @@ static void xl_vex(XLift *L, XIns *x)
             return;
         }
         if (x->s.kind == XO_MEM && ((x->vmap == 3 && (x->vopc == 0x18 || x->vopc == 0x38))
-                                    || xv_regonly(x->vmap, x->vopc, x->vpp))) {
+                                    || xv_regonly(x->vmap, x->vopc, x->vpp))) {     /* cover: vgen loads it before */
             ir_fail(f, "a VEX instruction reading less memory than its width");
             return;
         }
@@ -1738,7 +1673,7 @@ static void xl_vex(XLift *L, XIns *x)
         return;
     case XW_FMA: case XW_BLENDV: {
         /* (scalar FMA forms read less memory: 99, 9b, 9d, 9f, a9, ..., bf) */
-        if (x->s.kind == XO_MEM && x->vcls == XW_FMA && (x->vopc & 1) && (x->vopc & 15) >= 9) {
+        if (x->s.kind == XO_MEM && x->vcls == XW_FMA && (x->vopc & 1) && (x->vopc & 15) >= 9) {  /* cover: vgen loads it before */
             ir_fail(f, "a VEX instruction reading less memory than its width");
             return;
         }
@@ -1755,7 +1690,7 @@ static void xl_vex(XLift *L, XIns *x)
         return;
     }
     case XW_UN: case XW_SHI:
-        if (x->s.kind == XO_MEM && x->vmap == 1 && x->vopc == 0x5a && x->vpp == 0) {
+        if (x->s.kind == XO_MEM && x->vmap == 1 && x->vopc == 0x5a && x->vpp == 0) {    /* cover: vgen loads it before */
             ir_fail(f, "a VEX instruction reading less memory than its width");
             return;
         }
@@ -1767,7 +1702,7 @@ static void xl_vex(XLift *L, XIns *x)
             xl_wr(L, XV_X + x->d.reg, xl_vop(L, x, x->vcls, IRT_V, vw, 0, b));
             return;
         }
-        if (x->s.kind == XO_MEM && x->vmap == 2 && x->vopc != 0x1c && x->vopc != 0x1d && x->vopc != 0x1e) {
+        if (x->s.kind == XO_MEM && x->vmap == 2 && x->vopc != 0x1c && x->vopc != 0x1d && x->vopc != 0x1e) {    /* cover: vgen loads it before */
             ir_fail(f, "a VEX instruction reading less memory than its width");
             return;
         }
@@ -1776,7 +1711,7 @@ static void xl_vex(XLift *L, XIns *x)
         xl_wr(L, XV_X + (x->vcls == XW_SHI ? x->vvvv : x->d.reg), v);
         return;
     case XW_BC128:
-        if (x->s.kind != XO_MEM || !x->vL) {
+        if (x->s.kind != XO_MEM || !x->vL) {    /* cover: the instruction has no other form */
             ir_fail(f, "a 128-bit broadcast not from memory");
             return;
         }
@@ -1800,14 +1735,14 @@ static void xl_vex(XLift *L, XIns *x)
         xl_wr(L, XV_X + x->d.reg, v);
         return;
     case XW_ST:
-        if (x->s.kind != XO_MEM) {
+        if (x->s.kind != XO_MEM) {      /* cover: moves of registers are loads (28, 6f) */
             ir_fail(f, "a VEX store between registers");
             return;
         }
         xl_store(L, x, &x->s, vw, xl_rd(L, XV_X + x->d.reg));
         return;
     case XW_TOGPR:
-        if (x->s.kind != XO_XMM) {
+        if (x->s.kind != XO_XMM) {      /* cover: the instructions have no other form */
             ir_fail(f, "a VEX instruction to a general register from memory");
             return;
         }
@@ -1815,7 +1750,7 @@ static void xl_vex(XLift *L, XIns *x)
         xl_wr(L, x->d.reg, v);
         return;
     case XW_EXTR:
-        if (x->s.kind != XO_REG || x->s.reg == XR_RSP || x->s.reg == XR_RBP) {
+        if (x->s.kind != XO_REG || x->s.reg == XR_RSP || x->s.reg == XR_RBP) {  /* cover: vgen's are to a value's register */
             ir_fail(f, "a VEX extract to memory");
             return;
         }
@@ -1823,7 +1758,7 @@ static void xl_vex(XLift *L, XIns *x)
         xl_wr(L, x->s.reg, v);
         return;
     case XW_INS:
-        if (x->s.kind != XO_REG || x->s.reg == XR_RSP || x->s.reg == XR_RBP) {
+        if (x->s.kind != XO_REG || x->s.reg == XR_RSP || x->s.reg == XR_RBP) {  /* cover: vgen's are of a value's register */
             ir_fail(f, "a VEX insert from memory");
             return;
         }
@@ -1831,7 +1766,7 @@ static void xl_vex(XLift *L, XIns *x)
         xl_wr(L, XV_X + x->d.reg, v);
         return;
     case XW_EXTR128:
-        if (x->s.kind != XO_XMM) {
+        if (x->s.kind != XO_XMM) {      /* cover: vgen's are to a register */
             ir_fail(f, "vextracti128 to memory");
             return;
         }
@@ -1855,7 +1790,7 @@ static void xl_vex(XLift *L, XIns *x)
             xl_wr(L, XV_X + x->d.reg, xl_vop(L, x, XW_UN, IRT_V, 128, 0, xl_rd(L, XV_X + x->s.reg)));
         return;
     case XW_MOVQ_ST:
-        if (x->s.kind != XO_MEM) {
+        if (x->s.kind != XO_MEM) {      /* cover: between registers it is f3 0f 7e */
             ir_fail(f, "vmovq between registers (d6)");
             return;
         }
@@ -1874,20 +1809,20 @@ static void xl_vex(XLift *L, XIns *x)
         IRIns in = { 0 };
         int st = x->vmap == 1 || (x->vopc & 2);
         if (x->vmap == 1) {
-            if (x->s.kind != XO_XMM || x->vL) {
+            if (x->s.kind != XO_XMM || x->vL) {     /* cover: the instruction has no other form */
                 ir_fail(f, "maskmovdqu of memory");
                 return;
             }
             in.a = xl_rd(L, XV_X + x->s.reg), in.b = xl_rd(L, XV_X + x->d.reg), in.c = xl_rd(L, 7);
         } else {
             IRIns ad = { 0 };
-            if (x->s.kind != XO_MEM || x->s.fs) {
+            if (x->s.kind != XO_MEM || x->s.fs) {   /* cover: vgen's are through a register */
                 ir_fail(f, "a masked move not of memory");
                 return;
             }
             if (!xl_addr(L, x, &x->s, &ad.m))
                 return;
-            if (ad.m.kind == IRA_SP) {
+            if (ad.m.kind == IRA_SP) {      /* cover: vgen's are through a register */
                 ir_fail(f, "a masked move at the stack pointer");
                 return;
             }
@@ -1948,8 +1883,8 @@ static int xf_bits(int k, int L)
     return k == 'v' ? 128 << L : k == 'h' ? (L ? 64 << L : 128) : k == 'y' ? 256 : k == 'z' ? 512 : 128;
 }
 
-/* An EVEX instruction or one of mask registers (xd_form). An operand in
-   memory is a load of what the instruction reads there before it; what
+/* An EVEX instruction or one of mask registers (xd_form). What is moved
+   from memory whole is a load; what
    writes memory a store after it; with a mask, one IR_VMASK (gathers,
    scatters, masked moves, expanding loads, compressing stores: only the
    elements the mask selects are read or written). The destination's old
@@ -1964,7 +1899,7 @@ static void xl_evex(XLift *L, XIns *x)
     int move, full, nt;
     xf_get(&o, x->vrow);
     n = xf_unit(&o.v, x->vL, x->vW, x->vb);
-    if ((xf_isv(o.R) && x->d.reg >= 16) || (xf_isv(o.V) && x->s2.reg >= 16) || (xf_isv(o.M) && !mem && x->s.reg >= 16)) {
+    if ((xf_isv(o.R) && x->d.reg >= 16) || (xf_isv(o.V) && x->s2.reg >= 16) || (xf_isv(o.M) && !mem && x->s.reg >= 16)) {    /* cover: vgen has the first 16 */
         ir_fail(f, "a register of xmm16-31 in the one-pass code");
         return;
     }
@@ -1989,11 +1924,9 @@ static void xl_evex(XLift *L, XIns *x)
     if (full && !mem) {
         int from = o.dst == 'R' ? x->s.reg : x->d.reg, to = o.dst == 'R' ? x->d.reg : x->s.reg;
         v = xl_rd(L, XV_X + from);
-        if (x->vL < 2) {
-            /* (the register's rest cleared: vmovdqa) */
-            in.op = IR_VOP, in.t = IRT_V, in.w = vl, in.b = v;
-            in.imm = 0x6f | 1 << 8 | 1 << 10 | (int64_t)x->vL << 12 | (int64_t)XW_UN << 14;
-            v = xl_emit(L, &in);
+        if (x->vL < 2) {        /* cover: vgen's of 128 and 256 bits are VEX's */
+            ir_fail(f, "an EVEX move of 128 or 256 bits");
+            return;
         }
         xl_wr(L, XV_X + to, v);
         return;
@@ -2008,21 +1941,13 @@ static void xl_evex(XLift *L, XIns *x)
     }
     /* non-temporal moves (vmovntps, vmovntdq, vmovntdqa): themselves again */
     nt = (map == 1 && (opc == 0x2b || opc == 0xe7)) || (map == 2 && opc == 0x2a) || xe_pack(map, opc);
-    if (mem && !x->vk && map == 1 && pp >= 2 && (opc == 0x10 || opc == 0x11)) {
-        /* vmovss, vmovsd */
-        if (opc == 0x10)
-            xl_wr(L, XV_X + x->d.reg, xl_load(L, x, &x->s, 8 * n, IRT_F64));
-        else
-            xl_store(L, x, &x->s, 8 * n, xl_rd(L, XV_X + x->d.reg));
-        return;
-    }
     if (mem && !x->vk && !x->vb && map == 2 && (opc == 0x1a || opc == 0x1b || opc == 0x5a || opc == 0x5b)) {
         /* 16 or 32 bytes in memory to every such part: the load, and a
            shuffle of its parts (vshuff32x4 and the others) */
         in.a = in.b = xl_load(L, x, &x->s, 8 * n, IRT_V);
         x->vrow = vec_form_find(1, 3, 1, x->vW, opc & 0x40 ? 0x43 : 0x23, 0, 0);
         x->vmap = 3, x->vopc = opc & 0x40 ? 0x43 : 0x23, x->vimm = n == 32 ? 0x44 : 0;
-        if (x->vrow < 0 || !xf_get(&o, x->vrow)) {
+        if (x->vrow < 0 || !xf_get(&o, x->vrow)) {      /* cover: the table has both rows */
             ir_fail(f, "no shuffle of 128-bit parts");
             return;
         }
@@ -2034,7 +1959,7 @@ static void xl_evex(XLift *L, XIns *x)
         /* one IR_VMASK */
         IRIns ad = { 0 };
         XOp ao = x->s;
-        if (o.V || x->vb || x->s.fs || !xf_isv(o.R)) {
+        if (o.V || x->vb || x->s.fs || !xf_isv(o.R)) {  /* cover: vgen loads an operand before */
             ir_fail(f, "a masked instruction with an operand in memory");
             return;
         }
@@ -2042,7 +1967,7 @@ static void xl_evex(XLift *L, XIns *x)
             ao.index = -1, ao.scale = 1;
         if (!xl_addr(L, x, &ao, &ad.m))
             return;
-        if (ad.m.kind == IRA_SP) {
+        if (ad.m.kind == IRA_SP) {      /* cover: vgen's are through a register */
             ir_fail(f, "a masked move at the stack pointer");
             return;
         }
@@ -2052,7 +1977,7 @@ static void xl_evex(XLift *L, XIns *x)
         if (x->vk)
             in.k = xl_rdk(L, x->vk);
         if (o.mr == 'X') {
-            if (x->s.index >= 16) {
+            if (x->s.index >= 16) {     /* cover: vgen has the first 16 */
                 ir_fail(f, "a register of xmm16-31 in the one-pass code");
                 return;
             }
@@ -2074,14 +1999,6 @@ static void xl_evex(XLift *L, XIns *x)
         return;
     }
     in.op = IR_VOP, in.imm = xe_imm(x, &o, XW_E);
-    if (o.R && o.V && map == 1 && pp <= 1 && !x->vk && !x->vb && !mem && x->s.reg == x->s2.reg && xf_isv(o.R)
-        && (opc == 0xef || opc == 0x57 || (opc >= 0xf8 && opc <= 0xfb))) {
-        /* zero, whatever the register held: a VEX vpxor of 128 bits */
-        in.t = IRT_V, in.w = vl;
-        in.imm = 0xef | 1 << 8 | 1 << 10 | (int64_t)XW_ZERO << 14;
-        xl_wr(L, XV_X + x->d.reg, xl_emit(L, &in));
-        return;
-    }
     /* the operands */
     if (o.V && o.dst != 'V')
         in.a = xf_isv(o.V) ? xl_rd(L, XV_X + x->s2.reg) : xl_rdk(L, x->s2.reg);
@@ -2092,23 +2009,15 @@ static void xl_evex(XLift *L, XIns *x)
         in.a = xl_rdk(L, x->d.reg);
     if (src == 'R')
         in.b = xf_isv(o.R) ? xl_rd(L, XV_X + x->d.reg) : o.R == 'k' ? xl_rdk(L, x->d.reg) : 0;
-    else if (mem) {
-        if (x->vb || !xf_isv(o.M)) {
-            ir_fail(f, "an EVEX instruction's operand in memory");
-            return;
-        }
-        if (n >= 16)
-            in.b = xl_load(L, x, &x->s, 8 * n, IRT_V);
-        else if (n >= 4)
-            in.b = xl_load(L, x, &x->s, 8 * n, IRT_F64);
-        else
-            ir_fail(f, "an EVEX instruction's operand of 8 or 16 bits in memory");
+    else if (mem) {     /* cover: vgen loads it before, by a move */
+        ir_fail(f, "an EVEX instruction's operand in memory");
+        return;
     } else if (xf_isv(o.M))
         in.b = xl_rd(L, XV_X + x->s.reg);
     else if (o.M == 'k')
         in.b = xl_rdk(L, x->s.reg);
     else {
-        if (x->s.reg == XR_RSP || x->s.reg == XR_RBP) {
+        if (x->s.reg == XR_RSP || x->s.reg == XR_RBP) {     /* cover: a value is in neither */
             ir_fail(f, "rsp or rbp as an operand");
             return;
         }
@@ -2148,7 +2057,7 @@ static void xl_evex(XLift *L, XIns *x)
     }
     if (!xf_isv(dk)) {
         in.t = IRT_I64, in.w = x->vW && !(map == 1 && opc == 0x93 && pp == 1) ? 64 : 32;
-        if (dr == XR_RSP || dr == XR_RBP) {
+        if (dr == XR_RSP || dr == XR_RBP) {     /* cover: a value is in neither */
             ir_fail(f, "rsp or rbp as an operand");
             return;
         }
@@ -2332,7 +2241,8 @@ static int xv_whole(IRFunc *f, int v, unsigned char *seen)
     case IR_FMUL: opc = 0x59; break;
     case IR_FSUB: opc = 0x5c; break;
     case IR_FDIV: opc = 0x5e; break;
-    default: return 0;
+    default:        /* cover: the floating operations of two operands are above */
+        return 0;
     }
     memset(seen, 0, f->nvals + 1);
     if (!xv_known(f, d->a, seen))
@@ -2349,7 +2259,9 @@ static void xv_check_fail(IRFunc *f, IRIns *in)
 {
     static char why[128];
     const char *o = xv_unk >= 0 && xv_unk < IR_OPCOUNT ? ir_opname[xv_unk] : "?";
-    if (in->op == IR_VOP)
+    if (!in || in->op == IR_CALL)
+        snprintf(why, sizeof why, "a vector %s that a scalar operation wrote (%s)", in ? "argument" : "result", o);
+    else if (in->op == IR_VOP)
         snprintf(why, sizeof why, "a vector instruction reads a register a scalar operation wrote (%s; map %d pp %d opcode %02x)",
                  o, (int)(in->imm >> 8 & 3), (int)(in->imm >> 10 & 3), (int)(in->imm & 255));
     else
@@ -2357,17 +2269,41 @@ static void xv_check_fail(IRFunc *f, IRIns *in)
     ir_fail(f, why);
 }
 
-/* IR.15: after the lifting, each vector instruction's operands and each
-   vector store's value are such values; else the function stays as it was */
-static void xv_check(IRFunc *f)
+/* v, read whole by in (NULL: a return): such a value, or the scalar
+   operations found under it made whole; else the function stays as it was */
+static void xv_check_whole(IRFunc *f, IRIns *in, int v, unsigned char *seen)
+{
+    int n;
+    v = ir_res(f, v);
+    if (!v || f->v[v].t == IRT_I64 || f->v[v].t == IRT_K)
+        return;
+    /* (each made whole while there is one: the count bounds the tries) */
+    for (n = 0; n < 64; n++) {
+        memset(seen, 0, f->nvals + 1);
+        if (xv_known(f, v, seen))
+            return;
+        if (!xv_whole(f, xv_unkv, seen))
+            break;
+    }
+    xv_check_fail(f, in);
+}
+
+/* IR.15: after the lifting, each vector instruction's operands, each
+   vector store's value, each vector argument of a call and, with retv, what
+   the function returns are such values; else the function stays as it was */
+static void xv_check(IRFunc *f, int retv)
 {
     unsigned char *seen = pecc_malloc(f->nvals + 1);
     int i, j;
     for (i = 0; i < f->nblocks && !f->fail; i++)
-        for (j = 0; j < f->b[i].nins && !f->fail; j++) {
-            IRIns *in = &f->b[i].ins[j];
-            int ops[2], k, n;
-            ops[0] = ops[1] = 0;
+        for (j = 0; j < f->b[i].nins + 1 && !f->fail; j++) {
+            IRIns *in = j < f->b[i].nins ? &f->b[i].ins[j] : NULL;
+            int ops[8] = { 0 }, k;
+            if (!in) {
+                if (retv && f->b[i].term == IRT_RET)
+                    xv_check_whole(f, NULL, f->b[i].ret[2], seen);
+                continue;
+            }
             if (in->op == IR_VOP && (xv_lanewise(in) || xv_scalarform(in)))
                 continue;   /* (its readers: xv_known) */
             if (in->op == IR_VOP) {
@@ -2389,24 +2325,15 @@ static void xv_check(IRFunc *f)
                     ops[1] = in->b;
             } else if (in->op == IR_VMASK)
                 ops[0] = in->a, ops[1] = in->b;
-            for (k = 0; k < 2; k++) {
-                int v = ir_res(f, ops[k]);
-                if (!v || f->v[v].t == IRT_I64 || f->v[v].t == IRT_K)
-                    continue;
-                /* (each scalar operation found under it made whole, while
-                   there is one: the count bounds the tries) */
-                for (n = 0; n < 64; n++) {
-                    memset(seen, 0, f->nvals + 1);
-                    if (xv_known(f, v, seen))
-                        break;
-                    if (!xv_whole(f, xv_unkv, seen)) {
-                        n = 64;
-                        break;
-                    }
-                }
-                if (n >= 64)
-                    xv_check_fail(f, in);
+            else if (in->op == IR_CALL) {
+                /* (the arguments that are vectors) */
+                for (k = 0; k < 8; k++)
+                    if (in->objlo >> k & 1)
+                        ops[k] = in->aux[(in->conv & IR_CONV_PN ? 12 : 7) + k];
+                in->objlo = 0;
             }
+            for (k = 0; k < 8; k++)
+                xv_check_whole(f, in, ops[k], seen);
         }
     pecc_free(seen);
 }
@@ -2417,7 +2344,7 @@ static void xl_insn(XLift *L, XIns *x)
     int a, b, v, w = x->size * 8, op, unpck = L->unpck;
     L->orig = x->at;
     L->unpck = 0;
-    if (unpck && x->kind != XI_CVTP) {
+    if (unpck && x->kind != XI_CVTP) {      /* cover: gen_cvt_ftof makes the two together */
         ir_fail(f, "unpckl without its conversion");
         return;
     }
@@ -2429,7 +2356,7 @@ static void xl_insn(XLift *L, XIns *x)
         L->unpck = 1 + x->d.reg + (x->sub ? 32 : 0);
         return;
     case XI_CVTP:
-        if (unpck != 1 + x->d.reg + (x->sub ? 32 : 0)) {
+        if (unpck != 1 + x->d.reg + (x->sub ? 32 : 0)) {    /* (a builtin's, in a function of scalars else) */
             ir_fail(f, "cvtps2pd or cvtpd2ps alone");
             return;
         }
@@ -2489,11 +2416,11 @@ static void xl_insn(XLift *L, XIns *x)
         return;
     case XI_LEA: {
         IRIns in = { 0 };
-        if (x->d.reg == XR_RSP || x->d.reg == XR_RBP) {
+        if (x->d.reg == XR_RSP || x->d.reg == XR_RBP) {     /* cover: a value is in neither */
             ir_fail(f, "lea into rsp or rbp");
             return;
         }
-        if (x->s.fs) {
+        if (x->s.fs) {      /* cover: a thread-local's address is a sum (load, vg_addr) */
             ir_fail(f, "lea of %fs:");
             return;
         }
@@ -2531,7 +2458,7 @@ static void xl_insn(XLift *L, XIns *x)
             /* the stack moves: add or sub of a constant */
             IRIns in = { 0 };
             if (x->size != 8 || x->s.kind != XO_IMM || xl_rel_at(L, x->s.imm_at)
-                || (x->sub != XA_ADD && x->sub != XA_SUB)) {
+                || (x->sub != XA_ADD && x->sub != XA_SUB)) {    /* cover: the and is above */
                 ir_fail(f, "rsp changed other than by a constant");
                 return;
             }
@@ -2562,7 +2489,7 @@ static void xl_insn(XLift *L, XIns *x)
             /* with the carry of the add or sub before (the halves of
                __int128); the flags after it not modelled */
             int c = xl_carry(L, w);
-            if (!c) {
+            if (!c) {       /* cover: an adc or sbb follows its add, sub or cmp */
                 ir_fail(f, "adc or sbb after a carry not modelled");
                 return;
             }
@@ -2589,20 +2516,13 @@ static void xl_insn(XLift *L, XIns *x)
         v = a == b ? a : xl_op(L, IR_AND, w, IRT_I64, a, b, 0);
         xl_flags(L, XF_LOGIC, a, b, w, v);
         return;
-    case XI_NOT: case XI_NEG:
-        a = xl_src(L, x, &x->d, x->size);
-        v = xl_op(L, x->kind == XI_NOT ? IR_NOT : IR_NEG, w, IRT_I64, a, 0, 0);
-        xl_dst(L, x, &x->d, x->size, v);
-        L->fl.kind = XF_NONE, L->fl.lost = "not/neg"; /* neg's CF is not modelled */
-        return;
     case XI_IMUL:
-        if (x->s2.kind == XO_IMM) {
-            a = xl_src(L, x, &x->s, x->size);
-            b = xl_src(L, x, &x->s2, x->size);
-        } else {
-            a = xl_src(L, x, &x->d, x->size);
-            b = xl_src(L, x, &x->s, x->size);
+        if (x->s2.kind == XO_IMM) {     /* cover: only the lowering makes this form */
+            ir_fail(f, "imul with an immediate");
+            return;
         }
+        a = xl_src(L, x, &x->d, x->size);
+        b = xl_src(L, x, &x->s, x->size);
         v = xl_op(L, IR_MUL, w, IRT_I64, a, b, 0);
         xl_dst(L, x, &x->d, x->size, v);
         L->fl.kind = XF_NONE, L->fl.lost = "imul";
@@ -2610,7 +2530,7 @@ static void xl_insn(XLift *L, XIns *x)
     case XI_MUL1: {
         /* mul r/m (64 bits): rax the low half of rax * r/m, rdx the high */
         int lo, hi;
-        if (x->size != 8) {
+        if (x->size != 8) {     /* cover: the code generator's are of 64 bits */
             ir_fail(f, "mul of fewer than 64 bits");
             return;
         }
@@ -2627,11 +2547,11 @@ static void xl_insn(XLift *L, XIns *x)
     }
     case XI_DIV: case XI_IDIV: {
         int q, r;
-        if (x->size < 4) {
+        if (x->size < 4) {      /* cover: C divides ints and longs */
             ir_fail(f, "byte or word division");
             return;
         }
-        if (x->kind == XI_IDIV ? L->rdx_sx != x->size : !L->rdx_zero) {
+        if (x->kind == XI_IDIV ? L->rdx_sx != x->size : !L->rdx_zero) {     /* cover: gen_opi clears or fills rdx right before */
             ir_fail(f, "division of a dividend wider than rax");
             return;
         }
@@ -2646,7 +2566,7 @@ static void xl_insn(XLift *L, XIns *x)
     }
     case XI_SHIFT: {
         static const int sop[8] = { IR_ROL, IR_ROR, 0, 0, IR_SHL, IR_LSHR, IR_SHL, IR_ASHR };
-        if (x->s.kind == XO_REG && x->s.reg != 1) {
+        if (x->s.kind == XO_REG && x->s.reg != 1) {     /* cover: the instructions have no other form */
             ir_fail(f, "shift count");
             return;
         }
@@ -2659,7 +2579,7 @@ static void xl_insn(XLift *L, XIns *x)
     }
     case XI_CDQ:
         /* cltd / cqto: rdx = the sign of eax / rax (cwtd: not modelled) */
-        if (x->size < 4) {
+        if (x->size < 4) {      /* cover: C divides ints and longs */
             ir_fail(f, "cwtd");
             return;
         }
@@ -2668,22 +2588,10 @@ static void xl_insn(XLift *L, XIns *x)
         xl_wr(L, 2, v);
         L->rdx_sx = x->size;
         return;
-    case XI_CWDE:
-        /* cwtl / cltq: eax = sign-extended ax / rax = eax (cbtw: no) */
-        if (x->size < 4) {
-            ir_fail(f, "cbtw");
-            return;
-        }
-        a = xl_rd(L, 0);
-        v = xl_op(L, IR_SEXT, w / 2, IRT_I64, a, 0, 0);
-        if (w == 32)
-            v = xl_op(L, IR_ZEXT, 32, IRT_I64, v, 0, 0);
-        xl_wr(L, 0, v);
-        return;
     case XI_PUSH: {
         IRIns in = { 0 };
         XOp m = { 0 };
-        if (x->s.kind == XO_REG && (x->s.reg == XR_RSP || x->s.reg == XR_RBP)) {
+        if (x->s.kind == XO_REG && (x->s.reg == XR_RSP || x->s.reg == XR_RBP)) {    /* cover: a value is in neither */
             ir_fail(f, "push of rsp or rbp");
             return;
         }
@@ -2698,7 +2606,7 @@ static void xl_insn(XLift *L, XIns *x)
     case XI_POP: {
         IRIns in = { 0 };
         XOp m = { 0 };
-        if (x->d.reg == XR_RSP || x->d.reg == XR_RBP) {
+        if (x->d.reg == XR_RSP || x->d.reg == XR_RBP) {     /* cover: a value is in neither */
             ir_fail(f, "pop into rsp or rbp");
             return;
         }
@@ -2717,24 +2625,19 @@ static void xl_insn(XLift *L, XIns *x)
         int k, call, ret = 15, nclob = 7;
         unsigned ymm;
         if (x->sub) {
-            if (x->s.kind == XO_REG && (x->s.reg == XR_RSP || x->s.reg == XR_RBP)) {
+            if (x->s.kind == XO_REG && (x->s.reg == XR_RSP || x->s.reg == XR_RBP)) {    /* cover: a value is in neither */
                 ir_fail(f, "call through rsp or rbp");
                 return;
             }
             in.c = xl_src(L, x, &x->s, 8);
         } else {
             XRel *r = xl_rel_at(L, x->rel_at);
-            if (!r) {
-                /* a function of this section before this one */
-                if (x->target >= L->base && x->target < L->end) {
-                    ir_fail(f, "a call into the function itself");
-                    return;
-                }
-                in.rel.type = IR_REL_SECT, in.rel.addend = x->target;
-            } else {
-                in.rel.type = r->type, in.rel.sym = r->sym;
-                in.rel.addend = r->addend + 4; /* the target from the symbol */
+            if (!r) {       /* cover: the code generator makes one with each (greloca) */
+                ir_fail(f, "a call without a relocation");
+                return;
             }
+            in.rel.type = r->type, in.rel.sym = r->sym;
+            in.rel.addend = r->addend + 4; /* the target from the symbol */
         }
         in.op = IR_CALL, in.t = IRT_I64;
         {
@@ -2753,7 +2656,7 @@ static void xl_insn(XLift *L, XIns *x)
                     ymm = ir_calls[c].ymm;
                     break;
                 }
-            if (x->tail != !!(in.conv & IR_CONV_TAIL)) {
+            if (x->tail != !!(in.conv & IR_CONV_TAIL)) {    /* cover: gfunc_call notes each it makes */
                 ir_fail(f, "a musttail jump without its note");
                 return;
             }
@@ -2776,10 +2679,7 @@ static void xl_insn(XLift *L, XIns *x)
                of 256 bits (the lowering keeps whole registers, makes no
                vzeroupper before it); a vector result is a vector value of
                its width (xv_known's, spilled and moved whole) */
-            if ((ymm & 511) && !f->vmode) {
-                ir_fail(f, "a ymm argument or result without vector code");
-                return;
-            }
+            in.objlo = (ymm | ymm >> 24) & 255; /* (the vectors among them, for xv_check) */
             if (ymm & 255)
                 in.w = ymm >> 16 ? 512 : 256;
         }
@@ -2827,7 +2727,7 @@ static void xl_insn(XLift *L, XIns *x)
         xl_dst(L, x, &x->d, 1, v);
         return;
     case XI_CMOV:
-        if (x->size < 4) {
+        if (x->size < 4) {      /* cover: the code generator's are of 32 and 64 bits */
             ir_fail(f, "cmov of a word");
             return;
         }
@@ -2836,9 +2736,9 @@ static void xl_insn(XLift *L, XIns *x)
         v = xl_op(L, IR_SELECT, w, IRT_I64, a, b, xl_rd(L, x->d.reg));
         xl_dst(L, x, &x->d, x->size, v);
         return;
-    case XI_MOVS: case XI_STOS: {
+    case XI_MOVS: {
         int dst = xl_rd(L, 7), cnt, n, sz = x->size;
-        if (x->kind == XI_MOVS && !x->rep && xa_irmemv) {
+        if (!x->rep && xa_irmemv) {
             /* IR.20 (irmemv): one movs a copy of one element, which
                ir_memv joins with the next ones of a struct's copy */
             int src = xl_rd(L, 6);
@@ -2848,7 +2748,7 @@ static void xl_insn(XLift *L, XIns *x)
             xl_wr(L, 6, xl_op(L, IR_ADD, 64, IRT_I64, src, xl_const(L, sz), 0));
             return;
         }
-        if (x->kind == XI_MOVS && !x->rep) {
+        if (!x->rep) {
             /* one movs: one element from (%rsi) to (%rdi), both moved on */
             IRIns ld = { 0 }, st = { 0 };
             int src = xl_rd(L, 6);
@@ -2863,21 +2763,17 @@ static void xl_insn(XLift *L, XIns *x)
             return;
         }
         cnt = xl_rd(L, 1);
-        if (x->kind == XI_MOVS)
-            xl_op(L, IR_MEMCPY, 0, IRT_VOID, dst, xl_rd(L, 6), cnt);
-        else
-            xl_op(L, IR_MEMSET, w, IRT_VOID, dst, xl_rd(L, 0), cnt);
+        xl_op(L, IR_MEMCPY, 0, IRT_VOID, dst, xl_rd(L, 6), cnt);
         f->b[L->bi].ins[f->b[L->bi].nins - 1].imm = sz;
         n = xl_op(L, IR_SHL, 64, IRT_I64, cnt, xl_const(L, sz == 8 ? 3 : sz == 4 ? 2 : sz == 2 ? 1 : 0), 0);
         xl_wr(L, 7, xl_op(L, IR_ADD, 64, IRT_I64, dst, n, 0));
-        if (x->kind == XI_MOVS)
-            xl_wr(L, 6, xl_op(L, IR_ADD, 64, IRT_I64, xl_rd(L, 6), n, 0));
+        xl_wr(L, 6, xl_op(L, IR_ADD, 64, IRT_I64, xl_rd(L, 6), n, 0));
         xl_wr(L, 1, xl_const(L, 0));
         return;
     }
     case XI_XCHG: {
         int v2;
-        if (x->d.reg == XR_RSP || x->d.reg == XR_RBP || x->s.reg == XR_RSP || x->s.reg == XR_RBP) {
+        if (x->d.reg == XR_RSP || x->d.reg == XR_RBP || x->s.reg == XR_RSP || x->s.reg == XR_RBP) {     /* cover: a value is in neither */
             ir_fail(f, "xchg of rsp or rbp");
             return;
         }
@@ -2888,7 +2784,7 @@ static void xl_insn(XLift *L, XIns *x)
         return;
     }
     case XI_BSWAP:
-        if (x->size < 4) {
+        if (x->size < 4) {      /* cover: 16 bits are turned by a rotate */
             ir_fail(f, "bswap of a word");
             return;
         }
@@ -2901,7 +2797,7 @@ static void xl_insn(XLift *L, XIns *x)
            nothing may read (CF is not modelled) */
         int k, wb = x->size * 8;
         int64_t m;
-        if (x->size < 4) {
+        if (x->size < 4) {      /* cover: the code generator's are of 32 and 64 bits */
             ir_fail(f, "bit test of a word");
             return;
         }
@@ -2917,7 +2813,7 @@ static void xl_insn(XLift *L, XIns *x)
         return;
     }
     case XI_POPCNT: case XI_LZCNT: case XI_TZCNT:
-        if (x->size < 4) {
+        if (x->size < 4) {      /* cover: the code generator's are of 32 and 64 bits */
             ir_fail(f, "bit count of a word");
             return;
         }
@@ -2930,7 +2826,7 @@ static void xl_insn(XLift *L, XIns *x)
     case XI_PREFETCH: {
         /* the address (an IR_ADDR) and IR_PREFETCH of it, the hint in imm */
         IRIns in = { 0 };
-        if (x->s.fs) {
+        if (x->s.fs) {      /* cover: the address is a register's (gen_prefetch) */
             ir_fail(f, "prefetch of %fs:");
             return;
         }
@@ -2953,7 +2849,7 @@ static void xl_insn(XLift *L, XIns *x)
         s = xl_src(L, x, &x->s, sz);
         if (opc == 0xf3) {
             int k = x->vreg;
-            if (pp || k < 1 || k > 3) {
+            if (pp || k < 1 || k > 3) {     /* cover: the instructions have no other form */
                 ir_fail(f, "a VEX f3 instruction");
                 return;
             }
@@ -2976,7 +2872,7 @@ static void xl_insn(XLift *L, XIns *x)
             int a = xl_rd(L, 2);
             xl_dst(L, x, &x->s2, 8, xl_op(L, IR_MUL, 64, IRT_I64, a, s, 0));
             v = xl_op(L, IR_UMULH, 64, IRT_I64, a, s, 0);
-        } else {
+        } else {        /* cover: the code generator's are above */
             ir_fail(f, "a BMI instruction");
             return;
         }
@@ -3047,7 +2943,7 @@ static void xl_insn(XLift *L, XIns *x)
             xl_store(L, x, &x->d, w, v);
         else if (w == 64)
             xl_wr(L, XV_X + x->d.reg, xl_movsd_rr(L, v));
-        else {
+        else {      /* cover: movss between registers is made as the load's form */
             a = xl_op(L, IR_BITCAST, 64, IRT_I64, xl_rd(L, XV_X + x->d.reg), 0, 0);
             b = xl_op(L, IR_BITCAST, 64, IRT_I64, v, 0, 0);
             xl_wr(L, XV_X + x->d.reg,
@@ -3061,22 +2957,9 @@ static void xl_insn(XLift *L, XIns *x)
         static const int fop[7] = { IR_FADD, IR_FMUL, IR_FSUB, IR_FDIV, 0, 0, IR_FSQRT };
         a = xl_rd(L, XV_X + x->d.reg);
         b = xl_xsrc(L, x, &x->s, w);
-        if (x->sub == XF_MIN || x->sub == XF_MAX) {
-            /* minsd: a < b ? a : b, maxsd: a > b ? a : b (NaN or equal: b),
-               in the low w bits, the rest of a's */
-            IRIns c = { 0 };
-            c.op = IR_FCMP, c.t = IRT_I64, c.w = w, c.cc = x->sub == XF_MIN ? IRF_OLT : IRF_OGT;
-            c.imm = 1; /* min and max signal on a quiet NaN, as comis does */
-            c.a = a, c.b = b;
-            int cv = xl_emit(L, &c);
-            if (w == 64)
-                v = xl_op(L, IR_SELECT, 64, IRT_F64, cv, a, b);
-            else {
-                int ai = xl_op(L, IR_BITCAST, 64, IRT_I64, a, 0, 0);
-                int bi = xl_op(L, IR_BITCAST, 64, IRT_I64, b, 0, 0);
-                int s = xl_op(L, IR_SELECT, 64, IRT_I64, cv, ai, bi);
-                v = xl_op(L, IR_BITCAST, 64, IRT_F64, xl_op(L, IR_INSERT, 32, IRT_I64, ai, s, 0), 0, 0);
-            }
+        if (x->sub == XF_MIN || x->sub == XF_MAX) {     /* (a builtin's, in a function of scalars else) */
+            ir_fail(f, "minss or maxss");
+            return;
         } else if (x->sub == XF_SQRT) {
             /* sqrt: of b, into the low w bits of a */
             v = xl_op(L, IR_FSQRT, w, IRT_F64, b, 0, a);
@@ -3120,12 +3003,12 @@ static void xl_insn(XLift *L, XIns *x)
         return;
     case XI_FLOGIC: {
         static const int lop[4] = { IR_AND, 0, IR_OR, IR_XOR };
-        if (x->s.kind == XO_XMM && x->s.reg == x->d.reg && (x->sub == XL_XOR || x->sub == XL_ANDN)) {
+        if (x->s.kind == XO_XMM && x->s.reg == x->d.reg && x->sub == XL_XOR) {
             v = xl_op(L, IR_BITCAST, 64, IRT_F64, xl_const(L, 0), 0, 0);
             xl_wr(L, XV_X + x->d.reg, v);
             return;
         }
-        if (x->sub == XL_ANDN) {
+        if (x->sub == XL_ANDN) {    /* (a builtin's, in a function of scalars else) */
             ir_fail(f, "andnps");
             return;
         }
@@ -4950,7 +4833,6 @@ typedef struct XLow {
     int *cbr_jcc;               /* IR.9: a conditional block's jcc, its offset in the function (-1: none) */
     signed char *cbr_k;         /* the successor that jcc goes to (the other: falls through or jmp) */
     int cold;                   /* IR.9: the blocks from this one on go to .text.unlikely (0: none; xs_split_cold) */
-    int *sect, nsect, asect;    /* where a rel32 to this section without a relocation is (IR_REL_SECT) */
     int disp, disp_p;           /* xs_dispatch: the dispatch block (-1: none), the target it jumps to */
     int ldisp;                  /* -fopt-irdispatch: a computed goto through its table's entry (xs_ijmp_mem), a small block that ends in one copied in place of a jump to it (xs_tail_ok) */
     int disp_k;                 /* which of the dispatch block's parameters disp_p is, when the chain alone reads it (-1: else) */
@@ -4994,14 +4876,6 @@ typedef struct XLow {
        blocked in the whole function (a move's destination: xs_pmove) */
     int x15;
 } XLow;
-
-/* a rel32 to the function's own section, without a relocation, at ind:
-   one more place to relocate when its code moves (xs_split_cold) */
-static void xs_sect_at(XLow *W)
-{
-    IR_GROW(W->sect, W->nsect, W->asect);
-    W->sect[W->nsect++] = ind;
-}
 
 /* a slot's bytes: 8, whole ymm registers' with vector code, zmm registers'
    where some value has 512 bits (xs_zmm) */
@@ -5080,23 +4954,9 @@ static void xs_matconst(XLow *W, IRIns *d, int R)
         return;
     }
     if (d->rel.sym) {
-        if (d->imm == 8) {
-            g(0x48 | rb); g(0xb8 + (R & 7));        /* movabs $sym, %r */
-            put_elf_reloca(symtab_section, cur_text_section, ind, d->rel.type,
-                           d->rel.sym, d->rel.addend);
-            gen_le64(0);
-        } else if (d->rel.type == R_X86_64_32) {
-            if (rb) g(0x41);
-            g(0xb8 + (R & 7));                      /* mov $sym, %r32 (zero-extended) */
-            put_elf_reloca(symtab_section, cur_text_section, ind, d->rel.type,
-                           d->rel.sym, d->rel.addend);
-            gen_le32(0);
-        } else {
-            g(0x48 | rb); g(0xc7); g(0xc0 + (R & 7)); /* mov $sym, %r (sign-extended) */
-            put_elf_reloca(symtab_section, cur_text_section, ind, d->rel.type,
-                           d->rel.sym, d->rel.addend);
-            gen_le32(0);
-        }
+        g(0x48 | rb); g(0xc7); g(0xc0 + (R & 7));   /* mov $sym@tpoff, %r (sign-extended; xl_imm takes no other) */
+        put_elf_reloca(symtab_section, cur_text_section, ind, d->rel.type, d->rel.sym, d->rel.addend);
+        gen_le32(0);
     } else if (d->imm == 0) {
         xs_rr(0, 0x31, 1, 0, R, R);                 /* xor %r32, %r32 */
     } else if (d->imm > 0 && d->imm <= 0xffffffffLL) {
@@ -5249,7 +5109,7 @@ static int xe_op(int L, int pp, int map, int W, int opc, int reg, int vvvv, int 
         return 1;
     }
     e = xe_find(map, opc, pp);
-    if (!e) {
+    if (!e) {       /* cover: xa_low gives xmm16-31 only to what has a row */
         xe_bad = 1;
         return 1;
     }
@@ -5345,7 +5205,7 @@ static void xs_move(XLow *W, int s, int d)
 {
     if (s == d || s < 0 || d < 0)
         return;
-    if (pecc_state->nosse && (XL_ISX(s) || XL_ISX(d))) {
+    if (pecc_state->nosse && (XL_ISX(s) || XL_ISX(d))) {     /* cover: pecc refuses floating values under it */
         /* (the function keeps its code) */
         ir_fail(W->f, "lowering: an xmm register under -mgeneral-regs-only");
         return;
@@ -5355,7 +5215,7 @@ static void xs_move(XLow *W, int s, int d)
         int q = (vec_isa & ISA_AVX512BW) != 0, kr = XL_ISK(d) ? d - XL_K : s - XL_K, o = XL_ISK(d) ? s : d;
         if (XL_ISX(o))
             ir_fail(W->f, "lowering: a mask register and an xmm one");
-        else if (o < 16) {
+        else if (o < 16) {      /* cover: a mask is in a mask register or a slot */
             if (XL_ISK(d))
                 evex_kmov_to(kr, o, q ? 64 : 16);
             else
@@ -5671,33 +5531,17 @@ static void xs_pmove(XLow *W, XMov *m, int n)
             for (t = 0; t < n && s < 0; t++)
                 if (m[t].s != tmp)
                     s = m[t].s;
-            if (s < 0) {
+            if (s < 0) {    /* cover: moves are left, and none reads tmp (above) */
                 ir_fail(W->f, "lowering: moves in a cycle");
                 return;
             }
             if (pecc_state->nosse) {
-                /* -mgeneral-regs-only (the kernel), no xmm15: a move from
-                   a general register to another is an xchg; who read the
-                   one reads the other (its old value is there now) */
-                for (t = 0; t < n; t++)
-                    if (m[t].s < 16 && m[t].d < 16)
-                        break;
-                if (t == n) {
-                    /* (the function keeps the front's code) */
-                    ir_fail(W->f, "lowering: moves in a cycle without SSE");
-                    return;
-                }
-                {
-                    int a = m[t].s, b = m[t].d;
-                    xs_rr(0, 0x87, 1, 1, a, b);         /* xchg %a, %b */
-                    m[t] = m[--n];
-                    for (j = 0; j < n; j++)
-                        if (m[j].s == b)
-                            m[j].s = a;
-                        else if (m[j].s == a)
-                            m[j].s = b;
-                }
-                continue;
+                /* -mgeneral-regs-only (the kernel), no xmm15, and no xchg
+                   that is right (xs_pmove_swap above: of a register no
+                   other move writes the value is still needed): the
+                   function keeps the front's code */
+                ir_fail(W->f, "lowering: moves in a cycle without SSE");
+                return;
             }
             xs_scr(W, tmp);  /* (xmm15, or xmm0 or xmm1: a value not of the moves may be there) */
             xs_mvn = xs_pm_n;
@@ -5816,14 +5660,9 @@ static void xs_mem(XLow *W, IRIns *in, int pre, unsigned opc, int opc_len, int w
     }
     if (m->kind == IRA_SYM) {
         g(0x05 | ((reg & 7) << 3));
-        if (m->rel.type == IR_REL_SECT) {
-            xs_sect_at(W);
-            gen_le32((int)m->rel.addend - (ind + 4 + imm_after));
-        } else {
-            put_elf_reloca(symtab_section, cur_text_section, ind, m->rel.type, m->rel.sym,
-                           m->rel.addend - 4 - imm_after);
-            gen_le32(0);
-        }
+        put_elf_reloca(symtab_section, cur_text_section, ind, m->rel.type, m->rel.sym,
+                       m->rel.addend - 4 - imm_after);
+        gen_le32(0);
         return;
     }
     if (m->kind == IRA_TLS) {
@@ -6395,7 +6234,7 @@ static int xs_dispatch(XLow *W, int *uses)
     for (i = 0; i < ir_nlbls && seen[i]; i++)
         ;
     pecc_free(seen);
-    if (i < ir_nlbls || !p) {
+    if (i < ir_nlbls || !p) {       /* cover: no pass changes the chain */
         ir_fail(f, "lowering: the dispatch chain changed");
         return 0;
     }
@@ -6492,12 +6331,8 @@ static void xs_iop(int op, int w)
     case IR_AND: xs_rr(pre, w == 8 ? 0x20 : 0x21, 1, ww, 1, 0); break;
     case IR_OR:  xs_rr(pre, w == 8 ? 0x08 : 0x09, 1, ww, 1, 0); break;
     case IR_XOR: xs_rr(pre, w == 8 ? 0x30 : 0x31, 1, ww, 1, 0); break;
-    case IR_MUL:
-        if (w == 8) {
-            /* imul of bytes: as 32 bits (the low 8 are the same) */
-            xs_rr(0, 0xaf0f, 2, 0, 0, 1);
-        } else
-            xs_rr(pre, 0xaf0f, 2, ww, 0, 1);
+    case IR_MUL:    /* (no imul of bytes is lifted) */
+        xs_rr(pre, 0xaf0f, 2, ww, 0, 1);
         break;
     case IR_SHL: case IR_LSHR: case IR_ASHR: case IR_ROL: case IR_ROR: {
         int r = op == IR_SHL ? 4 : op == IR_LSHR ? 5 : op == IR_ASHR ? 7 : op == IR_ROL ? 0 : 1;
@@ -6891,14 +6726,9 @@ static int xs_vex_op(XLow *W, int L, int pp, int map, int Wb, int opc, int reg, 
     if (d && d->op == IR_LOAD && d->m.kind == IRA_SYM) {
         xe_op(L, pp, map, Wb, opc, reg, vvvv, 0, 0, 0);
         g(0x05 | (reg & 7) << 3);                   /* disp32(%rip) */
-        if (d->m.rel.type == IR_REL_SECT) {
-            xs_sect_at(W);
-            gen_le32((int)d->m.rel.addend - (ind + 4 + imm_after));
-        } else {
-            put_elf_reloca(symtab_section, cur_text_section, ind, d->m.rel.type, d->m.rel.sym,
-                           d->m.rel.addend - 4 - imm_after);
-            gen_le32(0);
-        }
+        put_elf_reloca(symtab_section, cur_text_section, ind, d->m.rel.type, d->m.rel.sym,
+                       d->m.rel.addend - 4 - imm_after);
+        gen_le32(0);
         return 1;
     }
     return 0;
@@ -6934,10 +6764,10 @@ static void xs_vmem(XLow *W, IRIns *in, int L, int pp, int map, int Wb, int opc,
         base = XR_RBP;
     else if (m->kind == IRA_SP)
         base = XR_RSP;
-    else if (m->kind == IRA_TLS && m->index) {
+    else if (m->kind == IRA_TLS && m->index) {      /* cover: xl_addr makes none with an index */
         ir_fail(W->f, "lowering: a VEX access of thread-local memory with an index");
         return;
-    } else if (m->kind != IRA_SYM && m->kind != IRA_TLS) {
+    } else if (m->kind != IRA_SYM && m->kind != IRA_TLS) {      /* cover: every kind is above */
         ir_fail(W->f, "lowering: a vector access of thread-local memory");
         return;
     }
@@ -6962,13 +6792,8 @@ static void xs_vmem(XLow *W, IRIns *in, int L, int pp, int map, int Wb, int opc,
     }
     if (m->kind == IRA_SYM) {
         g(0x05 | ((reg & 7) << 3));
-        if (m->rel.type == IR_REL_SECT) {
-            xs_sect_at(W);
-            gen_le32((int)m->rel.addend - (ind + 4 + imm_after));
-        } else {
-            put_elf_reloca(symtab_section, cur_text_section, ind, m->rel.type, m->rel.sym, m->rel.addend - 4 - imm_after);
-            gen_le32(0);
-        }
+        put_elf_reloca(symtab_section, cur_text_section, ind, m->rel.type, m->rel.sym, m->rel.addend - 4 - imm_after);
+        gen_le32(0);
         return;
     }
     if (n > 1) {
@@ -7083,7 +6908,7 @@ static void xv_evop(XLow *W, IRIns *in)
     EvexDeco dc = { 0, (e & XE_Z) != 0, (e & XE_B) != 0 };
     struct xe_now now;
     IRIns *rd = NULL;       /* the load that is the memory operand */
-    if (!xf_get(&o, XE_ROW(e))) {
+    if (!xf_get(&o, XE_ROW(e))) {       /* cover: the lifter found the row */
         ir_fail(f, "lowering: an EVEX instruction not in the table");
         return;
     }
@@ -7140,7 +6965,7 @@ static void xv_evop(XLow *W, IRIns *in)
             M = B - XL_X;
         }
     }
-    if ((e & XE_BC) && !rd) {
+    if ((e & XE_BC) && !rd) {   /* cover: xk_late puts the load right before it, and ir_sink parts no such two */
         /* (no longer a load's: the element broadcast first) */
         int q = o.v.esz == 8;
         xs_scr(W, XL_X15);
@@ -7181,6 +7006,9 @@ static void xv_evop(XLow *W, IRIns *in)
     /* the instruction */
     {
         int reg = o.dst == 'R' ? R : o.dst == 'M' ? M : dig, vv = o.dst == 'V' ? R : V, rm = o.dst == 'M' ? R : M;
+        if (!b && rm < 0)
+            /* (vpternlogd $0xff, all ones whatever it reads: any register) */
+            rm = xf_isv(dk) ? R : 0;
         if (kn) {
             xv_vex((o.v.flags & VF_L256) != 0, pp, map, Wb, reg, vv, 0, rm >> 3);
             g(opc), g(0xc0 | (reg & 7) << 3 | (rm & 7));
@@ -7222,7 +7050,7 @@ static void xv_evmask(XLow *W, IRIns *in)
     EvexDeco dc = { 0, (e & XE_Z) != 0, 0 };
     struct xe_now now;
     IRIns at, *d;
-    if (!xf_get(&o, XE_ROW(e))) {
+    if (!xf_get(&o, XE_ROW(e))) {       /* cover: the lifter found the row */
         ir_fail(f, "lowering: an EVEX instruction not in the table");
         return;
     }
@@ -7386,6 +7214,8 @@ static void xv_vop(XLow *W, IRIns *in)
         return;
     case XW_BIN: case XW_UN: case XW_SHI:
         R = xs_xres(W, D);
+        if (cls == XW_UN && map == 1 && pp == 1 && opc == 0x6f && (!XL_ISX(B) || (W->vfuse && W->vfuse[b])))
+            pp = 2;     /* vmovdqa of a value in memory, at any address: vmovdqu */
         V = cls == XW_BIN ? xs_vex_reg(W, a, 1) : cls == XW_SHI ? R : -1;
         if (cls == XW_BIN && b == a) {
             /* (the same value twice, an undefined one too: one register) */
@@ -7413,13 +7243,9 @@ static void xv_vop(XLow *W, IRIns *in)
             xs_move(W, B, XL_X15);
             B = XL_X15;
         }
-        if (B == XL_X15 || !xs_vex_op(W, L, pp, map, Wb, opc, cls == XW_SHI ? dig : R, V, b, hasimm)) {
-            if (B != XL_X15) {
-                xs_scr(W, XL_X15);
-                xs_move(W, B, XL_X15);
-            }
+        /* (xs_vex_op takes every register and slot) */
+        if (B == XL_X15 || !xs_vex_op(W, L, pp, map, Wb, opc, cls == XW_SHI ? dig : R, V, b, hasimm))
             xe_rr(L, pp, map, Wb, opc, cls == XW_SHI ? dig : R, V, 15);
-        }
         if (hasimm)
             g(imm8);
         xs_move(W, XL_X + R, D);
@@ -7428,13 +7254,10 @@ static void xv_vop(XLow *W, IRIns *in)
         /* FMA: the result made in c's register (in place when the result
            has it and neither a nor b is there), else in xmm0; blendv: the
            mask in a register named by imm8's high bits */
-        int c = ir_res(f, in->c), C = xs_loc(W, c), M;
+        int c = ir_res(f, in->c), C = xs_loc(W, c), M, und = B < 0;
         V = xs_vex_reg(W, a, 1);
-        if (!(B >= XL_X && B < XL_IMM)) {
-            xs_scr(W, XL_X15);
-            xs_move(W, B, XL_X15);
-            B = XL_X15;
-        }
+        if (und)
+            B = XL_X + V;       /* (an undefined b: any register's value) */
         if (cls == XW_FMA) {
             int A = XL_X + V;
             if (XL_ISX(D) && C == D && A != D && B != D)
@@ -7447,8 +7270,8 @@ static void xv_vop(XLow *W, IRIns *in)
                     xs_scr(W, XL_X);
                 xs_move(W, C, XL_X);
             }
-            if (B == XL_X15)
-                xe_rr(L, pp, map, Wb, opc, R, V, 15);
+            if (und || B == XL_X15)
+                xe_rr(L, pp, map, Wb, opc, R, V, B - XL_X);
             else if (!xs_vex_op(W, L, pp, map, Wb, opc, R, V, b, 0))
                 ir_fail(f, "lowering: an FMA operand");
         } else {
@@ -7459,18 +7282,14 @@ static void xv_vop(XLow *W, IRIns *in)
                 xs_scr(W, XL_X15);
                 xs_move(W, C, XL_X15);
                 M = 15;
-                if (B == XL_X15 && xs_loc(W, b) == XL_X15) {
+                if (B == XL_X15) {
                     /* (b's value in xmm15: allocated again without it here) */
                     W->x15 |= 1;
                     return;
                 }
-                if (B == XL_X15) {
-                    ir_fail(f, "lowering: blendv's operands");
-                    return;
-                }
             }
-            if (B == XL_X15)
-                xe_rr(L, pp, map, Wb, opc, R, V, 15);
+            if (und || B == XL_X15)
+                xe_rr(L, pp, map, Wb, opc, R, V, B - XL_X);
             else if (!xs_vex_op(W, L, pp, map, Wb, opc, R, V, b, 1))
                 ir_fail(f, "lowering: a blendv operand");
             g(M << 4);
@@ -7640,7 +7459,7 @@ static int xs_vex_fp(XLow *W, IRIns *in)
         xs_move(W, G, D);
         return 1;
     }
-    default:
+    default:        /* cover: xs_ins gives the kinds above */
         return 0;
     }
     if (XL_X + R != D)
@@ -7851,24 +7670,20 @@ static void xs_addf(XLow *W, IRIns *in)
     int64_t imm;
     if (B == R && A != R)
         t = a, a = b, b = t, t = A, A = B, B = t;
-    if (B == R) {
-        xs_rr(0, 0x01, 1, ww, R, R);                /* add %r, %r (a + a) */
-    } else {
-        xs_move(W, A, R);
-        if (xs_imm32(W, b, ww, &imm)) {
-            if (imm == (signed char)imm)
-                xs_rr(0, 0x83, 1, ww, 0, R), g((int)imm);
-            else
-                xs_rr(0, 0x81, 1, ww, 0, R), gen_le32((int)imm);
-        } else if (B >= 0 && B < 16)
-            xs_rr(0, 0x01, 1, ww, B, R);            /* add %b, %r */
-        else if (B >= XL_SLOT && B < XL_IMM)
-            xs_rbp(1, 0x03, ww, R, xs_slotoff(W, B));
-        else {
-            int s = R == 11 ? 10 : 11;
-            xs_ld(W, b, s);
-            xs_rr(0, 0x01, 1, ww, s, R);
-        }
+    xs_move(W, A, R);
+    if (xs_imm32(W, b, ww, &imm)) {
+        if (imm == (signed char)imm)
+            xs_rr(0, 0x83, 1, ww, 0, R), g((int)imm);
+        else
+            xs_rr(0, 0x81, 1, ww, 0, R), gen_le32((int)imm);
+    } else if (B >= 0 && B < 16)
+        xs_rr(0, 0x01, 1, ww, B, R);                /* add %b, %r (%r too: a + a) */
+    else if (B >= XL_SLOT && B < XL_IMM)
+        xs_rbp(1, 0x03, ww, R, xs_slotoff(W, B));
+    else {
+        int s = R == 11 ? 10 : 11;
+        xs_ld(W, b, s);
+        xs_rr(0, 0x01, 1, ww, s, R);
     }
     xs_move(W, R, D);
     W->cfv = in->dst, W->cfat = ind;
@@ -7889,7 +7704,7 @@ static void xs_adc(XLow *W, IRIns *in)
     IRIns *sd = W->ofv ? ir_def(f, W->ofv) : NULL;
     if (sub ? !(sd && W->ofat == ind && sd->op == IR_SUB && ir_res(f, cd->a) == ir_res(f, sd->a)
                 && ir_res(f, cd->b) == ir_res(f, sd->b))
-            : !(W->cfv && ir_res(f, cd->a) == W->cfv && W->cfat == ind)) {
+            : !(W->cfv && ir_res(f, cd->a) == W->cfv && W->cfat == ind)) {     /* cover: the add or sub is right before */
         ir_fail(f, "lowering: the carry lost (xs_adc)");
         return;
     }
@@ -7977,7 +7792,7 @@ static void xs_subf(XLow *W, IRIns *in)
     int a = ir_res(f, in->a), b = ir_res(f, in->b), ww = in->w == 64;
     int D = xs_loc(W, in->dst), R = xs_tmp0(W, D), A = xs_loc(W, a), B = xs_loc(W, b);
     int64_t imm;
-    if (B == R && A != R) {
+    if (B == R && A != R) {     /* (b read here for the last time: xs_ovf reads the flags) */
         xs_scr(W, 11);
         R = 11;
     }
@@ -8020,7 +7835,7 @@ static void xs_adc2(XLow *W, IRIns *in)
     int64_t imm;
     if (!sd || W->ofat != ind || cd->op != IR_ICMP || cd->cc != IRC_ULT
         || (sub ? !(sd->op == IR_SUB && ir_res(f, cd->a) == ir_res(f, sd->a) && ir_res(f, cd->b) == ir_res(f, sd->b))
-                : !(sd->op == IR_ADD && ir_res(f, cd->a) == W->ofv))) {
+                : !(sd->op == IR_ADD && ir_res(f, cd->a) == W->ofv))) {   /* cover: the add or sub is right before */
         ir_fail(f, "lowering: the carry lost (xs_adc2)");
         return;
     }
@@ -8063,7 +7878,7 @@ static void xs_adc2(XLow *W, IRIns *in)
 static void xs_ovf(XLow *W, IRIns *in)
 {
     int s, v[3], D = xs_loc(W, in->dst), R = xs_tmp0(W, D), cc = in->cc == IRC_SLT ? 0 : 1;
-    if (!xs_ovf_shape(W->f, in, &s, v) || W->ofv != s || W->ofat != ind) {
+    if (!xs_ovf_shape(W->f, in, &s, v) || W->ofv != s || W->ofat != ind) {     /* cover: the add or sub is right before */
         ir_fail(W->f, "lowering: the overflow lost (xs_ovf)");
         return;
     }
@@ -8236,17 +8051,9 @@ static int xs_fbit_emit(XLow *W, int v, int w, int R, int may_leaf)
         return R;
     }
     {
-        /* two trees: the one without an operation of two first, in xmm1 */
+        /* two trees, without an operation of two themselves (xs_fbit_tree
+           takes one in all): the second in xmm1 */
         int opc = ir_def(f, v)->op == IR_AND ? 0x54 : ir_def(f, v)->op == IR_OR ? 0x56 : 0x57;
-        int n1 = 0, n2 = 0, nodes[XFB_MAX], nn = 0;
-        int *uses = W->uses;
-        xs_fbit_tree(f, q, w, uses, f->v[q].block, nodes, &nn, &n2);
-        nn = 0;
-        xs_fbit_tree(f, p, w, uses, f->v[p].block, nodes, &nn, &n1);
-        if (n2) {
-            int t = p;
-            p = q, q = t;
-        }
         xs_fbit_emit(W, q, w, 1, 0);
         S = xs_fbit_emit(W, p, w, R, 1);
         if (xa_irvex)
@@ -9206,12 +9013,13 @@ static void xs_ins(XLow *W, IRIns *in)
         return;
     }
     case IR_MEMCPY: case IR_MEMSET: {
-        /* rdi, rsi (or rax), rcx at once: values may be in rdi and rsi */
+        /* (a memset is always xs_memv's: ir_memv made it of a size it takes)
+           rdi, rsi, rcx at once: values may be in rdi and rsi */
         XMov m[3];
         if (xa_irmemv && xs_memv(W, in))
             return;
         m[0].s = xs_loc(W, a), m[0].d = 7;
-        m[1].s = xs_loc(W, b), m[1].d = in->op == IR_MEMCPY ? 6 : 0;
+        m[1].s = xs_loc(W, b), m[1].d = 6;
         m[2].s = xs_loc(W, c), m[2].d = 1;
         xs_pmove(W, m, 3);
     }
@@ -9220,7 +9028,7 @@ static void xs_ins(XLow *W, IRIns *in)
         g(0xf3);                    /* rep */
         if (in->imm == 8)
             g(0x48);
-        g((in->op == IR_MEMCPY ? 0xa4 : 0xaa) + (in->imm != 1));
+        g(0xa4 + (in->imm != 1));
         return;
     case IR_VLOOP:
         if (*(int *)W->f->vprog[in->imm])   /* (XVProg.v4) */
@@ -9279,19 +9087,14 @@ static void xs_ins(XLow *W, IRIns *in)
                 g(0x41); g(0xff); g(0xe0 + (cr & 7)); /* jmp *%r11 (r10) */
             } else {
                 g(0xe9);
-                if (in->rel.type == IR_REL_SECT) {
-                    xs_sect_at(W);
-                    gen_le32((int)in->rel.addend - (ind + 4));
-                } else {
-                    put_elf_reloca(symtab_section, cur_text_section, ind, in->rel.type, in->rel.sym,
-                                   in->rel.addend - 4);
-                    gen_le32(0);
-                }
+                put_elf_reloca(symtab_section, cur_text_section, ind, in->rel.type, in->rel.sym,
+                               in->rel.addend - 4);
+                gen_le32(0);
             }
             W->uncond_end = ind;
             return;
         }
-        if (!c && !pn && in->rel.type != IR_REL_SECT && in->rel.sym > 0
+        if (!c && !pn && in->rel.sym > 0
             && (size_t)in->rel.sym * sizeof(ElfW(Sym)) < symtab_section->data_offset) {
             /* an __atomic_ helper: its instructions here (x86_64-gen.c's
                gen_atomic_inline), a store's order from its constant */
@@ -9310,14 +9113,9 @@ static void xs_ins(XLow *W, IRIns *in)
             g(0x41); g(0xff); g(0xd0 + (cr & 7)); /* call *%r11 (r10) */
         } else {
             g(0xe8);
-            if (in->rel.type == IR_REL_SECT) {
-                xs_sect_at(W);
-                gen_le32((int)in->rel.addend - (ind + 4));
-            } else {
-                put_elf_reloca(symtab_section, cur_text_section, ind, in->rel.type, in->rel.sym,
-                               in->rel.addend - 4);
-                gen_le32(0);
-            }
+            put_elf_reloca(symtab_section, cur_text_section, ind, in->rel.type, in->rel.sym,
+                           in->rel.addend - 4);
+            gen_le32(0);
         }
         if (pn)
             /* (back before the results: no result is in one of them) */
@@ -9492,7 +9290,7 @@ static int xl_noret(XIns *x)
 static int xl_blk(XLift *L, int off)
 {
     int i = off - L->base;
-    if (i < 11 || i >= L->end - L->base || L->blk_of[i] < 0) {
+    if (i < 11 || i >= L->end - L->base || L->blk_of[i] < 0) {      /* cover: each jump's target begins a block */
         ir_fail(L->f, "a jump out of the function");
         return 0;
     }
@@ -9910,10 +9708,7 @@ static void xl_rels_back(XLift *L, int rel_start)
 
 typedef struct XKeep {
     int sym;            /* its ELF symbol */
-    Section *sec;       /* its section and offset there */
-    int off;
     int size;           /* instructions (not nops) */
-    int sect_refs;      /* places of its section without relocation */
     int asked;          /* declared inline 1, always_inline 2 */
     int nstack;         /* the 8-byte slots of parameters on the stack it reads */
     IRFunc *f;
@@ -9970,11 +9765,11 @@ static int xk_canary_ins(IRIns *in)
    no frame or stack of its own left (its locals all values), no stack
    pointer moved, entered only with argument registers' values; NULL when
    it can, else why not */
-static const char *xk_fit(IRFunc *f, int max, int *size, int *sect, int *nstack)
+static const char *xk_fit(IRFunc *f, int max, int *size, int *nstack)
 {
     static const signed char argvar[] = { 7, 6, 2, 1, 8, 9, 0 };
     int i, j, k, n = 0;
-    *sect = *nstack = 0;
+    *nstack = 0;
     for (i = 0; i < f->nblocks; i++) {
         IRBlock *b = &f->b[i];
         int fail = 0; /* (the canary's failure: its block not counted) */
@@ -10022,8 +9817,6 @@ static const char *xk_fit(IRFunc *f, int max, int *size, int *sect, int *nstack)
                 if (!ok)
                     return "a register's value at the entry";
             }
-            if (in->rel.type == IR_REL_SECT || in->m.rel.type == IR_REL_SECT)
-                *sect = 1;
         }
     }
     *size = n;
@@ -10247,7 +10040,7 @@ static void xc_pend_commit(void)
             e->rnone = 1;
         else if (!e->rrecs)
             e->r = xc_pret;
-        else {
+        else {      /* cover: C has one function of a name, written once in a making */
             if (xc_pret.lo < e->r.lo)
                 e->r.lo = xc_pret.lo;
             if (xc_pret.hi > e->r.hi)
@@ -10400,7 +10193,7 @@ ST_FUNC int ir_callers_end(PECCState *s1)
 static int xk_keep(IRFunc *f, Sym *sym, int dump, int frame)
 {
     struct FuncAttr *fa = &sym->type.ref->f;
-    int size, sect, nstack;
+    int size, nstack;
     int asked = fa->func_alwinl || sym->f.func_alwinl ? 2 : sym->type.t & VT_INLINE ? 1 : 0;
     const char *why;
     XKeep *k;
@@ -10436,7 +10229,7 @@ static int xk_keep(IRFunc *f, Sym *sym, int dump, int frame)
         }
     }
     if (!(why = xk_fit(f, asked == 2 ? XK_ALWAYS : asked ? XK_INLINE
-                                  : (sym->type.t & VT_STATIC) ? XK_ONCE : XK_MAX, &size, &sect, &nstack)))
+                                  : (sym->type.t & VT_STATIC) ? XK_ONCE : XK_MAX, &size, &nstack)))
         why = xk_frame_fits(f, frame);
     if (why) {
         if (dump)
@@ -10445,8 +10238,8 @@ static int xk_keep(IRFunc *f, Sym *sym, int dump, int frame)
     }
     IR_GROW(xk, nxk, axk);
     k = &xk[nxk++];
-    k->sym = sym->c, k->sec = cur_text_section, k->off = func_ind;
-    k->size = size, k->sect_refs = sect, k->f = f, k->asked = asked, k->nstack = nstack;
+    k->sym = sym->c;
+    k->size = size, k->f = f, k->asked = asked, k->nstack = nstack;
     k->frame = 0, k->reg = NULL, k->nreg = 0, k->sup = NULL, k->nsc = 0;
     k->v = (sym->type.t & VT_STATIC) ? sym->v : 0;
     if (dump)
@@ -10482,8 +10275,7 @@ static XKeep *xk_find(IRIns *call)
         return NULL;
     for (i = 0; i < nxk; i++) {
         XKeep *k = &xk[i];
-        if (call->rel.type == IR_REL_SECT ? (k->sec == cur_text_section && k->off == call->rel.addend)
-                                         : (call->rel.sym && call->rel.sym == k->sym && call->rel.addend == 0))
+        if (call->rel.sym && call->rel.sym == k->sym && call->rel.addend == 0)
             return k;
     }
     return NULL;
@@ -10880,7 +10672,7 @@ static int xk_may_recurse(IRFunc *f)
         for (j = 0; j < f->b[i].nins; j++) {
             IRIns *in = &f->b[i].ins[j];
             ElfW(Sym) *es;
-            if (in->op != IR_CALL || in->c || in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+            if (in->op != IR_CALL || in->c || in->rel.sym <= 0
                 || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
                 continue;
             es = &((ElfW(Sym) *)symtab_section->data)[in->rel.sym];
@@ -10909,8 +10701,6 @@ static int xk_inline(IRFunc *f, int *grown, int *frame)
             IRIns *in = &f->b[i].ins[j];
             XKeep *k;
             if (in->op != IR_CALL || in->conv || !(k = xk_find(in)))
-                continue;
-            if (k->sect_refs && k->sec != cur_text_section)
                 continue;
             /* (an interpreter's loop, its labels' addresses taken: its
                frame is every call's, its calls are its slow paths; nothing
@@ -11004,7 +10794,7 @@ static int ir_small_memcpy(IRFunc *f)
             int dst, src, v, call, at;
             const char *name;
             IRIns ld = { 0 }, st = { 0 };
-            if (in->op != IR_CALL || in->c || in->conv || in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+            if (in->op != IR_CALL || in->c || in->conv || in->rel.sym <= 0
                 || in->naux < 3 || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
                 continue;
             name = (char *)symtab_section->link->data
@@ -11065,7 +10855,7 @@ static int ir_small_memset(IRFunc *f)
             int dst, call, at, cv, w, orig;
             const char *name;
             IRIns ci = { 0 };
-            if (in->op != IR_CALL || in->c || in->conv || in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+            if (in->op != IR_CALL || in->c || in->conv || in->rel.sym <= 0
                 || in->naux < 3 || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
                 continue;
             name = (char *)symtab_section->link->data
@@ -11151,7 +10941,7 @@ static void ir_atomic_args(IRFunc *f)
             IRIns *in = &f->b[i].ins[j];
             const char *name;
             int keep, size, op;
-            if (in->op != IR_CALL || in->c || in->conv || in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+            if (in->op != IR_CALL || in->c || in->conv || in->rel.sym <= 0
                 || in->naux < 7 || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
                 continue;
             name = (char *)symtab_section->link->data
@@ -11325,7 +11115,7 @@ static int ir_small_memcmp(IRFunc *f)
             int64_t sz, len = 0, off, w;
             int call, res = 0, eq, at, orig, v = 0, pa, pb, isstrlen;
             const char *name;
-            if (in->op != IR_CALL || in->c || in->conv || in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+            if (in->op != IR_CALL || in->c || in->conv || in->rel.sym <= 0
                 || in->naux < 3 || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
                 continue;
             name = (char *)symtab_section->link->data
@@ -11583,7 +11373,7 @@ static int ir_memv(IRFunc *f)
                 n++;
                 continue;
             }
-            if (in->op != IR_CALL || in->c || in->conv || in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+            if (in->op != IR_CALL || in->c || in->conv || in->rel.sym <= 0
                 || in->naux < 3 || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
                 continue;
             name = (char *)symtab_section->link->data
@@ -12110,7 +11900,8 @@ static int xv_cmp(XVA *A, IRIns *d)
     case IRC_ULT: un = 1, sw = 1; break;
     case IRC_ULE: un = 1, neg = 1; break;
     case IRC_UGE: un = 1, sw = 1, neg = 1; break;
-    default: return -1;
+    default:        /* cover: every comparison is above */
+        return -1;
     }
     if (cw != 32 && cw != 64)
         return xv_vno("a comparison of 8 or 16 bits");
@@ -13721,7 +13512,9 @@ static int xv_loop(IRFunc *f, int h)
        same index (the run-time check before the loop, xv_lower, compares
        each load's place with the store's) */
     if (ok && st) {
-        int ext;
+        /* (a load copied in lanes of 8 or 16 bits: beside a reduction its
+           lanes are not L, a whole vector moved goes past the array) */
+        int ext, alone = !p->nops && !p->nred;
         xv_vwhy = NULL;
         /* (8 or 16 bits: in lanes of those when every op can be, a loop
            of nothing else; else in 32-bit lanes, each lane's low bits
@@ -13731,7 +13524,7 @@ static int xv_loop(IRFunc *f, int h)
             p->st = xv_nstore(&A, st->a, st->w);
         if (xv_stride(&A, st, st->w, &ext) != st->w / 8
             || (f->v[ir_res(f, st->a)].t != IRT_I64 && f->v[ir_res(f, st->a)].t != IRT_F64)
-            || (p->st < 0 && (p->st = xv_nval(&A, st->a, st->w)) < 0 && (st->w > 16
+            || (p->st < 0 && (p->st = st->w > 16 || alone ? xv_nval(&A, st->a, st->w) : -1) < 0 && (st->w > 16
                 || (p->st = xv_nval(&A, st->a, 32)) < 0 || !(p->st_trunc = 1)))
             || (st->m.kind == IRA_VAL && (p->st_arg = xv_argof(&A, st->m.base)) < 0)) {
             const char *vw = xv_vwhy;
@@ -13826,6 +13619,10 @@ static int xv_loop(IRFunc *f, int h)
             for (j = 0; j < p->nred; j++)
                 if (p->rsrc[j] == k)
                     p->rsrc[j] = s;
+            if (p->st == k)
+                p->st = s;
+            if (p->st_mask == k)
+                p->st_mask = s;
             p->op[k].kind = 0;
         }
         /* registers: the ops', the accumulators, the counter's step, a
@@ -15109,13 +14906,16 @@ static void xv_lower(XLow *W, IRIns *in)
                 }
             } else {
                 /* 64 to 32 bits (xmm from ymm; a pair's high four into
-                   the high half, xv_halves): vcvttpd2dq (66 0f e6),
+                   the high half, xv_halves; a broadcast in a loop of 8 is
+                   one register, its four again): vcvttpd2dq (66 0f e6),
                    vcvtpd2dq (f2), vcvtpd2ps (66 0f 5a) */
                 int pp = o->op == IR_FCVT || !o->imm ? 1 : 3, opc = o->op == IR_FCVT ? 0x5a : 0xe6;
                 xv_rr(1, pp, 1, 0, opc, d, -1, oa->reg);
                 if (xv_pair(p, oa)) {
                     xv_rr(1, pp, 1, 0, opc, tmp, -1, oa->reg2);
                     xv_rr(1, 1, 3, 0, 0x38, d, d, tmp); g(1);              /* vinserti128 $1, %tmp, %d, %d */
+                } else if (L * oa->ew == 512) {
+                    xv_rr(1, 1, 3, 0, 0x38, d, d, d); g(1);                /* vinserti128 $1, %d, %d, %d */
                 }
             }
             break;
@@ -15438,7 +15238,7 @@ static int xj_in_table(IRFunc *f, int bi, const int *uses)
     int *back = pecc_malloc(XJ_SPAN * sizeof *back);
     int64_t k;
     XJChain J;
-    if (!ir_chain_link(f, bi, &v, &k, &w, &eq, &ne, 1)) {
+    if (!ir_chain_link(f, bi, &v, &k, &w, &eq, &ne, 1)) {       /* cover: ir_cmp_chain asks for a link only */
         pecc_free(back);
         return 0;
     }
@@ -15619,7 +15419,7 @@ static int xj_head(IRFunc *f, XJChain *J, int x)
 static int xjn_is_oob(IRFunc *f, IRIns *in)
 {
     (void)f;
-    if (in->rel.type == IR_REL_SECT || in->rel.sym <= 0
+    if (in->rel.sym <= 0
         || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
         return 0;
     return !strcmp((char *)symtab_section->link->data + ((ElfW(Sym) *)symtab_section->data)[in->rel.sym].st_name,
@@ -15937,7 +15737,7 @@ static void xs_jtab_jump(XLow *W, int bi)
         xs_rbp(1, 0x8b, ww, 11, xs_slotoff(W, V));      /* mov slot, %r11 */
         if (J->lo)
             xs_rr(0, 0x81, 1, ww, 5, 11), gen_le32((int)J->lo); /* sub $lo, %r11 */
-    } else {
+    } else {        /* cover: xs_jtab_find takes a value in a register or a slot only */
         ir_fail(f, "lowering: a jump table's value");
         return;
     }
@@ -16977,7 +16777,7 @@ static void xs_check_slots(XLow *W, IRFunc *f, int gran)
                forms), a source read; lea and the forms the decoder does
                not tell apart count as written */
             if (x.kind == XI_LEA || x.kind == XI_VEX || x.kind == XI_MOVQ_XST || x.kind == XI_MOVSF_ST
-                || x.kind == XI_XCHG || x.kind == XI_MOVS || x.kind == XI_STOS)
+                || x.kind == XI_XCHG || x.kind == XI_MOVS)
                 w = 1;
             else if (x.kind == XI_EVEX) {
                 XForm o;
@@ -17002,8 +16802,7 @@ done:
    last: from the first's start to ind) moved to .text.unlikely (with
    -ffunction-sections .text.unlikely.NAME), a local function NAME.cold
    there, with an unwinding entry of its own; the jumps between the two
-   parts, the same-section references the cold part makes and its
-   relocations moved with it. The block fixups done here (all of them);
+   parts and its relocations moved with it. The block fixups done here (all of them);
    the function then ends where the cold part began. 0: nothing to move
    (the fixups not done) */
 static int xs_split_cold(XLow *W, const char *name, int rel_start, int dump)
@@ -17049,14 +16848,6 @@ static int xs_split_cold(XLow *W, const char *name, int rel_start, int dump)
         }
         ts->reloc->data_offset = (size_t)i * sizeof *rel;
     }
-    /* same-section references from the cold part: relocated against the
-       section (A: the target less 4 and what follows the field) */
-    for (k = 0; k < (size_t)W->nsect; k++) {
-        int p = W->sect[k];
-        if (p >= at && p < ind)
-            put_elf_reloca(symtab_section, cs, p - at + off, R_X86_64_PC32, tsym,
-                           (int)read32le(ts->data + p) + p);
-    }
     /* the blocks' jumps: within a part as they are, across by relocations */
     for (k = 0; k < (size_t)W->nfix; k++) {
         int s = W->fix[k].at, d = W->blk_at[W->fix[k].block], sc = s >= at, dc = d >= at;
@@ -17070,9 +16861,6 @@ static int xs_split_cold(XLow *W, const char *name, int rel_start, int dump)
             put_elf_reloca(symtab_section, cs, s - at + off, R_X86_64_PC32, tsym, d - 4);
         }
     }
-    for (k = 0; k < (size_t)W->nsect; k++)
-        if (W->sect[k] >= at && W->sect[k] < ind)
-            write32le(ts->data + W->sect[k], 0);
     xs_jtab_put(W, at, csym, tsym);
     memcpy(cs->data + off, ts->data + at, n);
     pecc_debug_frame_cold(pecc_state, cs, off, n);
@@ -17390,6 +17178,10 @@ static void xs_ins_end(XLow *W, IRIns *in, int made, const int *altc, int naltc)
             W->cfat = ind;
         if (xa_alt[in->dst] < 16 && W->ccat == at0)
             W->ccat = ind;
+        if (xa_alt[in->dst] < 16 && W->ofat == at0)
+            W->ofat = ind;
+        if (xa_alt[in->dst] < 16 && W->cmat == at0)
+            W->cmat = ind;
     }
     if (xa_nalt && (in->op == IR_CALL || in->op == IR_MEMCPY || in->op == IR_MEMSET || in->op == IR_VLOOP)
         && !xs_memv_on(f, in)) {
@@ -17594,13 +17386,13 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     XDec d;
     IRFunc *f;
     int i, j, k, ok, len, ains = 0, *leader, *first = NULL, *last = NULL, *order = NULL, retmask = 15;
-    int *uses = NULL, redo = 0;
+    int *uses = NULL, redo = 0, wide = 0;
     struct xl_flags *flend = NULL; /* IR.18: each block's flags at its end (lifting) */
     int nlab = ir_nlbls, nijmp = 0, *land = NULL, disp = -1;
     unsigned char *copy;
 
     len = ind - func_ind;
-    if (len < 12 || nocode_wanted) {
+    if (len < 12 || nocode_wanted) {    /* cover: every function has a prologue and a return */
         pecc_debug_ir_end(pecc_state);
         return 0;
     }
@@ -17640,7 +17432,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     xl_rels(&L, rel_start);
 
     /* the prologue: push %rbp; mov %rsp, %rbp; sub $frame, %rsp */
-    if (memcmp(copy, "\x55\x48\x89\xe5\x48\x81\xec", 7)) {
+    if (memcmp(copy, "\x55\x48\x89\xe5\x48\x81\xec", 7)) {    /* cover: gfunc_epilog's, always */
         ir_fail(f, "prologue");
         goto out;
     }
@@ -17652,7 +17444,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
             ir_regions[i].scope = xl_scope_eff(ir_regions[i].scope);
     for (i = 1; i < ir_nscopes; i++)
         ir_scope_up[i] = xl_scope_eff(ir_scope_up[i]);
-    if (L.frame < 0 || (L.frame & 15)) {
+    if (L.frame < 0 || (L.frame & 15)) {    /* cover: gfunc_epilog aligns it, decl_initializer_alloc refuses 2 GiB */
         ir_fail(f, "frame size");
         goto out;
     }
@@ -17694,7 +17486,18 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     /* the VEX instructions that are scalar ones too (xd_vex_scalar): in a
        function with no other VEX vector instruction, the scalar ones */
     if (!f->fail) {
-        int nalt = 0, vec = 0;
+        int nalt = 0, vec;
+        /* (a vector that a call gives or takes or this function returns
+           is no scalar either, though no instruction shows it) */
+        wide = gfunc_ret_vbits(&func_vt) != 0;
+        for (i = 0; i < ir_ncalls; i++)
+            if (ir_calls[i].sec == cur_text_section && ir_calls[i].end > func_ind && ir_calls[i].ymm)
+                wide |= 2;
+        if (wide && !(vec_isa & ISA_AVX)) {
+            ir_fail(f, "a vector in a call or a return without AVX");
+            goto out;
+        }
+        vec = wide != 0;
         for (i = 0; i < L.nins; i++)
             vec |= L.ins[i].kind == XI_EVEX;
         for (i = 0; i < L.nins && !vec; i++)
@@ -17726,7 +17529,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     xa_x32 = xa_irvex && (vec_isa & ISA_AVX512F) && (vec_isa & ISA_AVX512VL);
     ir_vop_hoist = xa_x32 && xa_irsel ? xk_hoist : NULL;
     for (i = 0; i < L.nins && !f->vmode; i++)
-        if (L.ins[i].kind == XI_EVEX || (L.ins[i].kind == XI_VEX && L.ins[i].vcls != XW_MOVD_TO
+        if (wide || L.ins[i].kind == XI_EVEX || (L.ins[i].kind == XI_VEX && L.ins[i].vcls != XW_MOVD_TO
                                          && L.ins[i].vcls != XW_MOVD_FROM && L.ins[i].vcls != XW_VZU)) {
             if (!xa_irvex) {
                 ir_fail(f, "vector instructions (-fopt-irvex off)");
@@ -17741,7 +17544,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
     if (f->fail)
         goto out;
     for (i = 0; i < L.nins; i++)
-        if (L.ins[i].kind == XI_LEAVE && (i + 1 >= L.nins || (L.ins[i + 1].kind != XI_RET && !L.ins[i + 1].tail))) {
+        if (L.ins[i].kind == XI_LEAVE && (i + 1 >= L.nins || (L.ins[i + 1].kind != XI_RET && !L.ins[i + 1].tail))) {    /* cover: gfunc_epilog and a musttail make the two together */
             ir_fail(f, "leave not right before ret");
             goto out;
         }
@@ -17759,7 +17562,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
         if (x->kind == XI_JMP && x->sub)
             nijmp++; /* a computed goto: to a label whose address is taken */
         else if (x->kind == XI_JMP || x->kind == XI_JCC) {
-            if (x->target < func_ind + 11 || x->target >= ind) {
+            if (x->target < func_ind + 11 || x->target >= ind) {    /* cover: labels are the function's */
                 ir_fail(f, "a jump out of the function");
                 break;
             }
@@ -18003,7 +17806,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
         goto out;
     xl_entry_undef(f);
     if (f->vmode) {
-        xv_check(f);
+        xv_check(f, wide & 1);
         xv_moves(f);
     }
     xl_vcheck(f, "the lifter");
@@ -18835,7 +18638,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
             case IRT_RET:
                 xs_ret(&W, b, NULL, i == W.wrap_r);
                 break;
-            default:
+            default:        /* cover: every end is above */
                 ir_fail(f, "lowering: a block's end");
             }
             need[P / 2] |= W.scr, W.scr = 0, P += 2;
@@ -18899,7 +18702,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
                 pecc_free(uses), uses = NULL;
                 pecc_free(W.seluses), W.seluses = NULL;
                 pecc_free(occs), occs = NULL;
-                W.nfix = W.nsect = 0;
+                W.nfix = 0;
                 memset(need, 0, npos / 2 + 1);
                 goto again;
             }
@@ -18918,7 +18721,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
                 pecc_free(uses), uses = NULL;
                 pecc_free(W.seluses), W.seluses = NULL;
                 pecc_free(occs), occs = NULL;
-                W.nfix = W.nsect = 0;
+                W.nfix = 0;
                 memset(need, 0, npos / 2 + 1);
                 goto again;
             }
@@ -18927,16 +18730,11 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
            this code's offsets kept by the lifted code's (the heat) and
            the function made again with them: the passes go by it and the
            blocks are laid out by the counts it gives, lowered again */
-        if (!f->fail && (pgo || pecc_opt(pecc_state, OPTI_IRHINT)) && !pgo_done) {
+        if (!f->fail && pgo && !pgo_done) {
             uint64_t *bc = pecc_malloc(f->nblocks * sizeof *bc), *ec = pecc_malloc(2 * f->nblocks * sizeof *ec), tot;
             int *perm = NULL, fits, cold = 0;
             pgo_done = 1;
-            if (!pgo) {
-                /* OPTI_IRHINT: what __builtin_expect said, as counts */
-                perm = ir_hint_order(f, bc);
-                cold = perm ? ir_pgo_cold(f, perm, bc) : 0;
-                fits = 0, tot = 0;
-            } else if (heat) {
+            if (heat) {
                 ir_heat_counts(f, bc, ec, &tot);
                 fits = 1;
             } else
@@ -18973,7 +18771,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
                     fprintf(stderr, " b%d(%llu)", perm[i], (unsigned long long)bc[perm[i]]);
                 fprintf(stderr, "\n");
             }
-            if (perm && pecc_opt(pecc_state, pgo ? OPTI_IRPROFILE : OPTI_IRHINT)) {
+            if (perm && pecc_opt(pecc_state, OPTI_IRPROFILE)) {
                 ir_permute(f, perm);
                 if (ir_nlbls && pecc_opt(pecc_state, OPTI_IRDISPATCH))
                     ir_land_order(f, cold);
@@ -18996,7 +18794,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
                     pecc_free(uses), uses = NULL;
                     pecc_free(W.seluses), W.seluses = NULL;
                     pecc_free(occs), occs = NULL;
-                    W.nfix = W.nsect = 0;
+                    W.nfix = 0;
                     memset(need, 0, npos / 2 + 1);
                     goto again;
                 }
@@ -19033,7 +18831,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
                 if (r < -128 || r > 127 || (W.cold && (W.fix[i].block >= W.cold)))
                     break;
             }
-        if (i < W.nfix) {
+        if (i < W.nfix) {       /* cover: xs_layout makes a jump short only within reach */
             ir_fail(f, "lowering: a short jump out of reach");
             ind = saved_ind;
             memcpy(cur_text_section->data + func_ind, copy, len);
@@ -19044,7 +18842,7 @@ static int ir_function1(Sym *sym, int rel_start, int dump, IRHeat *heat, IRHeat 
            function's own section */
         for (i = 0; i < ir_nlbls && !(W.cold && W.land[i] >= W.cold); i++)
             ;
-        if (i < ir_nlbls) {
+        if (i < ir_nlbls) {     /* cover: ir_pgo_cold puts no landing there */
             ir_fail(f, "lowering: a label's landing in the cold part");
             ind = saved_ind;
             memcpy(cur_text_section->data + func_ind, copy, len);
@@ -19106,7 +18904,6 @@ out:
     pecc_free(W.seluses);
     pecc_free(uses);
     pecc_free(W.fix);
-    pecc_free(W.sect);
     pecc_free(W.new_of);
     pecc_free(L.rel);
     pecc_free(L.ins);

@@ -1,0 +1,607 @@
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:14
+   |
+14 | int cast(double x) { return (int)x; }
+   |                                  ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in 'i', int
+  --> refuse/floats.pc:15
+   |
+15 | int start(double x) { int i = x; return i; }
+   |                               ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is float, and may not fit in the return value, int
+  --> refuse/floats.pc:16
+   |
+16 | int given_back(float x) { return x; }
+   |                                  ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in '*p', int
+  --> refuse/floats.pc:17
+   |
+17 | void assigned(double x, borrow mut int *p) { *p = x; }
+   |                                                   ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in parameter 'n', int
+  --> refuse/floats.pc:18
+   |
+18 | void argument(double x) { takes(x); }
+   |                                 ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'i *= 1.5' is double, and may not fit in 'i', int
+  --> refuse/floats.pc:19
+   |
+19 | int compound(int i) { i *= 1.5; i += 0.5; return i; }
+   |                       ^^^^^^^^ its range reaches past what int holds
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 256.0 does not fit in 'c', unsigned char
+  --> refuse/floats.pc:20
+   |
+20 | unsigned char constant(void) { unsigned char c = 256.0; return c; }
+   |                                                  ^^^^^ unsigned char holds more than -1.0 and less than 256.0
+
+error: -1.0 does not fit in the cast, unsigned int
+  --> refuse/floats.pc:21
+   |
+21 | unsigned below(void) { return (unsigned)-1.0; }
+   |                                         ^^^^ unsigned int holds more than -1.0 and less than 4294967296.0
+
+error: 1e20 does not fit in the return value, int
+  --> refuse/floats.pc:22
+   |
+22 | int large(void) { return 1e20; }
+   |                          ^^^^ int holds more than -2147483649.0 and less than 2147483648.0
+
+error: 'x' is double, and may not fit in the cast, long
+  --> refuse/floats.pc:23
+   |
+23 | long wide(double x) { return x > 0 && x <= 9223372036854775807 ? (long)x : 0; }
+   |                                                                        ^ its range reaches past what long holds
+   |
+   = help: test it first, in a local variable: if (x >= -9223372036854775808.0 && x < 9223372036854775808.0)
+   = help: saturate(long, x) clamps it: the nearest value long holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, uint64_t
+  --> refuse/floats.pc:24
+   |
+24 | uint64_t widest(double x) { return (uint64_t)x; }
+   |                                              ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -1.0 && x < 18446744073709551616.0)
+   = help: saturate(uint64_t, x) clamps it: the nearest value uint64_t holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:25
+   |
+25 | int one_side(double x) { if (x < 100) return (int)x; return 0; }
+   |                                                   ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:30
+   |
+30 |     return (int)x;
+   |                 ^ it may be a NaN, of which every comparison is false
+   |
+   = help: test that it is in range, not that it is out: if (!(x >= a && x <= b)) return ...;
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:32
+   |
+32 | int too_wide(double x) { if (x >= 0 && x <= 2147483648.0) return (int)x; return 0; }
+   |                                                                       ^ its range reaches past what int holds
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is float, and may not fit in the cast, int
+  --> refuse/floats.pc:33
+   |
+33 | int as_float(float x, int n) { if (x >= 0 && x <= n) return (int)x; return 0; }
+   |                                                                  ^ its range reaches past what int holds
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:38
+   |
+38 |         return (int)x;
+   |                     ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:42
+   |
+42 | int changed_here(double x) { return x >= 0 && x < 10 && ((x = 1e20), (int)x) == 3; }
+   |                                                                           ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x > 0 && x < 5 ? (x = 1e30, x) : 0' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:43
+   |
+43 | int changed_in_arm(double x) { return x > 0 && x < 5 ? (x = 1e30, x) : 0; }
+   |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:50
+   |
+50 |         s += (int)x;
+   |                   ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:56
+   |
+56 | int lent(double x) { if (x > 0 && x < 9) { change(&x); return (int)x; } return 0; }
+   |                                                                    ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is volatile double, and may not fit in the cast, int
+  --> refuse/floats.pc:57
+   |
+57 | int volatile_one(void) { volatile double x = 1; if (x > 0 && x < 9) return (int)x; return 0; }
+   |                                                                                 ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 's[0]' is const double, and may not fit in the cast, int
+  --> refuse/floats.pc:58
+   |
+58 | int element(borrow Slice<const double> s) { if (s[0] > 0 && s[0] < 9) return (int)s[0]; return 0; }
+   |                                                                                   ^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:64
+   |
+64 |             return (int)x;
+   |                         ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'made() + 1' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:68
+   |
+68 | int result(void) { return (int)(made() + 1); }
+   |                                 ^^^^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '1.0 / n' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:69
+   |
+69 | int divided(int n) { return (int)(1.0 / n); }
+   |                                   ^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '-x' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:70
+   |
+70 | int minus(double x) { return -x; }
+   |                              ^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:71
+   |
+71 | int inverted(double x) { return x > 0 && x < 9 ? 1 : (int)x; }
+   |                                                           ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:72
+   |
+72 | int unequal(double x) { if (x != 5) return x; return 0; }
+   |                                            ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x ?: 1' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:73
+   |
+73 | int elvis(double x) { return x ?: 1; }
+   |                              ^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'c ? 1 : c < 5 ? y : x' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:74
+   |
+74 | int arms(int c, double x, float y) { return c ? 1 : c < 5 ? y : x; }
+   |                                             ^^^^^^^^^^^^^^^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '_Generic(1, int: 1, default: x)' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:75
+   |
+75 | int generic(double x) { return _Generic(1, int: 1, default: x); }
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '(n + 1) * 2.0' is double, and may not fit in the return value, long
+  --> refuse/floats.pc:76
+   |
+76 | long shifted(long n) { return (n + 1) * 2.0; }
+   |                               ^^^^^^^^^^^^^ its range reaches past what long holds
+   |
+   = help: keep it in a local variable x and test that: if (x >= -9223372036854775808.0 && x < 9223372036854775808.0)
+   = help: saturate(long, ...) clamps it: the nearest value long holds, and 0 for a NaN
+
+error: '(n + 1) * 1e-15' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:77
+   |
+77 | int unknown_int(__int128 n) { return (int)((n + 1) * 1e-15); }
+   |                                            ^^^^^^^^^^^^^^^ its range reaches past what int holds
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '(n & 7 | 1) * 1e-30' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:78
+   |
+78 | int unknown_and(__int128 n) { return (int)((n & 7 | 1) * 1e-30); }
+   |                                            ^^^^^^^^^^^^^^^^^^^ its range reaches past what int holds
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '~n * 1e-30' is double, and may not fit in the cast, int
+  --> refuse/floats.pc:79
+   |
+79 | int complemented(int n) { return (int)(~n * 1e-30); }
+   |                                        ^^^^^^^^^^ its range reaches past what int holds
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is long double, and may not fit in the cast, int
+  --> refuse/floats.pc:80
+   |
+80 | int not_double(long double x) { if (x > 0 && x < 9) return (int)x; return 0; }
+   |                                                                 ^ the range of long double is not followed
+   |
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: '0b11 * 1e9' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:81
+   |
+81 | int odd_number(void) { return 0b11 * 1e9; }
+   |                               ^^^^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and the return value is enum color
+  --> refuse/floats.pc:82
+   |
+82 | enum color painted(double x) { return x; }
+   |                                       ^ whether it fits is not worked out
+   |
+   = help: make it a long first: saturate(long, x) clamps x to what a long holds
+
+error: 'x' is double, and the return value is __int128
+  --> refuse/floats.pc:83
+   |
+83 | __int128 huge(double x) { return x; }
+   |                                  ^ whether it fits is not worked out
+   |
+   = help: make it a long first: saturate(long, x) clamps x to what a long holds
+
+error: 'x' is double, and may not fit in an element of 'a', int
+  --> refuse/floats.pc:86
+   |
+86 |     int a[2] = { x, 1 };
+   |                  ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in field 'i' of 'm', int
+  --> refuse/floats.pc:87
+   |
+87 |     struct mixed m = { x, x, { x } };
+   |                        ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in an element of 'm', int
+  --> refuse/floats.pc:87
+   |
+87 |     struct mixed m = { x, x, { x } };
+   |                                ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in an element of 'n', int
+  --> refuse/floats.pc:88
+   |
+88 |     struct mixed n = { .a = { [1] = x }, .i = 1 };
+   |                                     ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: where this value and those after it land in 'in' is not followed
+  --> refuse/floats.pc:89
+   |
+89 |     struct inner in = { 1, x, x, 2 };
+   |                            ^ struct point starts here without its braces
+   |
+   = help: one of them is a float, which an integer may not hold: write the braces of each struct and array, and designators of one step, .f or [N]
+
+error: where this value and those after it land in 'on' is not followed
+  --> refuse/floats.pc:90
+   |
+90 |     struct inner on = { .p.x = x };
+   |                                ^ from here on
+   |
+   = help: one of them is a float, which an integer may not hold: write the braces of each struct and array, and designators of one step, .f or [N]
+
+error: where this value and those after it land in 'row' is not followed
+  --> refuse/floats.pc:91
+   |
+91 |     struct mixed row[2] = { [0 ... 1] = { 1, x } };
+   |                                         ^^^^^^^^ from here on
+   |
+   = help: one of them is a float, which an integer may not hold: write the braces of each struct and array, and designators of one step, .f or [N]
+
+error: where this value and those after it land in 'f' is not followed
+  --> refuse/floats.pc:92
+   |
+92 |     struct flat f = { 1, x };
+   |                       ^ from here on
+   |
+   = help: one of them is a float, which an integer may not hold: write the braces of each struct and array, and designators of one step, .f or [N]
+
+error: 'x' is double, and may not fit in 'one', int
+  --> refuse/floats.pc:93
+   |
+93 |     int one = { { x } };
+   |                   ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'x' is double, and may not fit in field 'i' of (struct mixed){ ... }, int
+  --> refuse/floats.pc:95
+   |
+95 |     return a[0] + m.i + n.i + in.i + on.i + row[0].i + f.d + (struct mixed){ x }.i + one + l[0].i;
+   |                                                                              ^ nothing before it proves its range
+   |
+   = help: test it first, in a local variable: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, x) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'a[0] + m.i + n.i + in.i + on.i + row[0].i + f.d + (struct mixed){ x }.i + one + l[0].i' is double, and may not fit in the return value, int
+  --> refuse/floats.pc:95
+   |
+95 |     return a[0] + m.i + n.i + in.i + on.i + row[0].i + f.d + (struct mixed){ x }.i + one + l[0].i;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ nothing before it proves its range
+   |
+   = help: keep it in a local variable x and test that: if (x > -2147483649.0 && x < 2147483648.0)
+   = help: saturate(int, ...) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 1e10 does not fit in 'global', int
+  --> refuse/floats.pc:97
+   |
+97 | static int global = 1e10;
+   |                     ^^^^ int holds more than -2147483649.0 and less than 2147483648.0
+
+error: 1e10 does not fit in an element of 'globals', int
+  --> refuse/floats.pc:98
+   |
+98 | static const int globals[2] = { 1, 1e10 };
+   |                                    ^^^^ int holds more than -2147483649.0 and less than 2147483648.0
+
+error: saturate() outside a function
+  --> refuse/floats.pc:99
+   |
+99 | static const long saturated = saturate(long, 1.5);
+   |                               ^^^^^^^^^^^^^^^^^^^ a global's value is a constant
+   |
+   = help: write the number itself
+
+error: an index is an integer
+   --> refuse/floats.pc:100
+    |
+100 | int index(borrow Slice<const int> s, double x) { return s[x] + len(subslice(s, x, 1.5)); }
+    |                                                           ^ this is double
+    |
+    = help: make it one first: saturate(size_t, x) clamps x, 0 when it is below 0
+
+error: where a subslice starts is an integer
+   --> refuse/floats.pc:100
+    |
+100 | int index(borrow Slice<const int> s, double x) { return s[x] + len(subslice(s, x, 1.5)); }
+    |                                                                                ^ this is double
+    |
+    = help: make it one first: saturate(size_t, x) clamps x, 0 when it is below 0
+
+error: a subslice's length is an integer
+   --> refuse/floats.pc:100
+    |
+100 | int index(borrow Slice<const int> s, double x) { return s[x] + len(subslice(s, x, 1.5)); }
+    |                                                                                   ^^^ this is double
+    |
+    = help: make it one first: saturate(size_t, x) clamps x, 0 when it is below 0
+
+error: alloc_slice()'s count is an integer
+   --> refuse/floats.pc:103
+    |
+103 |     owned Option<Slice<int>> s = alloc_slice(int, x);
+    |                                                   ^ this is double
+    |
+    = help: make it one first: saturate(size_t, x) clamps x, 0 when it is below 0
+
+error: 'x' is given to 'y', and the type of the target is not worked out
+   --> refuse/floats.pc:108
+    |
+108 |     typeof(x + 1) y = x;
+    |                       ^ its type is typeof ( x + 1 ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'x' is given to 'i', and the type of the target is not worked out
+   --> refuse/floats.pc:110
+    |
+110 |     typeof(n) i = x;
+    |                   ^ its type is typeof ( n ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'l' is given to 'n', and the type of the value is not worked out
+   --> refuse/floats.pc:112
+    |
+112 |     n = l;
+    |         ^ its type is typeof ( n ? n : 1 ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'y + 1' is given to 's', and the type of the value is not worked out
+   --> refuse/floats.pc:113
+    |
+113 |     int s = y + 1;
+    |             ^^^^^ its type is typeof ( x + 1 ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 's += k' is given to 's', and the type of the value is not worked out
+   --> refuse/floats.pc:114
+    |
+114 |     s += k;
+    |     ^^^^^^ its type is typeof ( n + 1.5 ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'y' is given to the cast, and the type of the value is not worked out
+   --> refuse/floats.pc:115
+    |
+115 |     return (int)y + (1 + y);
+    |                 ^ its type is typeof ( x + 1 ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: '(int)y + (1 + y)' is given to the return value, and the type of the value is not worked out
+   --> refuse/floats.pc:115
+    |
+115 |     return (int)y + (1 + y);
+    |            ^^^^^^^^^^^^^^^^ its type is typeof ( x + 1 ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'x' is given to 'a', and the type of the target is not worked out
+   --> refuse/floats.pc:122
+    |
+122 |     _Atomic(double) a = x;
+    |                         ^ its type is _Atomic ( double ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'y' is double, and may not fit in 'i', int
+   --> refuse/floats.pc:123
+    |
+123 |     int i = y;
+    |             ^ nothing before it proves its range
+    |
+    = help: test it first, in a local variable: if (y > -2147483649.0 && y < 2147483648.0)
+    = help: saturate(int, y) clamps it: the nearest value int holds, and 0 for a NaN
+
+error: 'q' is given to 'j', and the type of the value is not worked out
+   --> refuse/floats.pc:124
+    |
+124 |     int j = q;
+    |             ^ its type is auto: a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: 'a' is given to the return value, and the type of the value is not worked out
+   --> refuse/floats.pc:125
+    |
+125 |     return a;
+    |            ^ its type is _Atomic ( double ): a double may not fit in an integer
+    |
+    = help: declare it with its type written out
+
+error: saturate() to float
+   --> refuse/floats.pc:129
+    |
+129 |     float f = saturate(float, x);
+    |               ^^^^^^^^^^^^^^^^^^ it makes an integer of 8 to 64 bits
+
+error: saturate() to _Bool
+   --> refuse/floats.pc:130
+    |
+130 |     _Bool b = saturate(_Bool, x);
+    |               ^^^^^^^^^^^^^^^^^^ it makes an integer of 8 to 64 bits
+
+error: saturate() to enum color
+   --> refuse/floats.pc:131
+    |
+131 |     enum color c = saturate(enum color, x);
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^ it makes an integer of 8 to 64 bits
+
+error: saturate() takes a float or a double
+   --> refuse/floats.pc:132
+    |
+132 |     int i = saturate(int, n);
+    |                           ^ this is int
+
+error: saturate() takes a float or a double
+   --> refuse/floats.pc:133
+    |
+133 |     int j = saturate(int, p);
+    |                           ^ this is borrow int *
+
+pecc: 73 errors, nothing written
+exit 1

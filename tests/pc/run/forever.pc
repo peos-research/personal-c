@@ -1,0 +1,26 @@
+/* A function that says it does not return and comes to its end stops there
+ * (PERSONALC.md 4.7): its callers' code goes on into what comes after the call. */
+#include <stdio.ph>
+#include <stdlib.h>
+
+safe _Noreturn void exit(int code);
+
+[[noreturn]] static void leaves(int x)
+{
+    printf("leaves %d\n", x);
+    if (x)
+        exit(3);
+}
+static int least(int x)
+{
+    if (x > 0)
+        return x;
+    leaves(x);
+}
+
+int main(void)
+{
+    printf("%d\n", least(5));
+    printf("%d\n", least(0));
+    return 0;
+}

@@ -1,0 +1,66 @@
+error: 'gives' returns a Mutex<...>
+ --> refuse/given.pc:6
+  |
+6 | static mtx gives(void) { return 3; }
+  |            ^^^^^ not returned by value: its lock would be copied with it
+  |
+  = help: return an owned pointer to it, or the struct that holds it
+
+error: the return value needs Mutex<int>
+ --> refuse/given.pc:6
+  |
+6 | static mtx gives(void) { return 3; }
+  |                                 ^ this is int
+
+error: parameter 1 needs Mutex<int>
+ --> refuse/given.pc:7
+  |
+7 | static int call(int (*f)(mtx)) { return f(3); }
+  |                                           ^ this is int
+
+error: braces left out in an initializer of struct l, which holds a Mutex
+  --> refuse/given.pc:10
+   |
+10 |     struct l a = { 1, 5 };
+   |                       ^ Mutex<int> starts here without its braces
+   |
+   = help: write the braces of each struct and array in it, as in { 1, { 0 } }: then no element lands in a lock
+
+error: braces left out in an initializer of Mutex<int>[2], which holds a Mutex
+  --> refuse/given.pc:11
+   |
+11 |     mtx t[2] = { 1, 2 };
+   |                  ^ Mutex<int> starts here without its braces
+   |
+   = help: write the braces of each struct and array in it, as in { 1, { 0 } }: then no element lands in a lock
+
+error: 't[0]' is Mutex<int>: it is not assigned
+  --> refuse/given.pc:12
+   |
+12 |     t[0] = 4;
+   |     ^^^^ assigned here
+   |
+   = help: a Mutex is not copied, its lock with it; change its value under LockGuard<int> g = lock(t[0])
+
+error: '*&a.m' is Mutex<int>: it is not assigned
+  --> refuse/given.pc:13
+   |
+13 |     *&a.m = 5;
+   |     ^^^^^ assigned here
+   |
+   = help: a Mutex is not copied, its lock with it; change its value under LockGuard<int> g = lock(*&a.m)
+
+error: 'n' needs Mutex<int>
+  --> refuse/given.pc:14
+   |
+14 |     mtx n = 5;
+   |             ^ this is int
+
+error: 'c' needs Condvar
+  --> refuse/given.pc:15
+   |
+15 |     Condvar c = 6;
+   |                 ^ this is int
+
+pecc: 9 errors, nothing written
+exit 1

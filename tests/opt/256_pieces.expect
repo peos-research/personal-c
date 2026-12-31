@@ -1,0 +1,277 @@
+hash(&f, sizeof f) 0 8b549a245cbdb996
+hash(&m, sizeof m) 0 8b549a245cbdb996
+four_whole(x) 0 369d0369d0369cd3
+four_back(x) 0 123456789abcdef2
+eight_whole(x) 0 5b05b05b05b05ab5
+mixed_whole(x) 0 7f6e5d4c3b2a1897
+mixed2_whole(x) 0 a3d70a3d70a3d679
+or_whole(x) 0 0
+give(x) 0 4dee9
+late_consts(i) 0 200000199
+late_loop(i) 0 4
+some_used(i) 0 8
+dsome(i) * 2 0 1
+tested(i) 0 6f
+tested2(i) 0 64
+tested3(i, i) 0 5dc
+tested4(i) 0 12c
+products(i, x, p) 0 0
+products2(i, x, i) 0 0
+products3(i, x) 0 0
+products4(i, x, p) 0 0
+hash(p, sizeof p) 0 2ef498a510231fd9
+cloned(i) 0 0
+hash(&f, sizeof f) 1 c6f47480687e04c7
+hash(&m, sizeof m) 1 c6f47480687e04c7
+four_whole(x) 1 6d3a06d3a06d39a6
+four_back(x) 1 2468acf13579bde3
+eight_whole(x) 1 b60b60b60b60b56a
+mixed_whole(x) 1 fedcba987654312e
+mixed2_whole(x) 1 47ae147ae147acf2
+or_whole(x) 1 0
+give(x) 1 5bdda
+late_consts(i) 1 20000019a
+late_loop(i) 1 8
+some_used(i) 1 8
+dsome(i) * 2 1 1
+tested(i) 1 70
+tested2(i) 1 65
+tested3(i, i) 1 514
+tested4(i) 1 65
+products(i, x, p) 1 b60b60b60b60b56a
+products2(i, x, i) 1 24b17e4b17e4b15d
+products3(i, x) 1 b05b05b05b05ab55
+products4(i, x, p) 1 558a68ce99a7fd82
+hash(p, sizeof p) 1 c63fcbb1ed251f53
+cloned(i) 1 2
+hash(&f, sizeof f) 2 43115040a6e52270
+hash(&m, sizeof m) 2 43115040a6e52270
+four_whole(x) 2 111111111111101f
+four_back(x) 2 5b05b05b05b05ab6
+eight_whole(x) 2 c71c71c71c71c589
+mixed_whole(x) 2 7d27d27d27d27af3
+mixed2_whole(x) 2 333333333333305d
+or_whole(x) 2 0
+give(x) 2 65aaf
+late_consts(i) 2 20000019d
+late_loop(i) 2 c
+some_used(i) 2 ffffffffffffffff
+dsome(i) * 2 2 1
+tested(i) 2 71
+tested2(i) 2 66
+tested3(i, i) 2 4b0
+tested4(i) 2 12c
+products(i, x, p) 2 b
+products2(i, x, i) 2 24e786786785c933
+products3(i, x) 2 45c45c45c45c3e5c
+products4(i, x, p) 2 76c6bc1f429353c3
+hash(p, sizeof p) 2 7a3d69271ad3d394
+cloned(i) 2 4
+hash(&f, sizeof f) 3 f09ac88d299f068
+hash(&m, sizeof m) 3 f09ac88d299f068
+four_whole(x) 3 222222222222203e
+four_back(x) 3 b60b60b60b60b56b
+eight_whole(x) 3 8e38e38e38e38b12
+mixed_whole(x) 3 fa4fa4fa4fa4f5e6
+mixed2_whole(x) 3 66666666666660ba
+or_whole(x) 3 0
+give(x) 3 7b565
+late_consts(i) 3 20000019e
+late_loop(i) 3 10
+some_used(i) 3 16
+dsome(i) * 2 3 12
+tested(i) 3 72
+tested2(i) 3 67
+tested3(i, i) 3 44c
+tested4(i) 3 65
+products(i, x, p) 3 bd0bd0bd0bd0a933
+products2(i, x, i) 3 9952efffffffd751
+products3(i, x) 3 c5dc5dc5dc5a9c75
+products4(i, x, p) 3 cd912d460a87455c
+hash(p, sizeof p) 3 b164728c548f7855
+cloned(i) 3 6
+hash(&f, sizeof f) 4 e5c8f91aef6401b6
+hash(&m, sizeof m) 4 e5c8f91aef6401b6
+four_whole(x) 4 a06d3a06d3a06a03
+four_back(x) 4 3579be02468ace02
+eight_whole(x) 4 b60b60b60b60605
+mixed_whole(x) 4 7654320fedcba207
+mixed2_whole(x) 4 e147ae147ae13e09
+or_whole(x) 4 0
+give(x) 4 6cdf8
+late_consts(i) 4 2000001a2
+late_loop(i) 4 14
+some_used(i) 4 1a
+dsome(i) * 2 4 18
+tested(i) 4 c8
+tested2(i) 4 12c
+tested3(i, i) 4 3e8
+tested4(i) 4 12c
+products(i, x, p) 4 42
+products2(i, x, i) 4 4bfeded787bb1974
+products3(i, x) 4 49f3d335d59afa86
+products4(i, x, p) 4 40e02c78d90609dc
+hash(p, sizeof p) 4 69a9222669f2964f
+cloned(i) 4 8
+hash(&f, sizeof f) 5 3a3308bd7f9c3406
+hash(&m, sizeof m) 5 3a3308bd7f9c3406
+four_whole(x) 5 8bf258bf258bed6e
+four_back(x) 5 d950c83fb72ea47b
+eight_whole(x) 5 3e93e93e93e93662
+mixed_whole(x) 5 f13579be02467f56
+mixed2_whole(x) 5 a3d70a3d70a3c84a
+or_whole(x) 5 0
+give(x) 5 ca46f
+late_consts(i) 5 2000001a5
+late_loop(i) 5 18
+some_used(i) 5 1e
+dsome(i) * 2 5 1e
+tested(i) 5 c8
+tested2(i) 5 12c
+tested3(i, i) 5 320
+tested4(i) 5 65
+products(i, x, p) 5 4d60a3b4cdef158e
+products2(i, x, i) 5 300246003039bccd
+products3(i, x) 5 8a4172a5ad8b5792
+products4(i, x, p) 5 6621bb3d8e4499f2
+hash(p, sizeof p) 5 399d8b9754f78f5
+cloned(i) 5 a
+hash(&f, sizeof f) 6 b59a0965cff09213
+hash(&m, sizeof m) 6 b59a0965cff09213
+four_whole(x) 6 e4b17e4b17e4aa7f
+four_back(x) 6 a1907f6e5d4c38d6
+eight_whole(x) 6 27d27d27d27d1c29
+mixed_whole(x) 6 6af37c048d158dd3
+mixed2_whole(x) 6 ae147ae147adff7d
+or_whole(x) 6 0
+give(x) 6 838cf
+late_consts(i) 6 2000001a6
+late_loop(i) 6 1c
+some_used(i) 6 22
+dsome(i) * 2 6 24
+tested(i) 6 c8
+tested2(i) 6 12c
+tested3(i, i) 6 258
+tested4(i) 6 12c
+products(i, x, p) 6 a5
+products2(i, x, i) 6 eb02bc27a16b4c60
+products3(i, x) 6 f9c4b44f8209cfc2
+products4(i, x, p) 6 b6099fe631264f67
+hash(p, sizeof p) 6 b41f91a2e239f8fb
+cloned(i) 6 53
+hash(&f, sizeof f) 7 f04a468d9eef732a
+hash(&m, sizeof m) 7 f04a468d9eef732a
+four_whole(x) 7 aaaaaaaaaaaaa136
+four_back(x) 7 8e38e38e38e38b13
+eight_whole(x) 7 c71c71c71c71b75a
+mixed_whole(x) 7 e38e38e38e38cd7e
+mixed2_whole(x) 7 ffffffffffffe3a2
+or_whole(x) 7 0
+give(x) 7 98b09
+late_consts(i) 7 2000001a1
+late_loop(i) 7 20
+some_used(i) 7 26
+dsome(i) * 2 7 2a
+tested(i) 7 c8
+tested2(i) 7 12c
+tested3(i, i) 7 190
+tested4(i) 7 65
+products(i, x, p) 7 71c71c71c71815f3
+products2(i, x, i) 7 ef6b8626048b4ff3
+products3(i, x) 7 2492492be62505a1
+products4(i, x, p) 7 72ae2a91a881cb64
+hash(p, sizeof p) 7 2dbc0467fd3b4ea4
+cloned(i) 7 54
+hash(&f, sizeof f) 8 26c12996e0b37929
+hash(&m, sizeof m) 8 26c12996e0b37929
+four_whole(x) 8 ddddddddddddd193
+four_back(x) 8 9f49f49f49f49b32
+eight_whole(x) 8 1c71c71c71c707f5
+mixed_whole(x) 8 5b05b05b05b03e57
+mixed2_whole(x) 8 99999999999974b9
+or_whole(x) 8 0
+give(x) 8 a9b27
+late_consts(i) 8 2000001a2
+late_loop(i) 8 24
+some_used(i) 8 2a
+dsome(i) * 2 8 30
+tested(i) 8 c8
+tested2(i) 8 12c
+tested3(i, i) 8 c8
+tested4(i) 8 4
+products(i, x, p) 8 134
+products2(i, x, i) 8 8ffcb6921cac9c3b
+products3(i, x) 8 acbacbbde528b1ab
+products4(i, x, p) 8 c6040bc0c45804f8
+hash(p, sizeof p) 8 affbff2cfc93093a
+cloned(i) 8 55
+hash(&f, sizeof f) 9 2099b8053383afd3
+hash(&m, sizeof m) 9 2099b8053383afd3
+four_whole(x) 9 7e4b17e4b17e3b96
+four_back(x) 9 d4c3b2a1907f6933
+eight_whole(x) 9 27d27d27d27d0dfa
+mixed_whole(x) 9 d159e26af37be05e
+mixed2_whole(x) 9 7ae147ae147ab2c2
+or_whole(x) 9 0
+give(x) 9 b6929
+late_consts(i) 9 2000001a5
+late_loop(i) 9 28
+some_used(i) 9 2e
+dsome(i) * 2 9 36
+tested(i) 9 c8
+tested2(i) 9 12c
+tested3(i, i) 9 0
+tested4(i) 9 65
+products(i, x, p) 9 a755f4bf2a712d6a
+products2(i, x, i) 9 827b69190eef5c39
+products3(i, x) 9 f2f2b90ab0573b73
+products4(i, x, p) 9 ecc0d45aaa136762
+hash(p, sizeof p) 9 667c9f14f97d83ea
+cloned(i) 9 56
+hash(&f, sizeof f) 10 ccfb4cb4fb2934dc
+hash(&m, sizeof m) 10 ccfb4cb4fb2934dc
+four_whole(x) 10 8bf258bf258bdf3f
+four_back(x) 10 2ea61d950c83f516
+eight_whole(x) 10 e93e93e93e93c969
+mixed_whole(x) 10 468acf13579bb393
+mixed2_whole(x) 10 a3d70a3d70a39dbd
+or_whole(x) 10 0
+give(x) 10 2f511
+late_consts(i) 10 2000001a6
+late_loop(i) 10 2c
+some_used(i) 10 32
+dsome(i) * 2 10 3c
+tested(i) 10 c8
+tested2(i) 10 12c
+tested3(i, i) 10 0
+tested4(i) 10 4
+products(i, x, p) 10 1ef
+products2(i, x, i) 10 f26698215dafdc37
+products3(i, x) 10 675c8435386d9f0b
+products4(i, x, p) 10 2c1eb33eb0284aab
+hash(p, sizeof p) 10 5e4f016475e47b38
+cloned(i) 10 57
+hash(&f, sizeof f) 11 6be8c30318489254
+hash(&m, sizeof m) 11 6be8c30318489254
+four_whole(x) 11 6d3a06d3a06bc8e
+four_back(x) 11 acf13579be023edb
+eight_whole(x) 11 60b60b60b60b3a42
+mixed_whole(x) 11 ba987654320fb7f6
+mixed2_whole(x) 11 147ae147ae1435aa
+or_whole(x) 11 0
+give(x) 11 83ed4
+late_consts(i) 11 2000001a9
+late_loop(i) 11 30
+some_used(i) 11 36
+dsome(i) * 2 11 42
+tested(i) 11 c8
+tested2(i) 11 12c
+tested3(i, i) 11 0
+tested4(i) 11 65
+products(i, x, p) 11 d2f328b30d141a9b
+products2(i, x, i) 11 380c27b697418e67
+products3(i, x) 11 f0f0e021ce1b58b0
+products4(i, x, p) 11 b98859928388f8c
+hash(p, sizeof p) 11 897458f77f4acbff
+cloned(i) 11 58
+3300409349

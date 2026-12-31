@@ -1,0 +1,100 @@
+/* C's ways to a type or a value that pecc does not follow (PERSONALC.md 4.1,
+ * 4.2): refused where the type says what is checked. And pointers made of
+ * what is no pointer, or of another's type, which C only warns of. */
+#include <stddef.h>
+#include "fnptrs_c.h"
+
+struct s { int v; };
+struct odd { int x; union { int u1; float u2; }; };
+safe owned struct s *mk(void);
+int plain(int x);
+int adds(int x) { return x + 1; }
+void takes(int x) { (void)x; }
+
+int generic(void)
+{
+    owned struct s *a = mk();
+    owned struct s *b = _Generic(1, int: a);
+    return b->v;
+}
+int generic_raw(int *raw) { return *_Generic(1, int: raw); }
+int generic_two(int *raw) { return *_Generic(1, int: raw, long: 1.5); }
+int of_type(void)
+{
+    owned struct s *a = mk();
+    typeof(a) b = a;
+    return b->v;
+}
+int by_itself(int *raw)
+{
+    __auto_type b = raw;
+    return b[0];
+}
+int given(int *raw)
+{
+    __auto_type b = raw;
+    borrow int *p = b;
+    return *p;
+}
+int called(void)
+{
+    __auto_type f = plain;
+    return f(1);
+}
+int anonymous(void)
+{
+    struct odd s = { 1 };
+    s.u2 = 1.0f;
+    return s.u1;
+}
+int number(void)
+{
+    borrow int *p = 5;
+    return *p;
+}
+int owned_number(void)
+{
+    owned int *p = 5;
+    return *p;
+}
+int wider(borrow int *q)
+{
+    borrow long *p = q;
+    return (int)*p;
+}
+int structs(borrow struct s *p)
+{
+    borrow int *q = p;
+    return *q;
+}
+int slice(void)
+{
+    borrow Slice<int> t = 5;
+    return t[0];
+}
+int swapped(int i)
+{
+    int a[4] = { 1 };
+    return i[a];
+}
+int arm(int c, borrow int *p)
+{
+    borrow int *q = c ? p : 5;
+    return *q;
+}
+void arm_function(int c, borrow struct c_ops *ops)
+{
+    void (*f)(int) = c ? takes : ops->run;  /* a C header's */
+    f(1);
+}
+int arm_match(int c)
+{
+    int (*f)(int) = c ? adds : plain;       /* fine */
+    return f(1);
+}
+int unreachable(int c)
+{
+    if (c)
+        return 1;
+    __builtin_unreachable();
+}

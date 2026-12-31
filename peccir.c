@@ -426,12 +426,21 @@ static int ir_value(IRFunc *f, int t, int kind, int block, int idx)
     return f->nvals++;
 }
 
+/* what every pass does again and again: peccfuzz looks at the time here, to
+   end a pecc that does not end */
+#ifndef PECC_STEP
+#define PECC_STEP() ((void)0)
+#endif
+
 /* the value v stands for (a removed parameter's replacement) */
 static int ir_res(IRFunc *f, int v)
 {
     int r = v, nx;
-    while (r && f->v[r].replaced)
+    PECC_STEP();
+    while (r && f->v[r].replaced) {
+        PECC_STEP();
         r = f->v[r].replaced;
+    }
     /* (the chain straight to its end: the next look is one step; no pass
        takes a replacement back) */
     while (v && (nx = f->v[v].replaced) && nx != r) {
@@ -509,11 +518,11 @@ static void ir_param_args(IRFunc *f, int bi, int k)
             if (b->pred[j] == p)
                 seen++;
         e = ir_edge_to(f, p, bi, seen);
-        if (!e) {
+        if (!e) {       /* cover: an internal check */
             ir_fail(f, "edge not found");
             return;
         }
-        if (e->nargs != k) {
+        if (e->nargs != k) {    /* cover: an internal check */
             ir_fail(f, "edge arguments out of order");
             return;
         }
@@ -996,36 +1005,43 @@ static int ir_bits_part(IRFunc *f, int a, int s, int w, int depth)
     return 0;
 }
 
-/* IR.24: the integer value y that x is bits [*s, *s + w) of, zero above w
-   bits (a zero extension from w bits of y or of y shifted right by a
-   constant, or y shifted right so far that w bits are left), or 0 */
+/* a value whose low w bits are v's: v, or past what leaves them as they are:
+   extensions from w bits or more (a cast, a load of what a store made) and
+   the front's (u32)x, x << 32 >> 32 */
+static int ir_part_cut(IRFunc *f, int v, int w)
+{
+    IRIns *d, *e;
+    int64_t c, k;
+    for (;;) {
+        v = ir_res(f, v);
+        if (!(d = ir_def(f, v)) || d->t != IRT_I64 || !d->a)
+            return v;
+        if ((d->op == IR_ZEXT || d->op == IR_SEXT) && d->w >= w)
+            v = d->a;
+        else if (d->op == IR_LSHR && d->w == 64 && ir_constv(f, d->b, &c) && c > 0 && c + w <= 64
+                 && (e = ir_def(f, ir_res(f, d->a))) && e->op == IR_SHL && e->w == 64 && ir_constv(f, e->b, &k) && k == c)
+            v = e->a;
+        else
+            return v;
+    }
+}
+
+/* IR.24: the integer value y whose bits [*s, *s + w) are x's low w bits: x
+   itself, or what it is shifted right from by a constant; 0 when x is a
+   constant or undefined */
 static int ir_part_src(IRFunc *f, int x, int w, int *s)
 {
-    IRIns *d = ir_def(f, ir_res(f, x)), *e;
+    IRIns *d;
     int64_t c;
+    x = ir_part_cut(f, x, w);
     *s = 0;
-    if (!d || d->t != IRT_I64)
+    if (!(d = ir_def(f, x)) || d->t != IRT_I64 || d->op == IR_CONST || d->op == IR_UNDEF)
         return 0;
-    if (d->op == IR_ZEXT && d->w == w && d->a) {
-        e = ir_def(f, ir_res(f, d->a));
-        /* (a zero extension of one from as many bits or more: a piece's
-           load of what its store made) */
-        while (e && e->t == IRT_I64 && e->op == IR_ZEXT && e->w >= w && e->a) {
-            d = e;
-            e = ir_def(f, ir_res(f, e->a));
-        }
-        if (e && e->t == IRT_I64 && e->op == IR_LSHR && e->w == 64 && ir_constv(f, e->b, &c) && c > 0 && c < 64) {
-            *s = (int)c;
-            return ir_res(f, e->a);
-        }
-        return ir_res(f, d->a);
-    }
-    if (d->op == IR_LSHR && d->w == 64 && ir_constv(f, d->b, &c) && c > 0 && c < 64
-        && (c + w == 64 || ir_zbits(f, d->a) <= c + w)) {
+    if (d->op == IR_LSHR && d->w == 64 && ir_constv(f, d->b, &c) && c > 0 && c + w <= 64) {
         *s = (int)c;
-        return ir_res(f, d->a);
+        return ir_part_cut(f, d->a, 64);
     }
-    return 0;
+    return x;
 }
 
 static int ir_before(IRFunc *f, int bi, int *at, int op, int w, int a, int b, int64_t imm, int orig);
@@ -1357,7 +1373,7 @@ static int ir_promote(IRFunc *f, struct ir_region *reg, int nreg, struct ir_regi
                         int64_t c;
                         x = ir_read_var(f, i, k);
                         if (!p[k].fvar && (xd = ir_def(f, x)) && xd->op == IR_ZEXT && xd->w == wk && xd->a
-                            && (xx = ir_def(f, ir_res(f, xd->a))) && xx->op == IR_XOR && xx->t == IRT_I64
+                            && (xx = ir_def(f, ir_part_cut(f, xd->a, wk))) && xx->op == IR_XOR && xx->t == IRT_I64
                             && xx->w >= wk && (ir_constv(f, xx->b, &c) || ir_constv(f, xx->a, &c))) {
                             mask |= ((uint64_t)c & (wk == 64 ? ~0ull : (1ull << wk) - 1)) << (8 * (p[k].off - off));
                             x = ir_constv(f, xx->b, &c) ? ir_res(f, xx->a) : ir_res(f, xx->b);
@@ -2757,7 +2773,8 @@ static int ir_eval(int op, int w, int cc, uint64_t a, uint64_t b, uint64_t *r)
         case IRC_ULE: *r = a <= b; break;
         case IRC_UGT: *r = a > b; break;
         case IRC_UGE: *r = a >= b; break;
-        default: return 0;
+        default:        /* cover: every comparison is above */
+            return 0;
         }
         return 1;
     default:
@@ -4243,7 +4260,7 @@ static RRng rr_make(RCtx *c, int v, int b, int d)
             r = rr_mk(ra.lo - rb.hi, ra.hi - rb.lo);
         break;
     }
-    if (r.lo > r.hi) {
+    if (r.lo > r.hi) {  /* cover: an internal check */
         if (pecc_state->self_check)
             pecc_error("internal compiler error: -fopt-check: ir_range: v%d (%s): an empty range", v, ir_opname[x->op]);
         r = rr_mk(0, ~(uint64_t)0);
@@ -4251,7 +4268,7 @@ static RRng rr_make(RCtx *c, int v, int b, int d)
     /* the cut: an operation of width w makes a result below 2^w */
     if (r.hi > m) {
         r.hi = m;
-        if (r.lo > r.hi) {
+        if (r.lo > r.hi) {      /* cover: an internal check */
             if (pecc_state->self_check)
                 pecc_error("internal compiler error: -fopt-check: ir_range: v%d (%s): exact above its width", v, ir_opname[x->op]);
             r.lo = 0;
@@ -4652,7 +4669,7 @@ static int rr_induct(RCtx *c, int a, int64_t k, int b, int h, int d)
             IREdge *E = &P->succ[e];
             if (E->to != h)
                 continue;
-            if (ia >= E->nargs || (ib >= 0 && ib >= E->nargs)) {
+            if (ia >= E->nargs || (ib >= 0 && ib >= E->nargs)) {    /* cover: an internal check: an edge passes one for each parameter */
                 ok = 0;
                 break;
             }
@@ -4820,7 +4837,7 @@ static int rr_decide(RCtx *c, int cc, int a, int b, int w, int blk)
         if (ra.lo > rb.hi)
             return 0;
         break;
-    default:
+    default:            /* cover: every comparison is above */
         return -1;
     }
     rel = rr_related(c, a) || rr_related(c, b);
@@ -5123,7 +5140,7 @@ static int ir_ret_record(IRFunc *f, IRRetFacts *out)
         if (B->term != IRT_RET || C.idom[b] < 0)
             continue;
         v = B->nret > 0 && B->ret[0] ? ir_res(f, B->ret[0]) : 0;
-        if (!v || v >= C.nv || f->v[v].t != IRT_I64) {
+        if (!v || v >= C.nv || f->v[v].t != IRT_I64) {      /* cover: rax has a value, an undefined one at least, at every return of a function that gives an integer */
             ok = 0;
             break;
         }
@@ -5539,12 +5556,7 @@ static int ir_sr_aff(IRFunc *f, int v, int p, const char *inloop, int depth, int
             return 1;
         }
         return 0;
-    case IR_NEG:
-        if (ir_sr_aff(f, d->a, p, inloop, depth + 1, &sa)) {
-            *s = (int64_t)(0 - (uint64_t)sa);
-            return 1;
-        }
-        return 0;
+    /* (-x is 0 - x: a sub. IR_NEG is only blsi's, read by its and) */
     }
     return 0;
 }
@@ -5574,7 +5586,7 @@ static int ir_sr_clone(IRFunc *f, int v, int p, int p0, int pre, const char *inl
         return ir_sr_at_pre(f, v, pre, 0);
     d = *ir_def(f, v);
     a = ir_sr_clone(f, d.a, p, p0, pre, inloop);
-    b = d.op == IR_NEG ? 0 : ir_sr_clone(f, d.b, p, p0, pre, inloop);
+    b = ir_sr_clone(f, d.b, p, p0, pre, inloop);
     at = f->b[pre].nins;
     return ir_before(f, pre, &at, d.op, 64, a, b, 0, d.orig);
 }
@@ -5597,7 +5609,7 @@ static int ir_sr_param(IRFunc *f, int h, int pre, int t0, int dl, int orig)
             if (hb->pred[r] == pb)
                 seen++;
         ed = ir_edge_to(f, pb, h, seen);
-        if (!ed || ed->nargs != hb->nparam - 1) {
+        if (!ed || ed->nargs != hb->nparam - 1) {   /* cover: an internal check */
             ir_fail(f, "strength: edge arguments");
             return 0;
         }
@@ -5786,7 +5798,7 @@ static int ir_strength(IRFunc *f)
                                 seen++;
                         ed = ir_edge_to(f, pb, h, seen);
                         if (!ed || kt >= ed->nargs || !(sd = ir_def(f, ir_res(f, ed->args[kt])))
-                            || sd->op != IR_ADD || ir_res(f, sd->a) != made[m] || ir_res(f, sd->b) != madedl[m]) {
+                            || sd->op != IR_ADD || ir_res(f, sd->a) != made[m] || ir_res(f, sd->b) != madedl[m]) {    /* cover: ir_sr_param made each step so */
                             nback = -1;
                             break;
                         }
@@ -6451,7 +6463,7 @@ static int ir_unroll(IRFunc *f)
         for (v = (uint64_t)init; trips <= maxt; trips++) {
             uint64_t r;
             if (!ir_eval(IR_ICMP, c->w, c->cc, cside ? v : (uint64_t)cv, cside ? (uint64_t)cv : v, &r)
-                || ((r != 0) == (e == 0) && !ir_eval(inc->op, inc->w, 0, v, (uint64_t)step, &v))) {
+                || ((r != 0) == (e == 0) && !ir_eval(inc->op, inc->w, 0, v, (uint64_t)step, &v))) {     /* cover: it does both: a comparison and a sum */
                 trips = maxt + 1; /* (not evaluated: refused) */
                 break;
             }
@@ -7581,7 +7593,7 @@ static int ir_call_nowrite(IRFunc *f, IRIns *in)
     ElfW(Sym) *es;
     const char *name;
     (void)f;
-    if (in->op != IR_CALL || in->c || in->conv || in->rel.type < 0 /* (IR_REL_SECT: a section, no symbol) */ || in->rel.sym <= 0
+    if (in->op != IR_CALL || in->c || in->conv || in->rel.sym <= 0
         || (size_t)in->rel.sym * sizeof(ElfW(Sym)) >= symtab_section->data_offset)
         return 0;
     es = &((ElfW(Sym) *)symtab_section->data)[in->rel.sym];
@@ -8221,7 +8233,7 @@ static void ir_verify_ex(IRFunc *f, int dom)
     int i, j, k;
     for (i = 0; i < f->nblocks && !f->fail; i++) {
         IRBlock *b = &f->b[i];
-        if (b->term == IRT_NONE) {
+        if (b->term == IRT_NONE) {      /* cover: an internal check */
             ir_fail(f, "verify: a block without a terminator");
             break;
         }
@@ -8248,7 +8260,7 @@ static void ir_verify_ex(IRFunc *f, int dom)
                 int a;
                 for (a = 0; a < e->nargs; a++) {
                     int v = ir_res(f, e->args[a]);
-                    if (v && f->v[v].block < 0) {
+                    if (v && f->v[v].block < 0) {       /* cover: an internal check */
                         static char why[96];
                         snprintf(why, sizeof why, "verify: an edge passes a value defined nowhere (v%d, b%d to b%d)", v, i, e->to);
                         ir_fail(f, why);
@@ -8282,14 +8294,14 @@ static void ir_verify_dom_use(IRFunc *f, int *pre, int *post, int v, int bi, int
         return;
     x = &f->v[v];
     if (x->kind == 0 && (x->block < 0 || x->block >= f->nblocks
-                         || x->idx >= f->b[x->block].nins || f->b[x->block].ins[x->idx].dst != v)) {
+                         || x->idx >= f->b[x->block].nins || f->b[x->block].ins[x->idx].dst != v)) {    /* cover: an internal check */
         ir_fail(f, "verify: a use of a value no instruction defines");
         return;
     }
     /* (a block parameter: still that block's; one a pass took off the
        block while a use stayed has no value on any edge) */
     if (x->kind == 1 && (x->block < 0 || x->block >= f->nblocks || x->idx >= f->b[x->block].nparam
-                         || f->b[x->block].param[x->idx] != v)) {
+                         || f->b[x->block].param[x->idx] != v)) {       /* cover: an internal check */
         static char why[96];
         snprintf(why, sizeof why, "verify: a use of v%d, a parameter no longer its block's (in b%d)", v, bi);
         ir_fail(f, why);
@@ -8297,7 +8309,7 @@ static void ir_verify_dom_use(IRFunc *f, int *pre, int *post, int v, int bi, int
     }
     /* (an instruction made a nop that still names the value: nothing
        computes it, its use reads what was never written) */
-    if (x->kind == 0 && f->b[x->block].ins[x->idx].op == IR_NOP) {
+    if (x->kind == 0 && f->b[x->block].ins[x->idx].op == IR_NOP) {      /* cover: an internal check */
         static char why[96];
         snprintf(why, sizeof why, "verify: a use of v%d, whose definition in b%d is a nop (in b%d)", v, x->block, bi);
         ir_fail(f, why);
@@ -8308,7 +8320,7 @@ static void ir_verify_dom_use(IRFunc *f, int *pre, int *post, int v, int bi, int
             ir_fail(f, "verify: a use before its definition in a block");
         return;
     }
-    if (!ir_dom_fast(pre, post, x->block, bi)) {
+    if (!ir_dom_fast(pre, post, x->block, bi)) {        /* cover: an internal check */
         static char why[96];
         snprintf(why, sizeof why, "verify: a use its definition does not dominate (v%d of b%d in b%d)", v, x->block, bi);
         ir_fail(f, why);
@@ -8485,7 +8497,7 @@ static void ir_print(FILE *o, IRFunc *f, const char *name)
         case IRT_STOP:
             fputs("  stop\n", o);
             break;
-        default:
+        default:        /* cover: every end of a block is above */
             fputs("  ???\n", o);
         }
     }

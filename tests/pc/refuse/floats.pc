@@ -1,0 +1,136 @@
+/* A float or a double made an integer without a proof that it fits
+ * (PERSONALC.md 4.9): C leaves the result undefined. */
+#include <stdint.h>
+#include <stddef.h>
+
+struct point { double x; float y; };
+struct mixed { int i; double d; int a[2]; };
+struct inner { int i; struct point p; int j; };
+struct flat { union { int u; float f; }; double d; };
+enum color { RED, GREEN };
+void takes(int n);
+safe double made(void);
+
+int cast(double x) { return (int)x; }
+int start(double x) { int i = x; return i; }
+int given_back(float x) { return x; }
+void assigned(double x, borrow mut int *p) { *p = x; }
+void argument(double x) { takes(x); }
+int compound(int i) { i *= 1.5; i += 0.5; return i; }
+unsigned char constant(void) { unsigned char c = 256.0; return c; }
+unsigned below(void) { return (unsigned)-1.0; }
+int large(void) { return 1e20; }
+long wide(double x) { return x > 0 && x <= 9223372036854775807 ? (long)x : 0; }
+uint64_t widest(double x) { return (uint64_t)x; }
+int one_side(double x) { if (x < 100) return (int)x; return 0; }
+int nan_passes(double x)
+{
+    if (x < 0 || x > 100)
+        return 0;
+    return (int)x;
+}
+int too_wide(double x) { if (x >= 0 && x <= 2147483648.0) return (int)x; return 0; }
+int as_float(float x, int n) { if (x >= 0 && x <= n) return (int)x; return 0; }
+int changed(double x)
+{
+    if (x >= 0 && x < 10) {
+        x = x * 1e10;
+        return (int)x;
+    }
+    return 0;
+}
+int changed_here(double x) { return x >= 0 && x < 10 && ((x = 1e20), (int)x) == 3; }
+int changed_in_arm(double x) { return x > 0 && x < 5 ? (x = 1e30, x) : 0; }
+int changed_after(double x, int n)
+{
+    if (!(x >= 0 && x < 10))
+        return 0;
+    int s = 0;
+    for (int i = 0; i < n; i++) {
+        s += (int)x;
+        x *= 2;
+    }
+    return s;
+}
+void change(borrow mut double *p) { *p = 1e20; }
+int lent(double x) { if (x > 0 && x < 9) { change(&x); return (int)x; } return 0; }
+int volatile_one(void) { volatile double x = 1; if (x > 0 && x < 9) return (int)x; return 0; }
+int element(borrow Slice<const double> s) { if (s[0] > 0 && s[0] < 9) return (int)s[0]; return 0; }
+int label(double x, int n)
+{
+    if (x > 0 && x < 9)
+        switch (n) {
+        case 1:
+            return (int)x;
+        }
+    return 0;
+}
+int result(void) { return (int)(made() + 1); }
+int divided(int n) { return (int)(1.0 / n); }
+int minus(double x) { return -x; }
+int inverted(double x) { return x > 0 && x < 9 ? 1 : (int)x; }
+int unequal(double x) { if (x != 5) return x; return 0; }
+int elvis(double x) { return x ?: 1; }
+int arms(int c, double x, float y) { return c ? 1 : c < 5 ? y : x; }
+int generic(double x) { return _Generic(1, int: 1, default: x); }
+long shifted(long n) { return (n + 1) * 2.0; }
+int unknown_int(__int128 n) { return (int)((n + 1) * 1e-15); }
+int unknown_and(__int128 n) { return (int)((n & 7 | 1) * 1e-30); }
+int complemented(int n) { return (int)(~n * 1e-30); }
+int not_double(long double x) { if (x > 0 && x < 9) return (int)x; return 0; }
+int odd_number(void) { return 0b11 * 1e9; }
+enum color painted(double x) { return x; }
+__int128 huge(double x) { return x; }
+int initial(double x)
+{
+    int a[2] = { x, 1 };
+    struct mixed m = { x, x, { x } };
+    struct mixed n = { .a = { [1] = x }, .i = 1 };
+    struct inner in = { 1, x, x, 2 };
+    struct inner on = { .p.x = x };
+    struct mixed row[2] = { [0 ... 1] = { 1, x } };
+    struct flat f = { 1, x };
+    int one = { { x } };
+    struct mixed l[1] = { { 1 }, { x } };
+    return a[0] + m.i + n.i + in.i + on.i + row[0].i + f.d + (struct mixed){ x }.i + one + l[0].i;
+}
+static int global = 1e10;
+static const int globals[2] = { 1, 1e10 };
+static const long saturated = saturate(long, 1.5);
+int index(borrow Slice<const int> s, double x) { return s[x] + len(subslice(s, x, 1.5)); }
+size_t count(double x)
+{
+    owned Option<Slice<int>> s = alloc_slice(int, x);
+    return s != NULL ? len(s) : 0;
+}
+int not_followed(double x, int n)
+{
+    typeof(x + 1) y = x;
+    typeof(n + 1.5) k = n;
+    typeof(n) i = x;
+    typeof(n ? n : 1) l = n;
+    n = l;
+    int s = y + 1;
+    s += k;
+    return (int)y + (1 + y);
+}
+int inferred(double x, borrow int *p)
+{
+    auto y = x;
+    auto z = made();
+    auto q = p;
+    _Atomic(double) a = x;
+    int i = y;
+    int j = q;
+    return a;
+}
+void saturated_to(double x, int n, borrow int *p)
+{
+    float f = saturate(float, x);
+    _Bool b = saturate(_Bool, x);
+    enum color c = saturate(enum color, x);
+    int i = saturate(int, n);
+    int j = saturate(int, p);
+}
+int left_to_c(double x) { unsafe { return (int)x + (int)sizeof(x); } }
+int not_run(double x) { return (int)sizeof((int)x); }

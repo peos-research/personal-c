@@ -1,0 +1,93 @@
+/* Forms of C the front reads and passes on, which no other test here has:
+ * static_assert and unnamed bit-fields in a struct, anonymous structs,
+ * typeof, _Generic, do, compound literals, the comma, _Alignas, goto, adjacent
+ * strings, nested ?:, sizeof of all kinds, designators, C's array and
+ * function parameters. */
+#include <stdio.h>
+#include <stdint.h>
+#include <stddef.h>
+
+struct mixed {
+    _Static_assert(sizeof(int) == 4, "int");
+    unsigned low : 3, : 2, high : 3;
+    struct { int inner; union { int as_int; unsigned as_unsigned; }; };
+    _Alignas(16) char aligned;
+    int row[2][3];
+};
+_Static_assert(offsetof(struct mixed, aligned) % 16 == 0);
+
+enum shade { DARK = 2, LIGHT = DARK * 3, };
+
+static int each(int f(int), int n)
+{
+    int total = 0, i = 0;
+    do {
+        if (i == 2)
+            continue;
+        total += f(i);
+    } while (++i < n);
+    return total;
+}
+
+static int square(int x) { return x * x; }
+
+static const char *kind_of(int which)
+{
+    return which == 0 ? _Generic(1, int: "int", default: "other")
+         : which == 1 ? _Generic(1.0f, int: "int", float: "float")
+         : _Generic((char)1, int: "int", default: "ot" "her");
+}
+
+static int commas(int n)
+{
+    int a, b;
+    for (a = 0, b = n; a < b; a++, b--)
+        ;
+    return a = (b, a) * 2, a + 1;
+}
+
+static int jumps(int n)
+{
+    int tries = 0;
+again:
+    tries++;
+    switch (n) {
+    case 0 ... 3:
+        n += 4;
+        goto again;
+    case LIGHT:
+        return tries * 10;
+    default:
+        break;
+    }
+    if (n < LIGHT) {
+        n++;
+        goto again;
+    }
+    return -tries;
+}
+
+static struct mixed made(int x)
+{
+    return (struct mixed){ .low = 5, .high = 6, .inner = x, .as_int = -1, .row = { [1] = { 1, [2] = x } } };
+}
+
+int main(void)
+{
+    struct mixed m = made(7);
+    typeof(m.row[0][0]) t = 3;
+    __typeof__(int[2]) pair = { t, t + 1 };
+    const char *text = "one" " "
+                       "two";
+    unsafe {
+    printf("%d %d %d %x\n", m.low, m.high, m.inner, m.as_unsigned);
+    printf("%d %d %d %d\n", m.row[0][2], m.row[1][0], m.row[1][1], m.row[1][2]);
+    printf("%d %d %zu\n", pair[0], pair[1], sizeof pair + sizeof(struct mixed) % 16 + sizeof(char[3]));
+    printf("%d\n", each(square, 5));
+    printf("%s %s %s %s\n", kind_of(0), kind_of(1), kind_of(2), text);
+    printf("%d %d %d %d\n", commas(9), jumps(1), jumps(6), jumps(50));
+    printf("%d %c\n", (int[]){ 4, 5, 6 }[2], "hex"[1]);
+    printf("%d\n", !!t + ~t + -t + (t ? : 9) + (int)sizeof t);
+    }
+    return 0;
+}

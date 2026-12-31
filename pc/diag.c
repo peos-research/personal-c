@@ -85,7 +85,7 @@ static struct srcfile *source(const char *name)
     for (;;) {
         if (buf && n + 4096 > cap)
             buf = realloc(buf, cap *= 2);
-        if (!buf) {
+        if (!buf) {         /* cover: out of memory */
             fclose(f);
             return s;
         }
@@ -296,6 +296,7 @@ void diag_reset(void)
     memset(&d, 0, sizeof d);
     pc_errors = 0;
     pc_quiet = false;
+    srcfiles = NULL;            /* (one process compiles more than one text of a name) */
 }
 
 void diag_flush(void)
@@ -444,16 +445,6 @@ void note_at(const struct tok *t, const char *f, ...)
     va_start(ap, f);
     add_span(t, vfmt(f, ap), false);
     va_end(ap);
-}
-
-void fatal_at(const struct tok *t, const char *f, ...)
-{
-    va_list ap;
-    va_start(ap, f);
-    start(t, "error", vfmt(f, ap));
-    va_end(ap);
-    diag_flush();
-    exit(1);
 }
 
 void fatal(const char *f, ...)

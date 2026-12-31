@@ -510,19 +510,11 @@ ST_FUNC int find_elf_sym(Section *s, const char *name)
     return 0;
 }
 
-/* return elf symbol value, signal error if 'err' is nonzero, decorate
-   name if FORC */
-ST_FUNC addr_t get_sym_addr(PECCState *s1, const char *name, int err, int forc)
+/* return elf symbol value, signal error if 'err' is nonzero */
+static addr_t get_sym_addr(PECCState *s1, const char *name, int err)
 {
     int sym_index;
     ElfW(Sym) *sym;
-    char buf[256];
-    if (forc && s1->leading_underscore
-        ) {
-        buf[0] = '_';
-        pstrcpy(buf + 1, sizeof(buf) - 1, name);
-        name = buf;
-    }
     sym_index = find_elf_sym(s1->symtab, name);
     sym = &((ElfW(Sym) *)s1->symtab->data)[sym_index];
     if (!sym_index || sym->st_shndx == SHN_UNDEF) {
@@ -655,18 +647,18 @@ ST_FUNC int set_elf_sym(Section *s, addr_t value, unsigned long size,
         if (esym->st_value == value && esym->st_size == size && esym->st_info == info
             && esym->st_other == other && esym->st_shndx == shndx)
             return sym_index;
+        esym_bind = ELFW(ST_BIND)(esym->st_info);
+        /* propagate the most constraining visibility */
+        /* STV_DEFAULT(0)<STV_PROTECTED(3)<STV_HIDDEN(2)<STV_INTERNAL(1) */
+        esym_vis = ELFW(ST_VISIBILITY)(esym->st_other);
+        if (esym_vis == STV_DEFAULT) {
+            new_vis = sym_vis;
+        } else if (sym_vis == STV_DEFAULT) {
+            new_vis = esym_vis;
+        } else {
+            new_vis = (esym_vis < sym_vis) ? esym_vis : sym_vis;
+        }
         if (esym->st_shndx != SHN_UNDEF) {
-            esym_bind = ELFW(ST_BIND)(esym->st_info);
-            /* propagate the most constraining visibility */
-            /* STV_DEFAULT(0)<STV_PROTECTED(3)<STV_HIDDEN(2)<STV_INTERNAL(1) */
-            esym_vis = ELFW(ST_VISIBILITY)(esym->st_other);
-            if (esym_vis == STV_DEFAULT) {
-                new_vis = sym_vis;
-            } else if (sym_vis == STV_DEFAULT) {
-                new_vis = esym_vis;
-            } else {
-                new_vis = (esym_vis < sym_vis) ? esym_vis : sym_vis;
-            }
             esym->st_other = (esym->st_other & ~ELFW(ST_VISIBILITY)(-1))
                              | new_vis;
             if (shndx == SHN_UNDEF) {
@@ -683,15 +675,19 @@ ST_FUNC int set_elf_sym(Section *s, addr_t value, unsigned long size,
                 /* ignore hidden symbols after */
             } else if (s->sh_flags & SHF_DYNSYM) {
                 /* we accept that two DLL define the same symbol */
-            } else if (!IS_BSS(s1, shndx) && IS_BSS(s1, esym->st_shndx)) {
-                /* data symbol gets precedence over common/bss */
+            } else if (shndx == SHN_COMMON && esym->st_shndx == SHN_COMMON) {
+                /* room for the largest, st_value is the alignment */
+                if (size > esym->st_size)
+                    esym->st_size = size;
+                if (value > esym->st_value)
+                    esym->st_value = value;
+            } else if ((!IS_BSS(s1, shndx) && IS_BSS(s1, esym->st_shndx))
+                       || esym->st_shndx == SHN_COMMON) {
+                /* data symbol gets precedence over common/bss, bss over
+                   common */
                 goto do_patch;
             } else if (IS_BSS(s1, shndx)) {
                 /* data symbol keeps precedence over common/bss */
-            } else if (esym->st_other & ST_ASM_SET) {
-                /* If the existing symbol came from an asm .set
-                   we can override.  */
-                goto do_patch;
             } else {
 #if 0
                 printf("new_bind=%x new_shndx=%x new_vis=%x old_bind=%x old_shndx=%x old_vis=%x\n",
@@ -700,7 +696,10 @@ ST_FUNC int set_elf_sym(Section *s, addr_t value, unsigned long size,
                 pecc_error_noabort("link symbol '%s' defined twice", name);
             }
         } else {
-            esym->st_other = other;
+            /* one reference that is not weak wants a definition */
+            if (shndx == SHN_UNDEF && esym_bind == STB_GLOBAL)
+                sym_bind = STB_GLOBAL;
+            esym->st_other = (other & ~ELFW(ST_VISIBILITY)(-1)) | new_vis;
         do_patch:
             esym->st_info = ELFW(ST_INFO)(sym_bind, sym_type);
             esym->st_shndx = shndx;
@@ -845,6 +844,9 @@ static void sort_syms(PECCState *s1, Section *s)
 /* See: https://flapenguin.me/elf-dt-gnu-hash */
 #define ELFCLASS_BITS (PTR_SIZE * 8)
 
+/* has an address for the loader: defined, or the PLT entry of a function */
+#define IS_DYNDEF(p) ((p)->st_shndx != SHN_UNDEF || (p)->st_value)
+
 static Section *create_gnu_hash(PECCState *s1)
 {
     int nb_syms, i, ndef, nbuckets, symoffset, bloom_size, bloom_shift;
@@ -862,7 +864,7 @@ static Section *create_gnu_hash(PECCState *s1)
     ndef = 0;
     p = (ElfW(Sym) *)dynsym->data;
     for (i = 0; i < nb_syms; i++, p++)
-        ndef += p->st_shndx != SHN_UNDEF;
+        ndef += IS_DYNDEF(p);
 
     /* calculate gnu hash sizes and fill header */
     nbuckets = ndef / 4 + 1;
@@ -917,7 +919,7 @@ static void update_gnu_hash(PECCState *s1, Section *gnu_hash)
     p = (ElfW(Sym) *)dynsym->data;
     q = new_syms;
     for (i = 0; i < nb_syms; i++, p++) {
-        if (p->st_shndx == SHN_UNDEF) {
+        if (!IS_DYNDEF(p)) {
             old_to_new_syms[i] = q - new_syms;
             *q++ = *p;
         } else
@@ -945,7 +947,7 @@ static void update_gnu_hash(PECCState *s1, Section *gnu_hash)
 
     p = (ElfW(Sym) *)dynsym->data;
     for (i = 0; i < nb_syms; i++, p++)
-        if (p->st_shndx != SHN_UNDEF) {
+        if (IS_DYNDEF(p)) {
             int bucket = hash[i] % nbuckets;
 
             if (buck[bucket].first == -1)
@@ -1018,8 +1020,11 @@ ST_FUNC void relocate_syms(PECCState *s1, Section *symtab, int do_resolve)
     for_each_elem(symtab, 1, sym, ElfW(Sym)) {
         sh_num = sym->st_shndx;
         if (sh_num == SHN_UNDEF) {
-            if (do_resolve == 2) /* relocating dynsym */
+            if (do_resolve == 2) { /* relocating dynsym */
+                if (sym->st_value) /* the function's address: its PLT entry */
+                    sym->st_value += s1->plt->sh_addr;
                 continue;
+            }
             name = (char *) s1->symtab->link->data + sym->st_name;
             /* if dynamic symbol exist, it will be used in relocate_section */
             if (s1->dynsym && find_elf_sym(s1->dynsym, name))
@@ -1063,6 +1068,8 @@ static void relocate_section(PECCState *s1, Section *s, Section *sr)
         sym_index = ELFW(R_SYM)(rel->r_info);
         sym = &((ElfW(Sym) *)symtab_section->data)[sym_index];
         type = ELFW(R_TYPE)(rel->r_info);
+        if (type == 0) /* R_..._NONE */
+            continue;
         tgt = sym->st_value;
 #if SHT_RELX == SHT_RELA
         tgt += rel->r_addend;
@@ -1116,6 +1123,13 @@ ST_FUNC void relocate_sections(PECCState *s1)
     }
 }
 
+/* a global symbol that no other file may see: resolved here, as a local one */
+static int sym_hidden(ElfW(Sym) *sym)
+{
+    int vis = ELFW(ST_VISIBILITY)(sym->st_other);
+    return sym->st_shndx != SHN_UNDEF && (vis == STV_HIDDEN || vis == STV_INTERNAL);
+}
+
 /* count the number of dynamic relocations so that we can reserve
    their space */
 static int prepare_dynamic_rel(PECCState *s1, Section *sr)
@@ -1128,8 +1142,6 @@ static int prepare_dynamic_rel(PECCState *s1, Section *sr)
         int type = ELFW(R_TYPE)(rel->r_info);
         switch (type) {
 #if defined(PECC_TARGET_X86_64)
-        case R_X86_64_32:
-        case R_X86_64_32S:
         case R_X86_64_64:
 #elif defined(PECC_TARGET_ARM64)
         case R_AARCH64_ABS32:
@@ -1144,12 +1156,12 @@ static int prepare_dynamic_rel(PECCState *s1, Section *sr)
             /* Hidden defined symbols can and must be resolved locally.
                We're misusing a PLT32 reloc for this, as that's always
                resolved to its address even in shared libs.  */
-            if (sym->st_shndx != SHN_UNDEF &&
-                ELFW(ST_VISIBILITY)(sym->st_other) == STV_HIDDEN) {
+            if (sym_hidden(sym)) {
                 rel->r_info = ELFW(R_INFO)(sym_index, R_X86_64_PLT32);
                 break;
             }
         }
+        case R_X86_64_PC64:
 #elif defined(PECC_TARGET_ARM64)
         case R_AARCH64_PREL32:
 #endif
@@ -1228,7 +1240,7 @@ static struct sym_attr * put_got_entry(PECCState *s1, int dyn_reloc_type,
     //printf("sym %d %s\n", need_plt_entry, name);
 
     if (s1->dynsym) {
-        if (ELFW(ST_BIND)(sym->st_info) == STB_LOCAL) {
+        if (ELFW(ST_BIND)(sym->st_info) == STB_LOCAL || sym_hidden(sym)) {
             /* Hack alarm.  We don't want to emit dynamic symbols
                and symbol based relocs for STB_LOCAL symbols, but rather
                want to resolve them directly.  At this point the symbol
@@ -1261,14 +1273,15 @@ static struct sym_attr * put_got_entry(PECCState *s1, int dyn_reloc_type,
     if (need_plt_entry) {
         attr->plt_offset = create_plt_entry(s1, got_offset, attr);
 
-        /* create a symbol 'sym@plt' for the PLT jump vector */
+        /* create a symbol 'sym@plt' for the PLT jump vector (a local one:
+           a library does not export it) */
         len = strlen(name);
         if (len > sizeof plt_name - 5)
             len = sizeof plt_name - 5;
         memcpy(plt_name, name, len);
         strcpy(plt_name + len, "@plt");
         attr->plt_sym = put_elf_sym(s1->symtab, attr->plt_offset, 0,
-            ELFW(ST_INFO)(STB_GLOBAL, STT_FUNC), 0, s1->plt->sh_num, plt_name);
+            ELFW(ST_INFO)(STB_LOCAL, STT_FUNC), 0, s1->plt->sh_num, plt_name);
     } else {
         attr->got_offset = got_offset;
     }
@@ -1286,7 +1299,7 @@ ST_FUNC void build_got_entries(PECCState *s1, int got_sym)
     ElfW(Sym) *sym;
     int i, type, gotplt_entry, reloc_type, sym_index;
     struct sym_attr *attr;
-    int pass = 0;
+    int pass = 0, i_dll;
 redo:
     for (i = 1; i < s1->nb_sections; i++) {
         s = s1->sections[i];
@@ -1297,6 +1310,8 @@ redo:
             continue;
         for_each_elem(s, 0, rel, ElfW_Rel) {
             type = ELFW(R_TYPE)(rel->r_info);
+            if (type == 0) /* R_..._NONE */
+                continue;
             gotplt_entry = gotplt_entry_type(type);
             if (gotplt_entry == -1) {
                 pecc_error_noabort ("Unknown relocation type for got: %d", type);
@@ -1304,6 +1319,7 @@ redo:
             }
             sym_index = ELFW(R_SYM)(rel->r_info);
             sym = &((ElfW(Sym) *)symtab_section->data)[sym_index];
+            i_dll = 0;
 
             if (gotplt_entry == NO_GOTPLT_ENTRY) {
                 continue;
@@ -1315,8 +1331,6 @@ redo:
                targets might be too far from application code.  */
             if (gotplt_entry == AUTO_GOTPLT_ENTRY) {
                 if (sym->st_shndx == SHN_UNDEF) {
-                    ElfW(Sym) *esym;
-                    int dynindex;
                     if (!PCRELATIVE_DLLPLT
                         && (s1->output_type & PECC_OUTPUT_DYN))
                         continue;
@@ -1327,16 +1341,15 @@ redo:
                        need to resolve all such relocs locally.  And that
                        means PLT slots for functions in DLLs and COPY relocs for
                        data symbols.  COPY relocs were generated in
-                       bind_exe_dynsyms (and the symbol adjusted to be defined),
-                       and for functions we were generated a dynamic symbol
-                       of function type.  */
-                    if (s1->dynsym) {
-                        dynindex = get_sym_attr(s1, sym_index, 0)->dyn_index;
-                        esym = (ElfW(Sym) *)s1->dynsym->data + dynindex;
-                        if (dynindex
-                            && (ELFW(ST_TYPE)(esym->st_info) == STT_FUNC
-                                || (ELFW(ST_TYPE)(esym->st_info) == STT_NOTYPE
-                                    && ELFW(ST_TYPE)(sym->st_info) == STT_FUNC)))
+                       bind_exe_dynsyms (and the symbol adjusted to be defined);
+                       what a DLL has besides is a function.  */
+                    if (s1->dynsym && s1->output_type & PECC_OUTPUT_EXE) {
+                        i_dll = find_elf_sym(s1->dynsymtab_section,
+                            (char *)symtab_section->link->data + sym->st_name);
+                        if (((ElfW(Sym) *)s1->dynsymtab_section->data)[i_dll].st_shndx
+                            == SHN_UNDEF)
+                            i_dll = 0;
+                        if (i_dll)
                             goto jmp_slot;
                     }
                 } else if (sym->st_shndx == SHN_ABS) {
@@ -1361,8 +1374,23 @@ redo:
                 continue;
             }
 #endif
+#ifdef PECC_TARGET_X86_64
+            if (type == R_X86_64_PC64 && sym->st_shndx == SHN_ABS
+                && s1->output_type & PECC_OUTPUT_EXE)
+                continue; /* (64 bits reach it) */
+            if (type == R_X86_64_PLTOFF64 && sym->st_shndx != SHN_UNDEF &&
+                (ELFW(ST_VISIBILITY)(sym->st_other) != STV_DEFAULT ||
+                 ELFW(ST_BIND)(sym->st_info) == STB_LOCAL ||
+                 s1->output_type & PECC_OUTPUT_EXE)) {
+                /* likewise, from the GOT on */
+                if (!s1->got)
+                    got_sym = build_got(s1);
+                rel->r_info = ELFW(R_INFO)(sym_index, R_X86_64_GOTOFF64);
+                continue;
+            }
+#endif
             reloc_type = code_reloc(type);
-            if (reloc_type == -1) {
+            if (reloc_type == -1) { /* cover: cannot happen: gotplt_entry_type knows only types that code_reloc does */
                 pecc_error_noabort ("Unknown relocation type: %d", type);
                 continue;
             }
@@ -1381,10 +1409,12 @@ redo:
             if (!s1->got)
                 got_sym = build_got(s1);
 
-            if (gotplt_entry == BUILD_GOT_ONLY)
-                continue;
-
             attr = put_got_entry(s1, reloc_type, sym_index);
+            /* the program has the address of the PLT entry for the function's:
+               the loader gives it to all others too, so that they are equal */
+            if (i_dll)
+                ((ElfW(Sym) *)s1->dynsym->data)[attr->dyn_index].st_value
+                    = attr->plt_offset;
 
             if (reloc_type == R_JMP_SLOT)
                 rel->r_info = ELFW(R_INFO)(attr->plt_sym, type);
@@ -1663,10 +1693,9 @@ static void bind_exe_dynsyms(PECCState *s1, int is_PIE)
        - if STT_FUNC or STT_GNU_IFUNC symbol -> add it in PLT
        - if STT_OBJECT symbol -> add it in .bss section with suitable reloc */
     for_each_elem(symtab_section, 1, sym, ElfW(Sym)) {
-        if (sym->st_shndx == SHN_UNDEF
-            /* bss symbols may be initialized in the shared library */
-            || sym->st_shndx == SHN_COMMON
-            || sym->st_shndx == bss_section->sh_num) {
+        /* (a variable the program has itself, also one of zeros, is the one
+           that the library uses too: bind_libs_dynsyms) */
+        if (sym->st_shndx == SHN_UNDEF) {
             name = (char *) symtab_section->link->data + sym->st_name;
             sym_index = find_elf_sym(s1->dynsymtab_section, name);
             esym = &((ElfW(Sym) *)s1->dynsymtab_section->data)[sym_index];
@@ -1690,38 +1719,39 @@ static void bind_exe_dynsyms(PECCState *s1, int is_PIE)
                     get_sym_attr(s1, index, 1)->dyn_index = dynindex;
                 } else if (type == STT_OBJECT) {
                     unsigned long offset;
-                    ElfW(Sym) *dynsym;
-                    if (sym->st_shndx == bss_section->sh_num) {
-                        offset = sym->st_value;
+                    ElfW(Sym) *alias;
+                    index = find_elf_sym(s1->dynsym, name);
+                    if (index) {
+                        /* another name of it came before: the same copy */
+                        offset = ((ElfW(Sym) *)s1->dynsym->data)[index].st_value;
                     } else {
                         offset = bss_section->data_offset;
                         /* XXX: which alignment ? */
                         offset = (offset + 16 - 1) & -16;
                         bss_section->data_offset = offset + esym->st_size;
-                    }
-                    set_elf_sym (s1->symtab, offset, esym->st_size,
-                                 esym->st_info, 0, bss_section->sh_num, name);
-                    index = put_elf_sym(s1->dynsym, offset, esym->st_size,
-                                        esym->st_info, 0, bss_section->sh_num,
-                                        name);
-                    /* Ensure R_COPY works for weak symbol aliases */
-                    if (ELFW(ST_BIND)(esym->st_info) == STB_WEAK) {
-                        for_each_elem(s1->dynsymtab_section, 1, dynsym, ElfW(Sym)) {
-                            if ((dynsym->st_value == esym->st_value)
-                                && (ELFW(ST_BIND)(dynsym->st_info) == STB_GLOBAL)) {
-                                char *dynname = (char *) s1->dynsymtab_section->link->data
-                                                + dynsym->st_name;
-                                put_elf_sym(s1->dynsym, offset, dynsym->st_size,
-                                            dynsym->st_info, 0,
-                                            bss_section->sh_num, dynname);
-                                break;
+                        /* all the names the library has for it go to the
+                           copy, whichever of them the library itself uses */
+                        for_each_elem(s1->dynsymtab_section, 1, alias, ElfW(Sym)) {
+                            if (alias->st_value == esym->st_value
+                                && alias->st_shndx == esym->st_shndx
+                                && ELFW(ST_TYPE)(alias->st_info) == STT_OBJECT) {
+                                int k = put_elf_sym(s1->dynsym, offset, alias->st_size,
+                                                    alias->st_info, 0, bss_section->sh_num,
+                                                    (char *)s1->dynsymtab_section->link->data
+                                                    + alias->st_name);
+                                if (alias == esym)
+                                    index = k;
                             }
                         }
+                        put_elf_reloc(s1->dynsym, bss_section,
+                                      offset, R_COPY, index);
                     }
-                    put_elf_reloc(s1->dynsym, bss_section,
-                                  offset, R_COPY, index);
+                    sym->st_value = offset;
+                    sym->st_size = esym->st_size;
+                    sym->st_info = esym->st_info;
+                    sym->st_shndx = bss_section->sh_num;
                 }
-            } else if (sym->st_shndx == SHN_UNDEF) {
+            } else {
                 /* STB_WEAK undefined symbols are accepted */
                 /* XXX: _fp_hw seems to be part of the ABI, so we ignore it */
                 if (ELFW(ST_BIND)(sym->st_info) == STB_WEAK ||
@@ -1751,7 +1781,7 @@ static void bind_libs_dynsyms(PECCState *s1)
         name = (char *)symtab_section->link->data + sym->st_name;
         dynsym_index = find_elf_sym(s1->dynsymtab_section, name);
         if (sym->st_shndx != SHN_UNDEF) {
-            if (ELFW(ST_BIND)(sym->st_info) != STB_LOCAL
+            if (ELFW(ST_BIND)(sym->st_info) != STB_LOCAL && !sym_hidden(sym)
                 && (dynsym_index || s1->rdynamic))
                 set_elf_sym(s1->dynsym, sym->st_value, sym->st_size,
                             sym->st_info, 0, sym->st_shndx, name);
@@ -1776,7 +1806,7 @@ static void export_global_syms(PECCState *s1)
     const char *name;
     ElfW(Sym) *sym;
     for_each_elem(symtab_section, 1, sym, ElfW(Sym)) {
-        if (ELFW(ST_BIND)(sym->st_info) != STB_LOCAL) {
+        if (ELFW(ST_BIND)(sym->st_info) != STB_LOCAL && !sym_hidden(sym)) {
             name = (char *) symtab_section->link->data + sym->st_name;
             dynindex = set_elf_sym(s1->dynsym, sym->st_value, sym->st_size,
                                    sym->st_info, 0, sym->st_shndx, name);
@@ -2016,7 +2046,7 @@ static int layout_sections(PECCState *s1, int *sec_order, struct dyn_inf *d)
 
     file_offset = 0;
     if (s1->output_format == PECC_OUTPUT_FORMAT_ELF) {
-        file_offset = (sizeof(ElfW(Ehdr)) + phnum * sizeof(ElfW(Phdr)) + 3) & -4;
+        file_offset = sizeof(ElfW(Ehdr)) + phnum * sizeof(ElfW(Phdr));
         file_offset += d->shnum * sizeof (ElfW(Shdr));
     }
 
@@ -2030,16 +2060,6 @@ static int layout_sections(PECCState *s1, int *sec_order, struct dyn_inf *d)
 
     if (s1->has_text_addr) {
         addr = s1->text_addr;
-        if (0) {
-            int a_offset, p_offset;
-            /* we ensure that (addr % ELF_PAGE_SIZE) == file_offset %
-               ELF_PAGE_SIZE */
-            a_offset = (int) (addr & (s_align - 1));
-            p_offset = file_offset & (s_align - 1);
-            if (a_offset < p_offset)
-                a_offset += s_align;
-            file_offset += (a_offset - p_offset);
-        }
     }
     base = addr;
     /* compute address after headers */
@@ -2284,9 +2304,9 @@ static int pecc_output_elf(PECCState *s1, FILE *f, int phnum, ElfW(Phdr) *phdr)
         else
             ehdr.e_type = ET_EXEC;
         if (s1->elf_entryname)
-            ehdr.e_entry = get_sym_addr(s1, s1->elf_entryname, 1, 0);
+            ehdr.e_entry = get_sym_addr(s1, s1->elf_entryname, 1);
         else
-            ehdr.e_entry = get_sym_addr(s1, "_start", !!(file_type & PECC_OUTPUT_EXE), 0);
+            ehdr.e_entry = get_sym_addr(s1, "_start", !!(file_type & PECC_OUTPUT_EXE));
         if (ehdr.e_entry == (addr_t)-1)
             ehdr.e_entry = text_section->sh_addr;
         if (s1->nb_errors)
@@ -2297,7 +2317,7 @@ static int pecc_output_elf(PECCState *s1, FILE *f, int phnum, ElfW(Phdr) *phdr)
 
     ehdr.e_machine = EM_PECC_TARGET;
     ehdr.e_version = EV_CURRENT;
-    ehdr.e_shoff = (sizeof(ElfW(Ehdr)) + phnum * sizeof(ElfW(Phdr)) + 3) & -4;
+    ehdr.e_shoff = sizeof(ElfW(Ehdr)) + phnum * sizeof(ElfW(Phdr));
     ehdr.e_ehsize = sizeof(ElfW(Ehdr));
     ehdr.e_shentsize = sizeof(ElfW(Shdr));
     ehdr.e_shnum = shnum;
@@ -2308,11 +2328,6 @@ static int pecc_output_elf(PECCState *s1, FILE *f, int phnum, ElfW(Phdr) *phdr)
         offset += fwrite(phdr, 1, phnum * sizeof(ElfW(Phdr)), f);
 
     /* output section headers */
-    while (offset < ehdr.e_shoff) {
-        fputc(0, f);
-        offset++;
-    }
-
     for (i = 0; i < shnum; i++) {
         sh = &shdr;
         memset(sh, 0, sizeof(ElfW(Shdr)));
@@ -2397,8 +2412,10 @@ static int pecc_write_elf_file(PECCState *s1, const char *filename, int phnum,
         ret = pecc_output_elf(s1, f, phnum, phdr);
     else
         ret = pecc_output_binary(s1, f);
-    fclose(f);
-
+    if (close_written(f) && ret == 0)
+        ret = pecc_error_noabort("could not write '%s'", filename);
+    if (ret)
+        remove(filename);
     return ret;
 }
 
@@ -2458,6 +2475,8 @@ static int elf_output_file(PECCState *s1, const char *filename)
         /* if linking, also link in runtime libraries (libc, libgcc, etc.) */
         pecc_add_runtime(s1);
         resolve_common_syms(s1);
+        if (file_type & PECC_OUTPUT_DYN)
+            s1->static_link = 0; /* -static -shared: no libraries but archives, and a library all the same */
 
         if (!s1->static_link) {
             if (file_type & PECC_OUTPUT_EXE) {
@@ -2555,12 +2574,12 @@ static int elf_output_file(PECCState *s1, const char *filename)
         if (dynamic) {
             /* put in GOT the dynamic section address and relocate PLT */
             write32le(s1->got->data, dynamic->sh_addr);
-            if (file_type == PECC_OUTPUT_EXE
-                || (RELOCATE_DLLPLT && (file_type & PECC_OUTPUT_DYN)))
-                relocate_plt(s1);
             /* relocate symbols in .dynsym now that final addresses are known */
             relocate_syms(s1, s1->dynsym, 2);
         }
+        if (file_type == PECC_OUTPUT_EXE
+            || (RELOCATE_DLLPLT && (file_type & PECC_OUTPUT_DYN)))
+            relocate_plt(s1);
 
         /* if building executable or DLL, then relocate each section
            except the GOT which is already relocated */
@@ -2568,6 +2587,8 @@ static int elf_output_file(PECCState *s1, const char *filename)
         if (s1->nb_errors != 0)
             goto the_end;
         relocate_sections(s1);
+        if (s1->nb_errors != 0)
+            goto the_end;
         if (dynamic) {
             update_reloc_sections (s1, &dyninf);
             dynamic->data_offset = dyninf.data_offset;
@@ -2640,6 +2661,13 @@ LIBPECCAPI int pecc_output_file(PECCState *s, const char *filename)
     if (s->output_type == PECC_OUTPUT_OBJ)
         return elf_output_obj(s, filename);
     return elf_output_file(s, filename);
+}
+
+/* close a file that was written: 0 when all of it was (no full disk) */
+ST_FUNC int close_written(FILE *f)
+{
+    int bad = ferror(f);
+    return fclose(f) || bad;
 }
 
 /* count bytes (fewer at the end of the file), -1 on a read error */
@@ -2904,13 +2932,16 @@ invalid:
                 /* convert symbol index */
                 type = ELFW(R_TYPE)(rel->r_info);
                 sym_index = ELFW(R_SYM)(rel->r_info);
+                if (sm_table[sh->sh_info].link_once) {
+                    /* the section is there already, relocated */
+                    rel->r_info = 0; /* R_..._NONE */
+                    continue;
+                }
                 /* NOTE: only one symtab assumed */
-                if (sym_index >= nb_syms)
+                if (sym_index >= nb_syms || rel->r_offset >= shdr[sh->sh_info].sh_size)
                     goto invalid_reloc;
                 sym_index = old_to_new_syms[sym_index];
-                /* ignore link_once in rel section. */
-                if (!sym_index && !sm_table[sh->sh_info].link_once
-                   ) {
+                if (!sym_index && type) {
                 invalid_reloc:
                     pecc_error_noabort("Invalid relocation entry [%2d] '%s' @ %.8x",
                         i, strsec + sh->sh_name, (int)rel->r_offset);
@@ -2986,16 +3017,19 @@ static int pecc_load_alacarte(PECCState *s1, FILE *fp, int size, int entrysize)
     ElfW(Sym) *sym;
     ArchiveHeader hdr;
 
-    data = pecc_malloc(size);
-    if (full_read(fp, data, size) != size)
+    if (size < entrysize)
+        return pecc_error_noabort("invalid archive");
+    data = pecc_malloc(size + 1);
+    if (full_read(fp, data, size) != size || get_be(data, entrysize) > size / entrysize - 1)
         goto invalid;
+    data[size] = 0;
     nsyms = get_be(data, entrysize);
     ar_index = data + entrysize;
     ar_names = (char *) ar_index + nsyms * entrysize;
 
     do {
         bound = 0;
-        for (p = ar_names, i = 0; i < nsyms; i++, p += strlen(p)+1) {
+        for (p = ar_names, i = 0; i < nsyms && p < (char *)data + size; i++, p += strlen(p)+1) {
             Section *s = symtab_section;
             sym_index = find_elf_sym(s, p);
             if (!sym_index)
@@ -3206,6 +3240,7 @@ ST_FUNC int pecc_load_dll(PECCState *s1, FILE *fp, const char *filename, int lev
     char *dynstr;
     int sym_index;
     const char *name, *soname;
+    DLLReference *ref;
     struct versym_info v;
 
     full_read(fp, &ehdr, sizeof(ehdr));
@@ -3215,6 +3250,8 @@ ST_FUNC int pecc_load_dll(PECCState *s1, FILE *fp, const char *filename, int lev
         ehdr.e_machine != EM_PECC_TARGET) {
         return pecc_error_noabort("bad architecture");
     }
+    if (s1->static_link)
+        return pecc_error_noabort("a shared library in a static link");
 
     /* read sections */
     shdr = load_data(fp, ehdr.e_shoff, sizeof(ElfW(Shdr)) * ehdr.e_shnum);
@@ -3254,8 +3291,10 @@ ST_FUNC int pecc_load_dll(PECCState *s1, FILE *fp, const char *filename, int lev
         }
     }
 
-    if (!dynamic)
+    if (!dynamic || !dynsym) {
+        ret = pecc_error_noabort("a shared library without dynamic symbols");
         goto the_end;
+    }
 
     /* compute the real library name */
     soname = pecc_basename(filename);
@@ -3264,7 +3303,8 @@ ST_FUNC int pecc_load_dll(PECCState *s1, FILE *fp, const char *filename, int lev
             soname = dynstr + dt->d_un.d_val;
 
     /* if the dll is already loaded, do not load it */
-    if (pecc_add_dllref(s1, soname, level)->found)
+    ref = pecc_add_dllref(s1, soname, level);
+    if (ref->found)
         goto ret_success;
 
     if (v.nb_versyms != nb_syms)
@@ -3279,7 +3319,9 @@ ST_FUNC int pecc_load_dll(PECCState *s1, FILE *fp, const char *filename, int lev
             continue;
         name = dynstr + sym->st_name;
         sym_index = set_elf_sym(s1->dynsymtab_section, sym->st_value, sym->st_size,
-                                sym->st_info, sym->st_other, sym->st_shndx, name);
+                                sym->st_info, sym->st_other,
+                                /* (the library's number: bind_exe_dynsyms) */
+                                sym->st_shndx ? ref->index : SHN_UNDEF, name);
         if (v.versym) {
             ElfW(Half) vsym = v.versym[i];
             if ((vsym & 0x8000) == 0 && vsym > 0 && vsym < v.nb_local_ver)
@@ -3436,7 +3478,7 @@ static int ld_next(PECCState *s1, char *name, int name_size)
             if (!((ch >= 'a' && ch <= 'z') ||
                   (ch >= 'A' && ch <= 'Z') ||
                   (ch >= '0' && ch <= '9') ||
-                  strchr("/.-_+=$:\\,~", ch)))
+                  strchr("/.-_+=$:\\~", ch)))
                 break;
             if ((q - name) < name_size - 1) {
                 *q++ = ch;

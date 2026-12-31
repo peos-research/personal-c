@@ -1,0 +1,61 @@
+error: the length of an array computed here
+  --> refuse/lengths.pc:28
+   |
+28 |     return (int)(sizeof(int[*p]) + sizeof(int[n + 1]) + sizeof(int[N]) + sizeof(char[offsetof(struct s, v) + 1]));
+   |                             ^^ only names, numbers and arithmetic are checked in it
+   |
+   = help: compute it before, in a variable, and name that
+
+error: the length of an array computed here
+  --> refuse/lengths.pc:30
+   |
+30 | int parameter(int *p, int a[*p], int n, int b[-n]);
+   |                             ^^ only names, numbers and arithmetic are checked in it
+   |
+   = help: compute it before, in a variable, and name that
+
+error: the length of an array computed here
+  --> refuse/lengths.pc:31
+   |
+31 | int parameter_call(int a[mk()->v])
+   |                          ^^^^^^^ only names, numbers and arithmetic are checked in it
+   |
+   = help: compute it before, in a variable, and name that
+
+error: the mode attribute
+  --> refuse/lengths.pc:38
+   |
+38 |     for (int i __attribute__((mode(QI))) = 0; i < 200; i++)
+   |                               ^^^^ another type than the one written
+   |
+   = help: write the type: int8_t, int64_t, ...
+
+error: '*' of the raw pointer p outside unsafe { }
+  --> refuse/lengths.pc:13
+   |
+13 |     int v[*p];
+   |           ^^ a raw pointer may dangle or be NULL
+   |
+   = help: make it a borrow or an owned pointer (borrow T *, owned T *)
+
+error: 'a' is used after it was released
+  --> refuse/lengths.pc:19
+   |
+18 |     int v[(release(a), 3)];
+   |            ------- 'a' was released here
+19 |     return v[0] + a->v;
+   |                   ^ used here after it was released
+   |
+   = help: after release(a) it may not be used until it is assigned again; release it once
+
+error: 'a' is used after it was released
+  --> refuse/lengths.pc:23
+   |
+23 |     int v[n][(release(a), 3)], w[a->v];
+   |               ------- 'a' was released here
+   |                                  ^ used here after it was released
+   |
+   = help: after release(a) it may not be used until it is assigned again; release it once
+
+pecc: 7 errors, nothing written
+exit 1

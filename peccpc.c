@@ -14,7 +14,7 @@ int pecc_pc_front(const char *text, const char *name, int header, char **c, size
 /* the front frees nothing (pecc ends soon): no leak reports under ASan */
 const char *__asan_default_options(void);
 const char *__asan_default_options(void)
-{
+{       /* cover: only ASan's run time calls it, when pecc itself is built with -fsanitize=address elsewhere */
     return "detect_leaks=0";
 }
 

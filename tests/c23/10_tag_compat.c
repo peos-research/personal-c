@@ -6,6 +6,7 @@ union U { int i; float f; };
 union U { int i; float f; };
 enum E { A, B = 5, C };
 enum E { A, B = 5, C };
+enum E { C = 6, A = 0, B = C - 1 };     /* (in any order) */
 enum F : unsigned char { X = 1 };
 enum F : unsigned char { X = 1 };
 struct T { struct In { int z; } in; };

@@ -1,0 +1,58 @@
+error: 'j' is moved or released while 'p' borrows it
+  --> refuse/limits.pc:19
+   |
+18 |     borrow struct s *p = c == 0 ? a : c == 1 ? b : c == 2 ? d : c == 3 ? e : c == 4 ? f : c == 5 ? g : c == 6 ? h : c == 7 ? i : j;
+   |     ------ 'p' borrows 'j' here
+19 |     release(j);
+   |             ^ moved or released here
+20 |     return p->v;
+   |            - 'p' is used later here, so the borrow lasts until then
+   |
+   = help: change 'j' after the last use of 'p'
+
+error: 'a' is moved or released while 'p0' borrows it
+  --> refuse/limits.pc:30
+   |
+27 |     borrow struct s *p0 = a;
+   |     ------ 'p0' borrows 'a' here
+...
+30 |     release(a);
+   |             ^ moved or released here
+31 |     return p19->v;
+   |            --- 'p19', which borrows from it, is used later here, so the borrow lasts until then
+   |
+   = help: change 'a' after the last use of 'p0'
+
+error: 'a' is used after it was released
+  --> refuse/limits.pc:40
+   |
+40 | l0: return a->v;
+   |            ^ used here, after it was released in an earlier pass of the loop
+...
+49 | l80: release(a);
+   |      ------- 'a' was released here, in the pass before
+   |
+   = help: after release(a) it may not be used until it is assigned again; release it once
+
+error: goto in jumps past the declaration of 'p', which is used after it
+  --> refuse/limits.pc:60
+   |
+60 |         goto in;
+   |         ^^^^ jumps from here
+61 |     borrow int *p = &v10;
+   |                 - 'p' is declared here: the jump skips the value it starts with
+   |
+   = help: move the declaration before the jump, or put it and its uses in a block of their own
+
+error: 'a' is used after it was released
+  --> refuse/limits.pc:74
+   |
+74 |         r += a->v;
+   |              ^ used here, after it was released in an earlier pass of the loop
+75 |         release(a);
+   |         ------- 'a' was released here, in the pass before
+   |
+   = help: after release(a) it may not be used until it is assigned again; release it once
+
+pecc: 5 errors, nothing written
+exit 1

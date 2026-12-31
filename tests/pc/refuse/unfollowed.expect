@@ -1,0 +1,128 @@
+error: an owned value comes from move(), a call or an allocation
+  --> refuse/unfollowed.pc:17
+   |
+17 |     owned struct s *b = _Generic(1, int: a);
+   |                         ^^^^^^^^^^^^^^^^^^^ not one of them
+
+error: '*' of the raw pointer outside unsafe { }
+  --> refuse/unfollowed.pc:20
+   |
+20 | int generic_raw(int *raw) { return *_Generic(1, int: raw); }
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^ a raw pointer may dangle or be NULL
+   |
+   = help: make it a borrow or an owned pointer (borrow T *, owned T *)
+
+error: '_Generic(1, int: raw, long: 1.5)' is used with *, and its type is not worked out
+  --> refuse/unfollowed.pc:21
+   |
+21 | int generic_two(int *raw) { return *_Generic(1, int: raw, long: 1.5); }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ its type is that of one of several values
+   |
+   = help: declare it with its type written out
+
+error: 'b' is used with ->, and its type is not worked out
+  --> refuse/unfollowed.pc:26
+   |
+26 |     return b->v;
+   |            ^ its type is typeof ( a )
+   |
+   = help: declare it with its type written out
+
+error: 'b' is indexed, and its type is not worked out
+  --> refuse/unfollowed.pc:31
+   |
+31 |     return b[0];
+   |            ^ its type is __auto_type
+   |
+   = help: declare it with its type written out
+
+error: 'b' is given to 'p', borrow int *, and its type is not worked out
+  --> refuse/unfollowed.pc:36
+   |
+36 |     borrow int *p = b;
+   |                     ^ its type is __auto_type
+   |
+   = help: declare it with its type written out
+
+error: 'f' is called, and its type is not worked out
+  --> refuse/unfollowed.pc:42
+   |
+42 |     return f(1);
+   |            ^ its type is __auto_type
+   |
+   = help: declare it with its type written out
+
+error: reading the union member 'u1' outside unsafe { }
+  --> refuse/unfollowed.pc:48
+   |
+48 |     return s.u1;
+   |            ^^^^ which member holds a value is not checked
+   |
+   = help: read it inside unsafe { }, or use a struct with a tag
+
+error: 'p' needs borrow int *
+  --> refuse/unfollowed.pc:52
+   |
+52 |     borrow int *p = 5;
+   |                     ^ this is int
+
+error: 'p' needs owned int *
+  --> refuse/unfollowed.pc:57
+   |
+57 |     owned int *p = 5;
+   |                    ^ this is int
+
+error: 'p' needs borrow long *
+  --> refuse/unfollowed.pc:62
+   |
+62 |     borrow long *p = q;
+   |                      ^ this is borrow int *
+   |
+   = help: what it points at would be read as another type
+
+error: 'q' needs borrow int *
+  --> refuse/unfollowed.pc:67
+   |
+67 |     borrow int *q = p;
+   |                     ^ this is borrow struct s *
+   |
+   = help: what it points at would be read as another type
+
+error: 't' needs borrow Slice<int>
+  --> refuse/unfollowed.pc:72
+   |
+72 |     borrow Slice<int> t = 5;
+   |                           ^ this is int
+
+error: indexing int outside unsafe { }
+  --> refuse/unfollowed.pc:78
+   |
+78 |     return i[a];
+   |            ^^^^ the index is not checked
+   |
+   = help: only a slice or an array is indexed: write a[i], the array first
+
+error: ?: of borrow int * and int
+  --> refuse/unfollowed.pc:82
+   |
+82 |     borrow int *q = c ? p : 5;
+   |                     ^^^^^^^^^ its value is either, and they are not of one type
+
+error: taking a function as a value outside unsafe { }
+  --> refuse/unfollowed.pc:87
+   |
+87 |     void (*f)(int) = c ? takes : ops->run;  /* a C header's */
+   |                      ^^^^^^^^^^^^^^^^^^^^ a function is plain C, not declared safe
+   |
+   = help: do it inside unsafe { }, or declare the function in a .ph with `safe` and a Personal C signature
+
+error: calling __builtin_unreachable outside unsafe { }
+  --> refuse/unfollowed.pc:99
+   |
+99 |     __builtin_unreachable();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ a compiler built-in: not checked
+   |
+   = help: do it inside unsafe { }, once you have checked it by hand
+
+pecc: 17 errors, nothing written
+exit 1

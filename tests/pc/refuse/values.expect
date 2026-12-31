@@ -1,0 +1,275 @@
+error: parameter 's' needs an owned slice
+  --> refuse/values.pc:25
+   |
+25 |     take(s);
+   |          ^ this is borrow Slice<int>
+
+error: NULL where borrow Slice<int> may not be NULL
+  --> refuse/values.pc:26
+   |
+26 |     read(NULL);
+   |          ^^^^ NULL here
+   |
+   = help: make the target Option<borrow Slice<int>> if it may be NULL
+
+error: the owned slice this makes is never released
+  --> refuse/values.pc:28
+   |
+28 |     read(make());
+   |          ^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable first; it is released when that variable's scope ends
+
+error: expected borrow Slice<int>, found borrow Slice<const long>
+  --> refuse/values.pc:29
+   |
+29 |     read(l);
+   |          ^ this is borrow Slice<const long>
+
+error: parameter 'p' needs borrow struct item *
+  --> refuse/values.pc:30
+   |
+30 |     item(s);
+   |          ^ this is borrow Slice<int>
+
+error: parameter 's' needs borrow Slice<int>
+  --> refuse/values.pc:31
+   |
+31 |     read(p);
+   |          ^ this is borrow struct item *
+
+error: parameter 'a' needs 4 elements, this has 3
+  --> refuse/values.pc:43
+   |
+43 |     four(b);
+   |          ^ 3 elements
+   |
+   = help: give it an array of 4 or more
+
+error: parameter 'a' needs borrow int[4], found long[4]
+  --> refuse/values.pc:44
+   |
+44 |     four(c);
+   |          ^ elements of another type
+
+error: parameter 'a' needs 4 elements, this has 2
+  --> refuse/values.pc:45
+   |
+45 |     four(two);
+   |          ^^^ 2 elements
+   |
+   = help: give it an array of 4 or more
+
+error: NULL where parameter 'a' needs 4 elements
+  --> refuse/values.pc:46
+   |
+46 |     four(NULL);
+   |          ^^^^ NULL here
+
+error: parameter 'a' needs a borrow mut
+  --> refuse/values.pc:48
+   |
+48 |     four_mut(d);
+   |              ^ const int[4] may only be read
+
+error: parameter 'a' needs a borrow mut
+  --> refuse/values.pc:49
+   |
+49 |     four_mut(s);
+   |              ^ borrow Slice<int> may only be read
+
+error: parameter 'a' needs borrow int[4]
+  --> refuse/values.pc:50
+   |
+50 |     four(p);
+   |          ^ this is borrow int *
+   |
+   = help: give it an array of 4 or more, or a slice
+
+error: parameter 'p' needs borrow struct item *
+  --> refuse/values.pc:51
+   |
+51 |     item(a);
+   |          ^ an array
+   |
+   = help: an array is lent as a slice: make the receiver a Slice<...>
+
+error: load() of int, which is not atomic
+  --> refuse/values.pc:56
+   |
+56 |     load(3);
+   |          ^ not an Atomic<...>
+   |
+   = help: declare it Atomic<int>
+
+error: store() takes 2 arguments, not 1
+  --> refuse/values.pc:57
+   |
+57 |     store(hits);
+   |     ^^^^^^^^^^^
+   |
+   = help: store(a, v) stores v in a
+
+error: fetch_add() of const int, which is not atomic
+  --> refuse/values.pc:58
+   |
+58 |     fetch_add(p->n, 1);
+   |               ^^^^ not an Atomic<...>
+   |
+   = help: declare it Atomic<int>
+
+error: lock() of const int, which is not a Mutex
+  --> refuse/values.pc:64
+   |
+64 |     LockGuard<int> g = lock(p->n);
+   |                             ^^^^ not a Mutex<...>
+
+error: lock() of Condvar, which is not a Mutex
+  --> refuse/values.pc:65
+   |
+65 |     LockGuard<int> h = lock(changed);
+   |                             ^^^^^^^ not a Mutex<...>
+
+error: lock() takes 1 argument, not 0
+  --> refuse/values.pc:66
+   |
+66 |     lock();
+   |     ^^^^^^
+   |
+   = help: lock(m) waits for m's lock and gives a LockGuard
+
+error: wait() takes 2 arguments, not 1
+  --> refuse/values.pc:67
+   |
+67 |     wait(changed);
+   |     ^^^^^^^^^^^^^
+   |
+   = help: wait(cv, g) lets go of g's lock until cv is signalled, then takes it again
+
+error: wait() takes a LockGuard variable after the Condvar
+  --> refuse/values.pc:68
+   |
+68 |     wait(changed, n);
+   |                   ^ this is int
+   |
+   = help: wait(cv, g) lets go of g's lock while it sleeps
+
+error: wait() of Mutex<int>, which is not a Condvar
+  --> refuse/values.pc:69
+   |
+69 |     wait(locked, g);
+   |          ^^^^^^ not a Condvar
+
+error: signal() of Mutex<int>, which is not a Condvar
+  --> refuse/values.pc:70
+   |
+70 |     signal(locked);
+   |            ^^^^^^ not a Condvar
+
+error: signal() takes 1 argument, not 2
+  --> refuse/values.pc:71
+   |
+71 |     signal(changed, 1);
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = help: signal(cv) wakes one thread waiting on cv
+
+error: join() takes an owned Thread variable
+  --> refuse/values.pc:72
+   |
+72 |     join(n);
+   |          ^ this is int
+
+error: wait() while 'g' holds another lock
+  --> refuse/values.pc:68
+   |
+64 |     LockGuard<int> g = lock(p->n);
+   |                    - 'g' holds the lock of '?' from here
+...
+68 |     wait(changed, n);
+   |     ^^^^ sleeps here with that lock taken
+   |
+   = help: unlock(g) before waiting: no other thread can take that lock while this one sleeps, and the one that would signal may need it
+
+error: wait() while 'h' holds another lock
+  --> refuse/values.pc:69
+   |
+65 |     LockGuard<int> h = lock(changed);
+   |                    - 'h' holds the lock of '?' from here
+...
+69 |     wait(locked, g);
+   |     ^^^^ sleeps here with that lock taken
+   |
+   = help: unlock(h) before waiting: no other thread can take that lock while this one sleeps, and the one that would signal may need it
+
+error: 'n' is joined while 'g' holds a lock
+  --> refuse/values.pc:72
+   |
+64 |     LockGuard<int> g = lock(p->n);
+   |                    - 'g' holds the lock of '?' from here
+...
+72 |     join(n);
+   |     ^^^^ waits here for the thread to end
+   |
+   = help: the thread may be waiting for that lock: unlock(g) first, or end 'n's scope before the lock is taken
+
+error: expected borrow Slice<const int>, found borrow Slice<long>
+  --> refuse/values.pc:78
+   |
+78 |     copy(to, from);
+   |              ^^^^ this is borrow Slice<long>
+
+error: copy() of int[2][2], an array of arrays
+  --> refuse/values.pc:79
+   |
+79 |     copy(rows, more);
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = help: copy its rows one by one
+
+error: find() looks for an integer
+  --> refuse/values.pc:84
+   |
+84 |     return (int)(find(s, p) != 0);
+   |                          ^ this is borrow struct item *
+
+error: ?: of owned Option<struct item *> and borrow struct item *
+  --> refuse/values.pc:89
+   |
+89 |     return (k ? a : b) != NULL;
+   |             ^^^^^^^^^ its value is either, and they differ in who releases what they point at
+   |
+   = help: use if and else, each arm with its own call or variable
+
+error: the format of printf wants more arguments than the call has
+  --> refuse/values.pc:94
+   |
+94 |     printf("%*d\n", n);
+   |            ^^^^^^^ this conversion has none
+
+error: '%y' is not a conversion printf takes
+  --> refuse/values.pc:95
+   |
+95 |     printf("%y\n", n);
+   |            ^^^^^^
+
+error: the format of printf wants more arguments than the call has
+  --> refuse/values.pc:96
+   |
+96 |     printf("%.*f\n", n);
+   |            ^^^^^^^^ this conversion has none
+
+error: %s in the format of printf takes characters (a Slice<char>, a char array or a string)
+  --> refuse/values.pc:97
+   |
+97 |     printf("%s\n", n);
+   |                    ^ this is int
+
+error: %c in the format of printf takes an int (or narrower)
+  --> refuse/values.pc:98
+   |
+98 |     printf("%c\n", p);
+   |                    ^ this is borrow struct item *
+
+pecc: 38 errors, nothing written
+exit 1

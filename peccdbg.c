@@ -99,6 +99,7 @@ static const struct {
 #define DWARF_ABBREV_SUBROUTINE_TYPE            24
 #define DWARF_ABBREV_SUBROUTINE_EMPTY_TYPE      25
 #define DWARF_ABBREV_FORMAL_PARAMETER2          26
+#define DWARF_ABBREV_SUBRANGE_OPEN_TYPE         27 /* no upper bound */
 
 /* all entries should have been generated with dwarf_uleb128 except
    has_children. All values are currently below 128 so this currently
@@ -276,6 +277,9 @@ static const unsigned char dwarf_abbrev_init[] = {
           DW_AT_type, DW_FORM_ref4,
           0, 0,
     DWARF_ABBREV_FORMAL_PARAMETER2, DW_TAG_formal_parameter, 0,
+          DW_AT_type, DW_FORM_ref4,
+          0, 0,
+    DWARF_ABBREV_SUBRANGE_OPEN_TYPE, DW_TAG_subrange_type, 0,
           DW_AT_type, DW_FORM_ref4,
           0, 0,
   0
@@ -1682,34 +1686,21 @@ static void dwarf_line_row(PECCState *s1, int line_num)
             dwarf_line_op(s1, DW_LNS_set_file);
             dwarf_uleb128_op(s1, dwarf_line.cur_file);
         }
-        if (DWARF_SECTIONS && !len_pc && !len_line)
-            dwarf_line_op(s1, DW_LNS_copy); /* a row where the registers are (line 1 at a sequence's start) */
-        else if (len_pc &&
-            len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
+        /* one row, whatever changed: also where neither did (line 1 at the
+           start, another file), and none with only half of the change */
+        if (len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
             n >= DWARF_OPCODE_BASE && n <= 255)
             dwarf_line_op(s1, n);
         else {
             if (len_pc) {
-                n = len_pc * DWARF_LINE_RANGE + 0 + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
-                if (n >= DWARF_OPCODE_BASE && n <= 255)
-                    dwarf_line_op(s1, n);
-                else {
-                    dwarf_line_op(s1, DW_LNS_advance_pc);
-                    dwarf_uleb128_op(s1, len_pc);
-                }
+                dwarf_line_op(s1, DW_LNS_advance_pc);
+                dwarf_uleb128_op(s1, len_pc);
             }
             if (len_line) {
-                n = 0 * DWARF_LINE_RANGE + len_line + DWARF_OPCODE_BASE - DWARF_LINE_BASE;
-                if (len_line >= DWARF_LINE_BASE && len_line <= (DWARF_OPCODE_BASE + DWARF_LINE_BASE) &&
-                    n >= DWARF_OPCODE_BASE && n <= 255)
-                    dwarf_line_op(s1, n);
-                else {
-                    dwarf_line_op(s1, DW_LNS_advance_line);
-                    dwarf_sleb128_op(s1, len_line);
-                    /* advance by nothing */
-                    dwarf_line_op(s1, DWARF_OPCODE_BASE - DWARF_LINE_BASE);
-                }
+                dwarf_line_op(s1, DW_LNS_advance_line);
+                dwarf_sleb128_op(s1, len_line);
             }
+            dwarf_line_op(s1, DW_LNS_copy);
         }
         dwarf_line.last_pc = ind;
         dwarf_line.last_line = line_num;
@@ -2110,7 +2101,8 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
                             e->type.t & VT_BITFIELD ? DWARF_ABBREV_MEMBER_BF
                                                     : DWARF_ABBREV_MEMBER);
                 dwarf_strp(dwarf_info_section,
-                           get_tok_str(e->v, NULL));
+                           (e->v & ~SYM_FIELD) >= SYM_FIRST_ANOM
+                           ? "" : get_tok_str(e->v, NULL));
                 dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
                 dwarf_uleb128(dwarf_info_section, file->line_num);
                 pos_type[i++] = dwarf_info_section->data_offset;
@@ -2146,8 +2138,8 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
         t = t->type.ref;
         debug_type = pecc_debug_find(s1, t);
         if (debug_type == -1) {
-            int pos_sib, pos_type;
-            Sym sym = {0}; sym.type.t = VT_INT | (type & VT_UNSIGNED);
+            int pos_sib, pos_type, align;
+            Sym sym = {0}; sym.type.t = type & ~VT_STRUCT_MASK;
 
             pos_type = pecc_get_dwarf_info(s1, &sym);
             debug_type = pecc_debug_add(s1, t);
@@ -2157,7 +2149,7 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
                        ? "" : get_tok_str(t->v, NULL));
             dwarf_data1(dwarf_info_section,
                         type & VT_UNSIGNED ? DW_ATE_unsigned : DW_ATE_signed );
-            dwarf_data1(dwarf_info_section, 4);
+            dwarf_data1(dwarf_info_section, type_size(&sym.type, &align));
             dwarf_data4(dwarf_info_section, pos_type - dwarf_info.start);
             dwarf_uleb128(dwarf_info_section, dwarf_line.cur_file);
             dwarf_uleb128(dwarf_info_section, file->line_num);
@@ -2181,6 +2173,8 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
             write32le(dwarf_info_section->data + pos_sib,
                       dwarf_info_section->data_offset - dwarf_info.start);
         }
+    } else if ((type & VT_BTYPE) == VT_VECTOR) {
+        debug_type = pecc_get_dwarf_info(s1, t->type.ref); /* its elements' */
     } else if ((type & VT_BTYPE) != VT_FUNC) {
         type &= ~VT_STRUCT_MASK;
         for (i = 1; i <= N_DEFAULT_DEBUG; i++)
@@ -2217,7 +2211,9 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
             last_pos = dwarf_info_section->data_offset;
             e = t->type.ref;
             dwarf_data4(dwarf_info_section, 0);
-        } else if (type == (VT_PTR | VT_ARRAY)) {
+        } else if (type == (VT_PTR | VT_ARRAY)
+                   || (type & VT_BTYPE) == VT_VECTOR) {
+            /* (a vector is described as an array of its elements) */
             int sib_pos, sub_type;
 #if LONG_SIZE == 4
             Sym sym = {0}; sym.type.t = VT_LONG | VT_INT | VT_UNSIGNED;
@@ -2241,12 +2237,17 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
             sib_pos = dwarf_info_section->data_offset;
             dwarf_data4(dwarf_info_section, 0);
             for (;;) {
-                dwarf_data1(dwarf_info_section, DWARF_ABBREV_SUBRANGE_TYPE);
+                /* no bound: int a[], int a[0], and int a[n], whose
+                   ref->c is not a count */
+                int bound = !(t->type.t & VT_VLA) && t->type.ref->c > 0;
+                dwarf_data1(dwarf_info_section,
+                            bound ? DWARF_ABBREV_SUBRANGE_TYPE
+                                  : DWARF_ABBREV_SUBRANGE_OPEN_TYPE);
                 dwarf_data4(dwarf_info_section, sub_type - dwarf_info.start);
-                dwarf_uleb128(dwarf_info_section, t->type.ref->c - 1);
+                if (bound)
+                    dwarf_uleb128(dwarf_info_section, t->type.ref->c - 1);
                 s = t->type.ref;
-                type = s->type.t & ~(VT_STORAGE | VT_QUAL);
-                if (type != (VT_PTR | VT_ARRAY))
+                if (remove_type_info(s->type.t) != (VT_PTR | VT_ARRAY))
                     break;
                 t = s;
             }
@@ -2254,11 +2255,12 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
             write32le(dwarf_info_section->data + sib_pos,
                       dwarf_info_section->data_offset - dwarf_info.start);
         } else if (type == VT_FUNC) {
-            int sib_pos = 0, *pos_type;
+            int sib_pos = 0, ret_type, *pos_type;
             Sym *f;
 
+            /* (the return type's entries go before this one) */
+            ret_type = pecc_get_dwarf_info(s1, t->type.ref);
             i = dwarf_info_section->data_offset;
-            debug_type = pecc_get_dwarf_info(s1, t->type.ref);
             if (retval == debug_type)
                 retval = i;
             dwarf_data1(dwarf_info_section,
@@ -2269,9 +2271,9 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
                 write32le(dwarf_info_section->data + last_pos,
                           i - dwarf_info.start);
             }
-            last_pos = dwarf_info_section->data_offset;
-            e = t->type.ref;
-            dwarf_data4(dwarf_info_section, 0);
+            pecc_debug_check_forw(s1, t->type.ref,
+                                  dwarf_info_section->data_offset);
+            dwarf_data4(dwarf_info_section, ret_type - dwarf_info.start);
             if (t->type.ref->next) {
                 sib_pos = dwarf_info_section->data_offset;
                 dwarf_data4(dwarf_info_section, 0);
@@ -2306,6 +2308,7 @@ static int pecc_get_dwarf_info(PECCState *s1, Sym *s)
                           type - dwarf_info.start);
             }
             pecc_free(pos_type);
+            break;
         } else {
             if (last_pos != -1) {
                 pecc_debug_check_forw(s1, e, last_pos);

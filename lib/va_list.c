@@ -48,16 +48,17 @@ void *__va_arg(__builtin_va_list ap,
         goto use_overflow_area;
 
     case __va_float_reg:
-        if (ap->fp_offset < 128 + 48) {
+        if (size == 8 && ap->fp_offset < 128 + 48) {
             ap->fp_offset += 16;
-            if (size == 8)
-                return ap->reg_save_area + ap->fp_offset - 16;
-            if (ap->fp_offset < 128 + 48) {
-                memcpy(ap->reg_save_area + ap->fp_offset - 8,
-                       ap->reg_save_area + ap->fp_offset, 8);
-                ap->fp_offset += 16;
-                return ap->reg_save_area + ap->fp_offset - 32;
-            }
+            return ap->reg_save_area + ap->fp_offset - 16;
+        }
+        /* pecc: a struct of two is in two registers or, with one
+           left, whole on the stack: the one left is the next double's */
+        if (size == 16 && ap->fp_offset + 16 < 128 + 48) {
+            ap->fp_offset += 32;
+            memcpy(ap->reg_save_area + ap->fp_offset - 24,
+                   ap->reg_save_area + ap->fp_offset - 16, 8);
+            return ap->reg_save_area + ap->fp_offset - 32;
         }
         goto use_overflow_area;
 

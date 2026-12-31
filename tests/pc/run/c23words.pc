@@ -1,0 +1,30 @@
+/* C23's own words, with no header that defines them (a test whose name begins with c23 is built as C23) */
+#include <stdio.ph>
+#undef true
+#undef false
+
+struct s { int v; owned Option<struct s *> next; };
+
+static int depth(borrow Option<struct s *> p) { return p == nullptr ? 0 : 1; }
+static bool set(borrow mut int *x, bool on)
+{
+    *x += on ? 2 : 1;
+    return !on;
+}
+
+int main(void)
+{
+    int x = 0;
+    owned Option<struct s *> a = nullptr;
+    int (*f)(void) = nullptr;
+    bool ends = false;
+    while (!ends)
+        ends = set(&x, false);
+    if (true)
+        x += depth(nullptr) + depth(a) + (f == nullptr);
+    struct s b = { .v = x, .next = nullptr };
+    if (b.next != nullptr)
+        x = 100;
+    printf("%d %d %d\n", x, ends == true, (int)sizeof(false));
+    return 0;
+}

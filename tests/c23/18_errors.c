@@ -90,4 +90,41 @@ static_assert(0);
 #elif defined test_vla_initializer
 void f(int n) { int a[n] = { 1 }; }
 
+/* an error, not a crash, whatever is nested (stack_check) */
+#elif defined test_nested_parentheses || defined test_nested_operators || defined test_nested_blocks \
+   || defined test_nested_ifs || defined test_nested_initializers || defined test_nested_declarators \
+   || defined test_nested_structs || defined test_nested_calls || defined test_nested_conditionals
+#define T10(e) e e e e e e e e e e
+#define T100(e) T10(T10(e))
+#define T1000(e) T10(T100(e))
+#define T20000(e) T1000(T10(e)) T1000(T10(e))
+/* (P's '(' cannot be a macro's argument) */
+#define P10 P P P P P P P P P P
+#define P100 P10 P10 P10 P10 P10 P10 P10 P10 P10 P10
+#define P1000 P100 P100 P100 P100 P100 P100 P100 P100 P100 P100
+#define P10000 P1000 P1000 P1000 P1000 P1000 P1000 P1000 P1000 P1000 P1000
+#if defined test_nested_parentheses
+#define P (
+int x = P10000 1;
+#elif defined test_nested_operators
+int f(int x) { return T20000(- ~ !) x; }
+#elif defined test_nested_blocks
+void f(void) { T20000({) T20000(}) }
+#elif defined test_nested_ifs
+void f(int x) { T20000(if (x) ; else) ; }
+#elif defined test_nested_initializers
+int x = T20000({) 1;
+#elif defined test_nested_declarators
+#define P (
+int P10000 x;
+#elif defined test_nested_structs
+T20000(struct {) int x;
+#elif defined test_nested_calls
+#define P f(
+int f(int);
+int g(void) { return P10000 1; }
+#elif defined test_nested_conditionals
+int f(int x) { return T20000(x ? 1 :) 2; }
+#endif
+
 #endif

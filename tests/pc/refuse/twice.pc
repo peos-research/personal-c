@@ -1,0 +1,31 @@
+/* One value lent twice, once in a struct made there (PERSONALC.md 4.3). */
+#include <stddef.h>
+
+struct node { int id; int v[4]; };
+struct hand { borrow mut struct node *n; };
+struct view { borrow struct node *n; };
+struct two { struct hand h; borrow int *p; };
+struct edit { borrow mut Slice<int> out; };
+safe int both(struct hand h, borrow struct node *n);
+safe int hands(struct hand h, struct hand i);
+safe int views(struct view v, borrow struct node *n);
+safe int with(struct edit e, borrow mut Slice<int> s);
+safe struct edit edit_of(borrow mut Slice<int> s);
+
+int literal(borrow mut struct node *n) { return both((struct hand){ n }, n); }
+int literals(borrow mut struct node *n) { return hands((struct hand){ n }, (struct hand){ n }); }
+int fields(borrow mut struct node *n) { struct two t = { { n }, &n->id }; return *t.p; }
+int called(borrow mut Slice<int> s) { return with(edit_of(s), s); }
+int comma(borrow mut Slice<int> s) { return with((s[0]++, (struct edit){ s }), s); }
+int arm(int c, borrow mut Slice<int> s, borrow mut Slice<int> t)
+{
+    return with(c ? (struct edit){ t } : (struct edit){ s }, s);
+}
+
+/* fine: only read, one arm or the other, two values */
+int read(borrow struct node *n) { return views((struct view){ n }, n); }
+int arms(int c, borrow mut Slice<int> s, borrow mut Slice<int> t)
+{
+    return with(c ? (struct edit){ s } : (struct edit){ s }, t);
+}
+int apart(borrow mut struct node *n, borrow mut struct node *m) { return hands((struct hand){ n }, (struct hand){ m }); }

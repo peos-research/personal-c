@@ -1,0 +1,3 @@
+3 1
+run/noreturn.pc:10:1: the end of a function that returns a value
+exit 134

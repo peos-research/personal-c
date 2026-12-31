@@ -1,0 +1,9 @@
+/* A type defined inside < >: the C it becomes only names it, so it would be defined nowhere. */
+#include <stddef.h>
+
+static Atomic<enum { LOW, HIGH = 3 }> level;
+struct s { Mutex<struct { int a; struct { int b; } in; }> m; int k; };
+static int takes(borrow Slice<union u { int i; long l; }> w);
+static int maybe(borrow Option<struct node { int v; } *> p);
+enum named { ONE, TWO };
+static Atomic<enum named> right;

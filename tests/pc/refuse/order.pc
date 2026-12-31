@@ -1,0 +1,39 @@
+/* One expression that uses a value and moves or releases it (PERSONALC.md
+ * 4.2): C computes a call's arguments, and both sides of an operator, in any
+ * order, so the use may come after. */
+struct s { int v; };
+safe owned struct s *mk(void);
+safe int both(borrow int *p, owned struct s *q);
+safe int numbers(int p, int q);
+safe borrow int *pick(borrow struct s *p);
+
+int argument(void)
+{
+    owned struct s *a = mk();
+    return both(&a->v, move(a));
+}
+int released(void)
+{
+    owned struct s *a = mk();
+    return numbers(a->v, (release(a), 1));
+}
+int through_a_call(void)
+{
+    owned struct s *a = mk();
+    return numbers(*pick(a), (release(a), 1));
+}
+int operator(void)
+{
+    owned struct s *a = mk();
+    return a->v + (release(a), 1);
+}
+int index(borrow Slice<int> t)
+{
+    owned struct s *a = mk();
+    return t[a->v & (release(a), 1)];
+}
+int in_order(void)      /* && and the comma have one: fine */
+{
+    owned struct s *a = mk();
+    return a->v && (release(a), 1);
+}

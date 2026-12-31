@@ -1,0 +1,27 @@
+/* Types that cannot be (PERSONALC.md 3, 4.1, 4.4, 5.2): two ownership words,
+ * an ownership word on a value, what a lock, a slice and an Option may hold,
+ * an array of owners in a struct, a declaration without a type it knows. */
+struct item { int n; };
+
+void two_words(owned borrow int *p);
+void on_a_value(owned int n);
+void on_a_struct(borrow struct item s);
+void on_a_guard(borrow LockGuard<int> g);
+
+struct locks {
+    Mutex<void> nothing;
+    Mutex<int[4]> array;
+    Mutex<Atomic<int>> atomic;
+    Mutex<Mutex<int>> lock;
+    Mutex<Condvar> condvar;
+    Mutex<borrow int *> lent;
+    Mutex<const int> fixed;
+};
+
+void slices(borrow Slice<void> a, borrow Slice<int[2]> b, borrow Slice<owned int *> c);
+void options(Option<int> a, Option<struct item> b, Option<LockGuard<int>> c);
+
+struct rows { owned Option<int *> each[3]; };
+struct bits { Atomic<int> flag : 2; };
+
+int allowed(borrow Slice<owned Option<int *>> a, owned Option<struct item *> b);

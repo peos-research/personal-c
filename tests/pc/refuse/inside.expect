@@ -1,0 +1,34 @@
+error: a type is defined inside < >
+ --> refuse/inside.pc:4
+  |
+4 | static Atomic<enum { LOW, HIGH = 3 }> level;
+  |               ^^^^ this enum
+  |
+  = help: define it before and give its name inside the brackets
+
+error: a type is defined inside < >
+ --> refuse/inside.pc:5
+  |
+5 | struct s { Mutex<struct { int a; struct { int b; } in; }> m; int k; };
+  |                  ^^^^^^ this struct
+  |
+  = help: define it before and give its name inside the brackets
+
+error: a type is defined inside < >
+ --> refuse/inside.pc:6
+  |
+6 | static int takes(borrow Slice<union u { int i; long l; }> w);
+  |                               ^^^^^ this union
+  |
+  = help: define it before and give its name inside the brackets
+
+error: a type is defined inside < >
+ --> refuse/inside.pc:7
+  |
+7 | static int maybe(borrow Option<struct node { int v; } *> p);
+  |                                ^^^^^^ this struct
+  |
+  = help: define it before and give its name inside the brackets
+
+pecc: 4 errors, nothing written
+exit 1

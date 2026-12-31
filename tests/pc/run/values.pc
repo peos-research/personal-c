@@ -1,0 +1,50 @@
+/* What pfuzz found refused, or made C that did not compile: sizeof of a compound literal, slices of function
+ * pointers, the other names of __func__, and C brought in by an #include inside a function. */
+#include <stdio.ph>
+
+struct pair { int a, b; };
+struct locked { int id; Atomic<int> hits; Mutex<int> k; };
+
+static int one(void) { return 1; }
+static int two(void) { return 2; }
+static int add(int a, long b) { return a + (int)b; }
+static int run(borrow Slice<int (*)(void)> t)
+{
+    int r = 0;
+    for (size_t i = 0; i < len(t); i++)
+        r = r * 10 + t[i]();
+    return r;
+}
+static int run_with(borrow Slice<int (*)(int, long)> t, int x)
+{
+    for (size_t i = 0; i < len(t); i++)
+        if (t[i] != NULL)
+            x = t[i](x, 5);
+    return x;
+}
+static int sizes(void)
+{
+    return (int)sizeof (struct pair){ 1, 2 } + (int)sizeof (struct pair){ 1, 2 }.b + (int)sizeof (int[3]){ 1 };
+}
+static int kept(void)
+{
+    /* a compound literal lasts as long as its block: its lock is held and let go */
+    LockGuard<int> g = lock((struct locked){ .id = 3 }.k);
+    *g += 4;
+    return *g;
+}
+static int names(void)
+{
+    return printf("%s %s %s\n", __func__, __FUNCTION__, __PRETTY_FUNCTION__);
+}
+
+int main(void)
+{
+    int (*none[3])(void) = { one, two, one };
+    int (*with[2])(int, long) = { add, NULL };
+    printf("%d %d %d %d\n", run(none), run_with(with, 3), sizes(), kept());
+    int n = names(), a[4] = { 1, 2, 3, 4 };
+#include "values_c.h"
+    printf("%d %d\n", n, a[2]);
+    return 0;
+}

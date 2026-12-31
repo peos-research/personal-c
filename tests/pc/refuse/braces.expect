@@ -1,0 +1,82 @@
+error: borrow mut Slice<int> is not made from { }
+ --> refuse/braces.pc:9
+  |
+9 | int field(int *p) { struct edit e = { .out = { p, 5 } }; return e.out[4]; }
+  |                                              ^^^^^^^^
+  |
+  = help: only a struct, a union or an array is made from { }
+
+error: owned Option<Slice<int>> is not made from { }
+  --> refuse/braces.pc:10
+   |
+10 | int kept(int *p) { struct keep k = { { p, 5 } }; return k.data == NULL; }
+   |                                      ^^^^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: borrow Slice<int> is not made from { }
+  --> refuse/braces.pc:11
+   |
+11 | int literal(int *p) { return ((Slice<int>){ p, 5 })[4]; }
+   |                                           ^^^^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: borrow int * is not made from { }
+  --> refuse/braces.pc:12
+   |
+12 | int one(void) { borrow int *p = { 5 }; return *p; }
+   |                                 ^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: borrow int * is not made from { }
+  --> refuse/braces.pc:13
+   |
+13 | int one_literal(void) { return *(borrow int *){ 5 }; }
+   |                                               ^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: int (*)(int) is not made from { }
+  --> refuse/braces.pc:14
+   |
+14 | int called(void) { int (*f)(int) = { 5 }; return f(1); }
+   |                                    ^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: borrow int * is not made from { }
+  --> refuse/braces.pc:15
+   |
+15 | int zero(void) { borrow int *p = { 0 }; return *p; }
+   |                                  ^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: borrow Option<int *> is not made from { }
+  --> refuse/braces.pc:16
+   |
+16 | int option(void) { borrow Option<int *> p = { 0 }; return p == NULL; }
+   |                                             ^^^^^
+   |
+   = help: write NULL
+
+error: int (*)(int) is not made from { }
+  --> refuse/braces.pc:17
+   |
+17 | static int (*const everywhere)(int) = { 5 };
+   |                                       ^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+error: int (*)(int) is not made from { }
+  --> refuse/braces.pc:18
+   |
+18 | static const struct { int (*f)(int); } table[1] = { { { 5 } } };
+   |                                                       ^^^^^
+   |
+   = help: only a struct, a union or an array is made from { }
+
+pecc: 10 errors, nothing written
+exit 1

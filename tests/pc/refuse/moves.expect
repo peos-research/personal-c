@@ -87,7 +87,7 @@ error: the owned value this makes is never released
   --> refuse/moves.pc:64
    |
 64 |     make();
-   |     ^^^^^^^ made here and never stored
+   |     ^^^^^^ made here and never stored
    |
    = help: store it in an owned variable; it is released when that variable's scope ends
 

@@ -152,7 +152,7 @@ static void *reallocator(void *ptr, unsigned long size)
         ptr1 = NULL;
     } else {
         ptr1 = realloc(ptr, size);
-        if (!ptr1) {
+        if (!ptr1) { /* cover: out of memory */
             fprintf(stderr, "pecc: memory full\n");
             exit (1);
         }
@@ -532,7 +532,7 @@ static void error1(int mode, const char *fmt, va_list ap)
     BufferedFile **pf, *f;
     PECCState *s1 = pecc_state;
     CString cs;
-    int line = 0;
+    int line = 0, flags = tok_flags;
 
     pecc_exit_state(s1);
 
@@ -567,6 +567,10 @@ static void error1(int mode, const char *fmt, va_list ap)
         }
         return;
     }
+    /* (not one that ends the program here) */
+    if (s1 && s1->error_quiet && mode != ERROR_WARN
+        && (mode == ERROR_NOABORT || s1->error_set_jmp_enabled))
+        goto counted;
 
     cstr_new(&cs);
     if (fmt[0] == '%' && fmt[1] == 'i' && fmt[2] == ':')
@@ -575,14 +579,14 @@ static void error1(int mode, const char *fmt, va_list ap)
     if (s1->error_set_jmp_enabled) { /* we're called while parsing a file */
         /* use upper file if inline ":asm:" or token ":paste:" */
         for (f = file; f && f->filename[0] == ':'; f = f->prev)
-            ;
+            flags = f->prev_tok_flags;
     }
     if (f) {
         for (pf = s1->include_stack; pf < s1->include_stack_ptr; pf++)
             cstr_printf(&cs, "In file included from %s:%d:\n",
                 (*pf)->filename, (*pf)->line_num - 1);
         if (0 == line)
-            line = f->line_num - ((tok_flags & TOK_FLAG_BOL) && !macro_ptr);
+            line = f->line_num - ((flags & TOK_FLAG_BOL) && !macro_ptr);
         cstr_printf(&cs, "%s:%d: ", f->filename, line);
     } else if (s1->current_filename) {
         cstr_printf(&cs, "%s: ", s1->current_filename);
@@ -600,6 +604,7 @@ static void error1(int mode, const char *fmt, va_list ap)
     fprintf(stderr, "%s\n", (char*)cs.data);
     fflush(stderr); /* print error/warning now */
     cstr_free(&cs);
+counted:
     if (mode != ERROR_WARN)
         s1->nb_errors++;
     if (mode == ERROR_ERROR && s1->error_set_jmp_enabled) {
@@ -664,10 +669,10 @@ ST_FUNC void pecc_close(void)
 {
     PECCState *s1 = pecc_state;
     BufferedFile *bf = file;
-    if (bf->fp && bf->fp != stdin) {
+    if (bf->fp && bf->fp != stdin)
         fclose(bf->fp);
+    if (bf->whole || (bf->fp && bf->fp != stdin))
         total_lines += bf->line_num - 1;
-    }
     if (bf->true_filename != bf->filename)
         pecc_free(bf->true_filename);
     file = bf->prev;
@@ -688,13 +693,28 @@ static FILE *_pecc_open(PECCState *s1, const char *filename)
     return fp;
 }
 
+/* an included file: read whole and closed, as includes nest up to
+   INCLUDE_STACK_SIZE deep and the OS's libc has 64 files open at most */
 ST_FUNC int pecc_open(PECCState *s1, const char *filename)
 {
-    FILE *fp = _pecc_open(s1, filename);
+    /* (#include "-": a file of that name, not standard input) */
+    FILE *fp = _pecc_open(s1, strcmp(filename, "-") ? filename : "./-");
+    char *text = NULL;
+    int size = 0, n;
+
     if (!fp)
         return -1;
-    pecc_open_bf(s1, filename, 0);
-    file->fp = fp;
+    do {
+        text = pecc_realloc(text, size + IO_BUF_SIZE);
+        n = fread(text + size, 1, IO_BUF_SIZE, fp);
+        size += n;
+    } while (n == IO_BUF_SIZE);
+    fclose(fp);
+    pecc_open_bf(s1, filename, size);
+    memcpy(file->buffer, text, size);
+    pecc_free(text);
+    file->whole = 1;
+    total_bytes += size;
     return 0;
 }
 
@@ -732,6 +752,7 @@ static int pecc_lower_pc(PECCState *s1, const char *name, FILE *fp, char **c, si
         unsigned char Pflag = s1->Pflag, dflag = s1->dflag;
 
         pecc_enter_state(s1);
+        s1->stack_from = __builtin_frame_address(0);
         s1->error_set_jmp_enabled = 1;
         s1->output_type = PECC_OUTPUT_PREPROCESS; /* -E's: pragmas kept */
         s1->Pflag = LINE_MACRO_OUTPUT_FORMAT_GCC;
@@ -812,6 +833,7 @@ static int pecc_compile(PECCState *s1, int filetype, const char *str, FILE *fp)
        variables, which may or may not have advantages */
 
     pecc_enter_state(s1);
+    s1->stack_from = __builtin_frame_address(0);
     s1->error_set_jmp_enabled = 1;
 
     if (setjmp(s1->error_jmp_buf) == 0) {
@@ -819,10 +841,6 @@ static int pecc_compile(PECCState *s1, int filetype, const char *str, FILE *fp)
         if (lowered) {
             pecc_open_bf(s1, str, (int)lowered_len);
             memcpy(file->buffer, lowered, lowered_len);
-        } else if (!fp) {
-            int len = strlen(str);
-            pecc_open_bf(s1, "<string>", len);
-            memcpy(file->buffer, str, len);
         } else {
             pecc_open_bf(s1, str, 0);
             file->fp = fp;
@@ -1378,7 +1396,7 @@ static int pecc_set_linker(PECCState *s, const char *optarg)
             s->znodelete = 1;
         } else if (link_option(&o, "as-needed")) {
             ignoring = 1;
-        } else if (link_option(&o, "O")) {
+        } else if (link_option(&o, "O|O:")) {
             ignoring = 1;
         } else if (link_option(&o, "z=")) {
             ignoring = 1;
@@ -1562,6 +1580,8 @@ static const FlagDef options_f[] = {
     { offsetof(PECCState, function_sections), 0, "function-sections" },
     { offsetof(PECCState, data_sections), 0, "data-sections" },
     { offsetof(PECCState, check_bounds), 0, "check-bounds" },
+    { offsetof(PECCState, check_undefined), 0, "check-undefined" },
+    { offsetof(PECCState, check_overflow), 0, "check-overflow" },
     { 0, 0, NULL }
 };
 
@@ -1673,7 +1693,8 @@ static void insert_args(PECCState *s1, char ***pargv, int *pargc, int optind, co
         if (i == optind)
             dynarray_split(&argv, &argc, p, sep);
         else
-            dynarray_add(&argv, &argc, pecc_strdup((*pargv)[i]));
+            dynarray_add(&argv, &argc, (*pargv)[i] /* (pecc_set_options has no name) */
+                         ? pecc_strdup((*pargv)[i]) : NULL);
     dynarray_reset(&s1->argv, &s1->argc);
     *pargc = s1->argc = argc;
     *pargv = s1->argv = argv;

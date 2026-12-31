@@ -1,0 +1,130 @@
+/* What was known of a field and no longer is (PERSONALC.md 4.5), fields used
+ * and given away in one expression in no order (4.2), and expressions C
+ * evaluates where they are not seen, or not where they are. */
+#include <stddef.h>
+
+struct node { int id; owned Option<struct node *> next; };
+struct edit { borrow mut struct node *n; };
+struct lock { Mutex<struct node> m; Condvar c; Atomic<int> k; };
+safe owned struct node *mk(int id);
+safe int eat(owned struct node *n);
+safe int pair(borrow int *p, int q);
+safe int cut(borrow mut struct node *n);
+safe int cut_with(struct edit e);
+
+int by_a_borrow(borrow mut struct node *n)
+{
+    if (n->next != NULL) {
+        borrow mut struct node *q = n;
+        q->next = NULL;
+        return n->next->id;
+    }
+    return 0;
+}
+int by_a_call(borrow mut struct node *n)
+{
+    if (n->next != NULL && n->next->next != NULL) {
+        cut(n->next);
+        return n->next->next->id;
+    }
+    return 0;
+}
+int by_an_arm(int c, borrow mut struct node *n)
+{
+    if (n->next != NULL && n->next->next != NULL) {
+        cut(c ? n->next : (c++, n->next));
+        return n->next->next->id;
+    }
+    return 0;
+}
+int by_the_same(borrow mut struct node *n)
+{
+    if (n->next != NULL) {
+        cut(&*n);
+        return n->next->id;
+    }
+    return 0;
+}
+int by_a_struct(borrow mut struct node *n)
+{
+    if (n->next != NULL) {
+        cut_with((struct edit){ n });
+        return n->next->id;
+    }
+    return 0;
+}
+int written_otherwise(borrow mut struct node *n)
+{
+    if (n->next != NULL) {
+        release((*n).next);
+        return n->next->id;
+    }
+    return 0;
+}
+int not_compared(borrow struct node *n)
+{
+    return (*n).next->id;
+}
+int while_waiting(borrow struct lock *l)
+{
+    LockGuard<struct node> g = lock(l->m);
+    if (g->next != NULL) {
+        wait(l->c, g);
+        return g->next->id;
+    }
+    return 0;
+}
+int field_first(owned struct node *a)
+{
+    if (a->next == NULL)
+        return 0;
+    return a->next->id + (release(a->next), 1);
+}
+int field_lent(owned struct node *a)
+{
+    if (a->next == NULL)
+        return 0;
+    return pair(&a->next->id, (release(a->next), 1));
+}
+int whole(borrow mut struct node *n)
+{
+    if (n->next == NULL)
+        return 0;
+    return n->next->id + (*n = (struct node){ 1 }, 1);
+}
+int both_sides(owned struct node *a)
+{
+    int s[2];
+    s[eat(move(a)) & 1] = a->id;
+    return s[0];
+}
+void both_values(borrow struct lock *l, owned struct node *a)
+{
+    compare_swap(l->k, a->id, eat(move(a)));
+}
+int another_field(owned struct node *a, borrow mut int *p)
+{
+    *p = a->id + (release(a->next), 1);         /* fine */
+    return a->id;
+}
+int not_chosen(void)
+{
+    owned struct node *a = mk(1);
+    eat(move(a));
+    int r = _Generic(1, long: (a = mk(2), 1), int: 2);
+    return r + a->id;
+}
+int not_evaluated(void)
+{
+    owned struct node *a = mk(1);
+    eat(move(a));
+    int r = (int)__builtin_constant_p((a = mk(2), 1));
+    return r + a->id;
+}
+int measured(int n)
+{
+    owned struct node *a = mk(1);
+    int w[n][n];
+    int r = (int)sizeof w[(release(a), 1)];
+    return r + a->id;
+}

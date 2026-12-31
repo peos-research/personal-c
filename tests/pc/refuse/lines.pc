@@ -1,0 +1,18 @@
+/* #line names where a line was made from: a message goes there, and what a
+ * .pc's lines say is checked whatever the name ends in. */
+int raw(int *p)
+{
+#line 3
+    return *p;
+}
+#line 2
+                                                                       int right_of_the_line(void) { return nosuch; }
+int far_away(int *p)
+{
+#line 500 "/scan.y"
+    return *p;
+}
+#line 7 "/tables.c"
+int other(int *p) { return p[1]; }
+#include <stddef.h>
+int after(int *p) { return p[2]; }

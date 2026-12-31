@@ -1,0 +1,134 @@
+/* What a pointer or a slice reaches keeps its words (owned, borrow, Option)
+ * and its length, and a function pointer holds a function (PERSONALC.md 4.1,
+ * 4.2, 4.4): C sees one type, or only warns. */
+#include <stddef.h>
+
+struct s { int v; };
+struct node { int id; owned Option<struct node *> next; };
+struct ops { int (*f)(int); int n; };
+typedef owned struct s *own_s;
+safe owned struct s *mk(void);
+int lends(borrow mut struct s *p);
+int four(borrow int a[4]);
+
+int raw_as_owned(struct s *r)
+{
+    struct s *t[2];
+    borrow mut Slice<owned Option<struct s *>> w = t;
+    t[0] = r;
+    release(w[0]);
+    return 0;
+}
+int owned_as_raw(struct s *r)
+{
+    owned Option<struct s *> t[2];
+    borrow mut Slice<struct s *> w = t;
+    w[0] = r;
+    return 0;
+}
+int read_as_owned(borrow Slice<struct s *> s)
+{
+    borrow Slice<owned Option<struct s *>> w = s;
+    borrow Option<struct s *> p = w[0];
+    return p != NULL ? p->v : 0;
+}
+int never_null(borrow Slice<owned Option<struct s *>> s)
+{
+    borrow Slice<owned struct s *> w = s;       /* (an element that owns is an Option) */
+    return w[0]->v;
+}
+int through_typedef(void)
+{
+    struct s *raw[1];
+    borrow mut own_s *p = &raw[0];
+    return p == NULL;
+}
+int only_read(borrow Slice<owned Option<struct s *>> s)
+{
+    borrow Slice<struct s *> w = s;     /* fine: owners read as raw pointers */
+    return w[0] != NULL;
+}
+int longer(int c)
+{
+    int a[2] = { 1 }, b[3] = { 1 };
+    borrow mut int (*p)[10] = &a;
+    (*p)[9] = 1;
+    return (*(c ? &a : &b))[2];
+}
+int not_known(int n)
+{
+    int a[n];
+    n = 100;
+    borrow int (*p)[n] = &a;
+    return (*p)[50];
+}
+int as_long(borrow int (*p)[4])
+{
+    int a[4] = { 1 };
+    borrow int (*q)[4] = &a;            /* fine */
+    return (*q)[3] + (*p)[3];
+}
+int another_scope(int i)
+{
+    struct s one = { 1 };
+    struct s { int a[100]; };
+    borrow struct s *p = &one;
+    return p->a[i];
+}
+int number(void)
+{
+    int (*f)(int) = 5;
+    return f(1);
+}
+int address(int *r)
+{
+    void *v = r;
+    int (*f)(int) = v;
+    return f(1);
+}
+int array(void)
+{
+    int a[4];
+    int (*f)(int) = a;
+    return f(1);
+}
+int field(void)
+{
+    struct ops o = { 7, 1 };
+    return o.f(1);
+}
+static const struct ops table[2] = { { NULL, 1 }, { 9, 1 } };
+int global(int i)
+{
+    return table[i].f(1);
+}
+int shorter(void)
+{
+    int (*f)(borrow int a[2]) = four;
+    int a[2] = { 1, 2 };
+    return f(a);
+}
+int unknown_parameters(int x)
+{
+    int (*g)() = NULL;
+    return g(&x, 1);
+}
+int no_list();
+int says_nothing(int x)
+{
+    return no_list(x);
+}
+int lends(owned struct s *p)            /* its callers lend */
+{
+    return p->v;
+}
+int string(void)
+{
+    "abc"[0] = 'x';
+    return 1;
+}
+int arrow(void)
+{
+    struct node p[1] = { 0 };
+    return p->next->id;
+}

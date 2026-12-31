@@ -1,0 +1,58 @@
+error: lock() takes the Mutex itself
+  --> refuse/gone.pc:10
+   |
+10 |     LockGuard<int> g = lock(made().k);
+   |                             ^^^^^^^^ not a variable, or a field or an element of one
+
+error: lock() takes the Mutex itself
+  --> refuse/gone.pc:16
+   |
+16 |     LockGuard<struct plain> g = lock((x ? made() : made()).m);
+   |                                      ^^^^^^^^^^^^^^^^^^^^^^^ not a variable, or a field or an element of one
+
+error: wait() takes the Condvar itself
+  --> refuse/gone.pc:22
+   |
+22 |     wait(made().c, g);
+   |          ^^^^^^^^ not a variable, or a field or an element of one
+
+error: signal() takes the Condvar itself
+  --> refuse/gone.pc:23
+   |
+23 |     signal(made().c);
+   |            ^^^^^^^^ not a variable, or a field or an element of one
+
+error: broadcast() takes the Condvar itself
+  --> refuse/gone.pc:24
+   |
+24 |     broadcast(made().c);
+   |               ^^^^^^^^ not a variable, or a field or an element of one
+
+error: fetch_add() takes the atomic itself
+  --> refuse/gone.pc:29
+   |
+29 |     fetch_add(made().hits, 1);
+   |               ^^^^^^^^^^^ not a variable, or a field or an element of one
+
+error: load() takes the atomic itself
+  --> refuse/gone.pc:30
+   |
+30 |     return (int)load(made().hits) + load(nullptr) + load(true);
+   |                      ^^^^^^^^^^^ not a variable, or a field or an element of one
+
+error: load() of void *, which is not atomic
+  --> refuse/gone.pc:30
+   |
+30 |     return (int)load(made().hits) + load(nullptr) + load(true);
+   |                                          ^^^^^^^ not an Atomic<...>
+
+error: load() of int, which is not atomic
+  --> refuse/gone.pc:30
+   |
+30 |     return (int)load(made().hits) + load(nullptr) + load(true);
+   |                                                          ^^^^ not an Atomic<...>
+   |
+   = help: declare it Atomic<int>
+
+pecc: 9 errors, nothing written
+exit 1

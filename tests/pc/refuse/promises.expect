@@ -1,0 +1,146 @@
+error: the const attribute
+  --> refuse/promises.pc:12
+   |
+12 | int next(borrow mut int *x) __attribute__((const));
+   |                                            ^^^^^ a call may be dropped by it, and nothing makes sure of it
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the pure attribute
+  --> refuse/promises.pc:13
+   |
+13 | int look(borrow mut int *x) __attribute__((__pure__));
+   |                                            ^^^^^^^^ a call may be dropped by it, and nothing makes sure of it
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the alias attribute
+  --> refuse/promises.pc:15
+   |
+15 | int other(borrow int *p) __attribute__((alias("real")));
+   |                                         ^^^^^ another function, of whatever type
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the weak attribute
+  --> refuse/promises.pc:16
+   |
+16 | int nowhere(void) __attribute__((weak));
+   |                                  ^^^^ where nothing defines it, its address is NULL
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the naked attribute
+  --> refuse/promises.pc:17
+   |
+17 | __attribute__((naked)) int bare(void) { }
+   |                ^^^^^ a function without its entry and its return
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the ms_abi attribute
+  --> refuse/promises.pc:18
+   |
+18 | __attribute__((ms_abi)) int abroad(borrow int *p) { return *p; }
+   |                ^^^^^^ a pointer to it would be called another way
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the malloc attribute
+  --> refuse/promises.pc:19
+   |
+19 | void *fresh(void) __attribute__((malloc));
+   |                                  ^^^^^^ nothing makes sure of it
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the nonnull attribute
+  --> refuse/promises.pc:20
+   |
+20 | int given(borrow Option<int *> p) __attribute__((nonnull));
+   |                                                  ^^^^^^^ a check may be dropped by it, and nothing makes sure of it
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the transparent_union attribute
+  --> refuse/promises.pc:21
+   |
+21 | typedef union { int i; long l; } either __attribute__((transparent_union));
+   |                                                        ^^^^^^^^^^^^^^^^^ any of its members is passed as the others
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the assume attribute
+  --> refuse/promises.pc:22
+   |
+22 | int assumed(borrow Slice<int> s, int i) { [[gnu::assume(i == 0)]]; return s[i]; }
+   |                                                  ^^^^^^ a check may be dropped by it, and nothing makes sure of it
+   |
+   = help: leave it out; or keep the function in C, and declare it `safe` in a .ph
+
+error: the mode attribute
+  --> refuse/promises.pc:24
+   |
+24 | int sized(void) { unsafe { int x __attribute__((mode(QI))) = 1; return x; } }
+   |                                                 ^^^^ another type than the one written
+   |
+   = help: write the type: int8_t, int64_t, ...
+
+error: asm outside unsafe { }
+  --> refuse/promises.pc:26
+   |
+26 | __asm__("nop");
+   | ^^^^^^^ code, a register or a symbol nothing checks
+   |
+   = help: keep it in C, and declare the function `safe` in a .ph
+
+error: asm outside unsafe { }
+  --> refuse/promises.pc:27
+   |
+27 | int puts_it(long x) __asm__("puts");
+   |                     ^^^^^^^ code, a register or a symbol nothing checks
+   |
+   = help: keep it in C, and declare the function `safe` in a .ph
+
+error: asm outside unsafe { }
+  --> refuse/promises.pc:28
+   |
+28 | long stack(void) { register long x __asm__("rsp") = 0; return x; }
+   |                                    ^^^^^^^ code, a register or a symbol nothing checks
+   |
+   = help: keep it in C, and declare the function `safe` in a .ph
+
+error: a return from a function that does not return
+  --> refuse/promises.pc:31
+   |
+31 | _Noreturn void ends(int x) { if (x) return; for (;;) x++; }
+   |                                     ^^^^^^ 'ends' is declared so: its callers' code ends at the call
+   |
+   = help: leave out _Noreturn, or end in a call that does not return
+
+error: a return from a function that does not return
+  --> refuse/promises.pc:32
+   |
+32 | [[noreturn]] void ends_too(int x) { while (x) x--; return; }
+   |                                                    ^^^^^^ 'ends_too' is declared so: its callers' code ends at the call
+   |
+   = help: leave out _Noreturn, or end in a call that does not return
+
+error: a return from a function that does not return
+  --> refuse/promises.pc:34
+   |
+34 | void said_before(int x) { if (x) return; for (;;) x++; }
+   |                                  ^^^^^^ 'said_before' is declared so: its callers' code ends at the call
+   |
+   = help: leave out _Noreturn, or end in a call that does not return
+
+error: 'v' needs owned void *
+  --> refuse/promises.pc:36
+   |
+36 | void rest(void) { owned void *v = mk(); }
+   |                                   ^^^^ this is owned struct s *, which owns more than its own memory
+   |
+   = help: released as a void *, only that would be freed: keep its type
+
+pecc: 18 errors, nothing written
+exit 1

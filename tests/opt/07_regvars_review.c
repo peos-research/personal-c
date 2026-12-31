@@ -13,8 +13,8 @@ static unsigned long hash = 5381;
 static void mix(unsigned long v) { hash = hash * 33 + v; }
 
 #if defined __x86_64__
-/* setjmp and longjmp under other names (as libc's: rbx rbp r12-r15 rsp
-   rip): only the attribute says that they return twice */
+/* setjmp and longjmp under other names (as libc's: rbx rbp r12-r15 rsp rip, and the
+   shadow stack's pointer, in bytes: rdsspq, incsspq): only the attribute says they return twice */
 __asm__(".text\n"
         "guard_set1:\n"
         "guard_set2:\n"
@@ -28,10 +28,11 @@ __asm__(".text\n"
         "    mov %rdx, 48(%rdi)\n"
         "    mov (%rsp), %rdx\n"
         "    mov %rdx, 56(%rdi)\n"
-        "    xor %eax, %eax\n"
-        "    ret\n"
+        "    xor %eax, %eax\n    .byte 0xf3, 0x48, 0x0f, 0x1e, 0xc8\n    mov %rax, 64(%rdi)\n"
+        "    xor %eax, %eax\n    ret\n"
         "guard_jump:\n"
-        "    mov %esi, %eax\n"
+        "    xor %ecx, %ecx\n    .byte 0xf3, 0x48, 0x0f, 0x1e, 0xc9\n    mov 64(%rdi), %rdx\n    test %rcx, %rcx\n    jz 1f\n"
+        "    sub %rcx, %rdx\n    shr $3, %rdx\n    inc %rdx\n    .byte 0xf3, 0x48, 0x0f, 0xae, 0xea\n1:  mov %esi, %eax\n"
         "    mov 0(%rdi), %rbx\n"
         "    mov 8(%rdi), %rbp\n"
         "    mov 16(%rdi), %r12\n"
@@ -40,9 +41,8 @@ __asm__(".text\n"
         "    mov 40(%rdi), %r15\n"
         "    mov 48(%rdi), %rsp\n"
         "    jmp *56(%rdi)\n");
-typedef long guard_t[8];
-int guard_set1(long *g);
-int guard_set1(long *g) __attribute__((returns_twice));
+typedef long guard_t[9];
+int guard_set1(long *g); int guard_set1(long *g) __attribute__((returns_twice));
 int guard_set2(long *g) __attribute__((returns_twice));
 int guard_set2(long *g);
 void guard_jump(long *g, int v) __attribute__((noreturn));

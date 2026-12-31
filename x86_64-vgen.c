@@ -29,7 +29,7 @@ static int btype_size_x(int bt)
 ST_FUNC int gen_vec_size_ok(int size)
 {
     return !pecc_state->nosse
-        && (size == 8 || size == 16 || (size == 32 && (vec_isa & ISA_AVX2))
+        && (size == 8 || size == 16 || (size == 32 && (vec_isa & (vec_of_bi ? ISA_AVX : ISA_AVX2)))
             || (size == 64 && (vec_isa & ISA_AVX512F)));
 }
 
@@ -213,6 +213,24 @@ static int vg_vexmem(CType *type)
     return size == 64 || size == 32 || (size == 16 && (vec_isa & ISA_AVX));
 }
 
+/* the address of the lvalue (fr, fc) of vg_mem() in r11: lea, but for a
+   thread-local variable %fs:0 and its offset (lea knows no segment) */
+static void vg_addr(int fr, SValue *sv, int fc)
+{
+    if (fr & VT_ADDRX) {
+        gen_modrm_addrx(0x8d, 1, TREG_R11, sv, 0);
+    } else if ((fr & (VT_VALMASK | VT_SYM)) == (VT_CONST | VT_SYM) && (sv->sym->type.t & VT_TLS)) {
+        SValue at = { 0 };
+        at.type.t = VT_PTR;
+        at.r = VT_CONST | VT_SYM;
+        at.sym = sv->sym;
+        at.c.i = fc;
+        load(TREG_R11, &at);
+    } else {
+        gen_modrm_impl(0x8d, 1, TREG_R11, fr, sv->sym, fc);
+    }
+}
+
 /* vg_mem() of 64 bytes: vmovdqu64 or vmovups of a zmm register */
 static void vg_mem64(int r, int fr, SValue *sv, int fc, int st)
 {
@@ -228,10 +246,7 @@ static void vg_mem64(int r, int fr, SValue *sv, int fc, int st)
     } else if (!(fr & VT_ADDRX) && (fr & VT_VALMASK) < 16) {
         base = fr & VT_VALMASK;
     } else {
-        if (fr & VT_ADDRX)
-            gen_modrm_addrx(0x8d, 1, TREG_R11, sv, 0);
-        else
-            gen_modrm_impl(0x8d, 1, TREG_R11, fr, sv->sym, fc);
+        vg_addr(fr, sv, fc);
         base = TREG_R11;
     }
     if (!st)
@@ -274,10 +289,7 @@ static void vg_mem(int r, int fr, SValue *sv, int fc, int st)
         g(op);
         g(REG_VALUE(r) << 3 | REG_VALUE(fr));
     } else {
-        if (fr & VT_ADDRX)
-            gen_modrm_addrx(0x8d, 1, TREG_R11, sv, 0);
-        else
-            gen_modrm_impl(0x8d, 1, TREG_R11, fr, sv->sym, fc);
+        vg_addr(fr, sv, fc);
         vg_vex(0x0f, pfx, 0, -1, r, 1);
         g(op);
         g(0x03 | REG_VALUE(r) << 3); /* (%r11) */
@@ -286,13 +298,13 @@ static void vg_mem(int r, int fr, SValue *sv, int fc, int st)
 }
 
 /* load(): a vector register, of size bytes, to another; vmovdqa of 256
-   bits in a function whose target has AVX2 (its value may be a ymm one),
-   else movaps */
+   bits for 32 bytes, and in a function whose target has AVX2 (its value may
+   be a ymm one), else movaps */
 static void vg_move(int r, int v, int size)
 {
     if (size == 64) {
         vg_e(2, 0x66, 0x0f, 1, 0x6f, r, -1, v, NULL); /* vmovdqa64 */
-    } else if (vec_isa & ISA_AVX2) {
+    } else if (size == 32 || (vec_isa & ISA_AVX2)) {
         int l = vg_l;
         vg_l = 1;
         vxu(0x66, 0, 0x6f, r, v);
@@ -825,8 +837,7 @@ static int vgx_cmp(int op, CType *type)
     case TOK_UGE: u = 1; /* fall through */
     case TOK_GE: pred = 5; break;
     case TOK_UGT: u = 1; /* fall through */
-    case TOK_GT: pred = 6; break;
-    default: return 0;
+    default: pred = 6; break;   /* TOK_GT */
     }
     if (vg_is_fp(type)) {
         if (!vgx_ok(L, 0))
@@ -958,8 +969,7 @@ ST_FUNC int gen_vec_op(int op, CType *type)
         case '+': opc = 0x58; break;
         case '-': opc = 0x5c; break;
         case '*': opc = 0x59; break;
-        case '/': opc = 0x5e; break;
-        default: return 0;
+        default: opc = 0x5e; break; /* '/' (vec_gen_op refuses the others) */
         }
         if (es == 4)
             pfx = 0;
@@ -1116,8 +1126,7 @@ ST_FUNC int gen_vec_cmp(int op, CType *type)
         case TOK_LT: pred = 1; break;
         case TOK_LE: pred = 2; break;
         case TOK_GT: pred = 1, swap = 1; break;
-        case TOK_GE: pred = 2, swap = 1; break;
-        default: return 0;
+        default: pred = 2, swap = 1; break; /* TOK_GE */
         }
         vg_regs2(&r, &fr);
         if (swap)
@@ -1133,8 +1142,7 @@ ST_FUNC int gen_vec_cmp(int op, CType *type)
     case TOK_GT: case TOK_UGT: break;
     case TOK_LT: case TOK_ULT: swap = 1; break;
     case TOK_LE: case TOK_ULE: inv = 1; break;
-    case TOK_GE: case TOK_UGE: inv = 1, swap = 1; break;
-    default: return 0;
+    default: inv = 1, swap = 1; break;  /* TOK_GE, TOK_UGE */
     }
     if (es == 8 && op != TOK_EQ && op != TOK_NE && !(vec_isa & ISA_SSE42))
         return 0;
@@ -3012,19 +3020,12 @@ static void vg_regsn(int n, const int *rc, int *r)
     pecc_internal_error("vector registers: the operands");
 }
 
-/* ModRM and SIB of the memory at general register d, reg's field r: [rsp],
-   [r12] take a SIB byte, [rbp], [r13] a zero displacement */
+/* ModRM of the memory at general register d, reg's field r. d is one of
+   RC_INT (reg_classes): never rsp, r12 (a SIB byte), rbp or r13 (a zero
+   displacement) */
 static void vg_mrm_ptr(int r, int d)
 {
-    if (REG_VALUE(d) == 4) {
-        g(REG_VALUE(r) << 3 | 4);
-        g(0x24);
-    } else if (REG_VALUE(d) == 5) {
-        g(0x40 | REG_VALUE(r) << 3 | 5);
-        g(0);
-    } else {
-        g(REG_VALUE(r) << 3 | REG_VALUE(d));
-    }
+    g(REG_VALUE(r) << 3 | REG_VALUE(d));
 }
 
 /* the last register of zeros a K_ZERO or KE_ZERO builtin made: its
@@ -3504,8 +3505,7 @@ ST_FUNC void gen_vec_bi_emit(int index, int imm, int rnd, int wzero)
         break;
     case K_MLOAD:
         /* the pointer in a general register (ModRM rm, no index), the mask
-           in vvvv and the destination: [rsp], [r12] take a SIB byte,
-           [rbp], [r13] a zero displacement */
+           in vvvv and the destination */
         gv2(RC_INT, RC_FLOAT);
         d = vtop[-1].r, r = vtop->r;
         vg_vex(b->map, b->pfx, b->w, r, r, REX_BASE(d));
@@ -3567,14 +3567,9 @@ ST_FUNC void gen_vec_bi_emit(int index, int imm, int rnd, int wzero)
         }
         vg_vex(b->map, b->pfx, b->w, rr[3], rr[0], REX_BASE(rr[1]));
         g(b->op);
-        if (REG_VALUE(rr[1]) == 5) {
-            g(0x44 | REG_VALUE(rr[0]) << 3);
-            g(s << 6 | REG_VALUE(rr[2]) << 3 | 5);
-            g(0);
-        } else {
-            g(0x04 | REG_VALUE(rr[0]) << 3);
-            g(s << 6 | REG_VALUE(rr[2]) << 3 | REG_VALUE(rr[1]));
-        }
+        /* (the base of RC_INT: not rbp or r13, which take a displacement) */
+        g(0x04 | REG_VALUE(rr[0]) << 3);
+        g(s << 6 | REG_VALUE(rr[2]) << 3 | REG_VALUE(rr[1]));
         vtop -= 3;
         vtop->r = rr[0];
         break;

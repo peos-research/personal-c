@@ -1,0 +1,95 @@
+/* Arrays of variable length (PERSONALC.md 4.4): zeroed, their indexes checked,
+ * their lengths too: a negative one, or a room of more than 1 MiB, would be
+ * outside the stack. Then programs near what pecc refuses, which are right. */
+#include <stddef.h>
+#include <stdio.ph>
+
+struct node { int id; owned Option<struct node *> next; };
+struct view { borrow int *p; };
+struct outer { struct view v; int n; };
+struct arr { int a[4]; char name[8]; };
+typedef struct { long w[2]; } wide;
+enum { N = 4 };
+
+static struct arr made(void) { return (struct arr){ { 1, 2, 3, 4 }, "made" }; }
+static struct view look(borrow int *p) { return (struct view){ p }; }
+static owned Option<struct node *> mk(int id)
+{
+    owned Option<struct node *> n = alloc(struct node);
+    if (n != NULL)
+        n->id = id;
+    return n;
+}
+static int areas(int n, int m)
+{
+    int v[n], w[n][m], t = 0;
+    wide e[n];
+    struct { int x; } u[m];
+    for (int i = 0; i < n; i++) {
+        v[i] += i;
+        w[i][m - 1] += v[i];
+        e[i].w[1] = w[i][m - 1];
+        t += (int)e[i].w[1] + u[0].x;
+    }
+    return t + (int)(sizeof v / sizeof v[0]);
+}
+/* each array of a declaration has a room of its own */
+static int several(int n)
+{
+    char a[4096], b[n * 100], *c[n], d[2][n * 50];
+    b[n * 100 - 1] = 1;
+    d[1][n * 50 - 1] = 2;
+    int k = 0;
+    int (*p)[n] = NULL, q[n];
+    for (int (*r)[n] = p, i = 0; i < 2 && r == NULL; i++)
+        k += i;
+    return a[0] + b[n * 100 - 1] + d[1][n * 50 - 1] + (c[n - 1] == NULL) + q[k] + (int)sizeof(d);
+}
+static int constant(void)
+{
+    char a[sizeof(struct node) * 2];
+    int b[N] = { 2 };
+    char c[offsetof(struct node, next) + 1] = { 3 };
+    return a[0] + b[0] + c[0];
+}
+static int temporaries(int i)
+{
+    int x = 5;
+    struct view w = look(&x);
+    struct outer o = { .v = w };
+    int r = made().a[i++] * 100;
+    return r + made().a[i] * 10 + *o.v.p;
+}
+static int either(int c)
+{
+    owned Option<struct node *> a = mk(7);
+    owned Option<struct node *> b = c ? move(a) : NULL;
+    return b != NULL ? b->id : 0;
+}
+static int further(borrow mut struct node *n)
+{
+    if (n->next != NULL) {
+        borrow mut struct node *q = n->next;
+        q->id = 2;
+        return n->next->id;
+    }
+    return (*n).next == NULL;
+}
+static int linked(void)
+{
+    struct node n = { 1 };
+    int r = further(&n);
+    n.next = mk(1);
+    return r * 10 + further(&n);
+}
+static int last(borrow int (*p)[4]) { return (*p)[3]; }
+
+int main(void)
+{
+    int a[4] = { 1, 2, 3, 4 };
+    printf("%d %d %d\n", areas(3, 2), areas(5, 1), areas(1, 200));
+    printf("%d %d %d %d %d %d\n", constant(), temporaries(1), either(1), either(0), linked(), last(&a));
+    printf("%d\n", several(1000));
+    printf("%d\n", areas(600, 600));
+    return 0;
+}

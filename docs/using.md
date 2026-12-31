@@ -24,6 +24,10 @@ in plain C too:
     $ pecc -fcheck-bounds cb.c -o cb && ./cb
     cb.c:2: index out of range (4, length 4)
 
+`-fcheck-undefined` stops at a shift count that is negative or not less
+than the width of the left operand, `-fcheck-overflow` at signed overflow
+in `+`, `-`, `*`, `++` and `--`. Without the second, signed overflow wraps.
+
 ## Personal C with pecc
 
     pecc -c prog.pc -o prog.o

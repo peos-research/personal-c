@@ -1,0 +1,4 @@
+5
+leaves 0
+run/forever.pc:13:1: the end of a function that does not return
+exit 134

@@ -1,0 +1,33 @@
+error: '*' of the raw pointer p outside unsafe { }
+ --> refuse/lines.pc:3
+  |
+3 | int raw(int *p)
+  |             ^^ a raw pointer may dangle or be NULL
+  |
+  = help: make it a borrow or an owned pointer (borrow T *, owned T *)
+
+error: 'nosuch' is not declared
+ --> refuse/lines.pc:2
+  |
+2 |  * .pc's lines say is checked whatever the name ends in. */
+  = not declared before this use
+  |
+  = help: declare it before this line, or #include the header that declares it
+
+error: '*' of the raw pointer p outside unsafe { }
+ --> <scan.y>
+  = a raw pointer may dangle or be NULL
+  = help: make it a borrow or an owned pointer (borrow T *, owned T *)
+
+error: indexing a raw pointer outside unsafe { }
+ --> <tables.c>
+  = how many values it points at is not known
+  = help: make it a Slice<T>, which carries its length and is checked; or index it inside unsafe { }
+
+error: indexing a raw pointer outside unsafe { }
+ --> <tables.c>
+  = how many values it points at is not known
+  = help: make it a Slice<T>, which carries its length and is checked; or index it inside unsafe { }
+
+pecc: 5 errors, nothing written
+exit 1

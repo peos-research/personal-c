@@ -17,7 +17,7 @@ const char *K_owned, *K_borrow, *K_mut, *K_move, *K_Slice, *K_len,
     *K_release, *K_from_raw, *K_copy, *K_shared, *K_weak, *K_Mutex, *K_Atomic, *K_LockGuard,
     *K_load, *K_store, *K_swap, *K_compare_swap, *K_fetch_add, *K_fetch_sub, *K_fetch_and,
     *K_fetch_or, *K_fetch_xor, *K_Condvar, *K_Thread, *K_lock, *K_unlock, *K_wait, *K_signal,
-    *K_broadcast, *K_spawn, *K_join, *K_share, *K_compare, *K_find;
+    *K_broadcast, *K_spawn, *K_join, *K_share, *K_compare, *K_find, *K_saturate;
 
 bool is_pc_file(const char *name)
 {
@@ -48,7 +48,7 @@ static void keywords(void)
     K(from_raw); K(copy); K(shared); K(weak); K(Mutex); K(Atomic); K(LockGuard);
     K(load); K(store); K(swap); K(compare_swap); K(fetch_add); K(fetch_sub); K(fetch_and);
     K(fetch_or); K(fetch_xor); K(Condvar); K(Thread); K(lock); K(unlock); K(wait); K(signal);
-    K(broadcast); K(spawn); K(join); K(share); K(compare); K(find);
+    K(broadcast); K(spawn); K(join); K(share); K(compare); K(find); K(saturate);
 #undef K
 }
 
@@ -72,9 +72,11 @@ static struct tok *push(void)
     return t;
 }
 
-/* `# 12 "file" 1 3` or `#line 12 "file"`: the next line is line 12 of file */
-static bool marker(const char *p, const char *end, int *line, const char **file)
+/* `# 12 "file" 1 3` or `#line 12 "file"`: the next line is line 12 of file; *flag is 1 at the start of an included
+ * file, 2 back in the file that included one, 0 for a #line */
+static bool marker(const char *p, const char *end, int *line, const char **file, int *flag)
 {
+    *flag = 0;
     while (p < end && (*p == ' ' || *p == '\t'))
         p++;
     if (end - p >= 4 && strncmp(p, "line", 4) == 0 && (p[4] == ' ' || p[4] == '\t')) {
@@ -97,13 +99,38 @@ static bool marker(const char *p, const char *end, int *line, const char **file)
             p++;
         }
         *file = intern(s, (size_t)(p - s));
+        if (end - p > 2 && (p[2] == '1' || p[2] == '2'))
+            *flag = p[2] - '0';
     }
     return true;
+}
+
+/* The files being included, by name, and whether each is Personal C. A `#line 7 "scan.y"` in a .pc names where its
+ * lines were made from: they are checked as before, so what the name ends in decides only for a file of its own. */
+static struct from { struct from *up; const char *file; bool pc; } *from;
+
+static bool pc_after(int flag, const char *before, bool pc, const char *file)
+{
+    if (flag == 1) {
+        struct from *f = xalloc(sizeof *f);
+        *f = (struct from){ from, before, pc };
+        from = f;
+        return is_pc_file(file);
+    }
+    if (flag == 0)
+        return pc || is_pc_file(file);
+    for (struct from *f = from; f; f = f->up)
+        if (f->file == file) {
+            from = f->up;
+            return f->pc;
+        }
+    return is_pc_file(file);
 }
 
 void lex(const char *text, const char *file, bool header)
 {
     ntoks = 0;
+    from = NULL;
     keywords();
     const char *p = text;
     const char *cur_file = intern(file, strlen(file));
@@ -165,11 +192,11 @@ void lex(const char *text, const char *file, bool header)
                 }
                 break;
             }
-            int nl;
+            int nl, flag;
             const char *nf = cur_file;
-            if (!header && marker(p + 1, e, &nl, &nf)) {
+            if (!header && marker(p + 1, e, &nl, &nf, &flag)) {
+                cur_pc = pc_after(flag, cur_file, cur_pc, nf);
                 cur_file = nf;
-                cur_pc = is_pc_file(cur_file);
                 line = nl - 1;      /* the newline that ends the marker makes it nl */
             } else {
                 size_t n = (size_t)(e - s);
@@ -230,8 +257,10 @@ void lex(const char *text, const char *file, bool header)
                 if (*p == '\n')
                     fatal("%s:%d: unterminated %s", cur_file, line,
                           q == '"' ? "string" : "character constant");
-                if (*p == '\\' && p[1])
-                    p++;
+                if (*p == '\\' && p[1] && *++p == '\n') {      /* it goes on on the next line */
+                    line++;
+                    line_start = p + 1;
+                }
                 p++;
             }
             if (!*p)

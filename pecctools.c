@@ -55,7 +55,7 @@ ST_FUNC int pecc_tool_ar(int argc, char **argv)
     char *anames = NULL;
     int *afpos = NULL;
     int istrlen, strpos = 0, fpos = 0, funccnt = 0, funcmax, hofs;
-    char tfile[260], stmp[20];
+    char *tfile = NULL, stmp[20];
     char *file, *name;
     int ret = 2;
     const char *ops_conflict = "habdiopN";  // unsupported but destructive if ignored.
@@ -116,8 +116,13 @@ no_ar:
             *e = '\0';
             arhdr.ar_size[sizeof arhdr.ar_size-1] = 0;
             fsize = atoi(arhdr.ar_size);
+            if (fsize < 0)
+                goto no_ar;
             buf = pecc_malloc(fsize + 1);
-            fread(buf, fsize, 1, fh);
+            if (fread(buf, 1, fsize, fh) != fsize) { /* cut off */
+                pecc_free(buf);
+                goto no_ar;
+            }
             if (strcmp(arhdr.ar_name,"/") && strcmp(arhdr.ar_name,"/SYM64/")) {
                 if (e > p && e[-1] == '/')
                     e[-1] = '\0';
@@ -133,7 +138,12 @@ no_ar:
                         goto finish;
                     }
                     fwrite(buf, fsize, 1, fo);
-                    fclose(fo);
+                    if (close_written(fo)) {
+                        fprintf(stderr, "pecc: ar: can't write file %s\n",
+                                arhdr.ar_name);
+                        pecc_free(buf);
+                        goto finish;
+                    }
                     /* ignore date/uid/gid/mode */
                 }
             }
@@ -155,6 +165,7 @@ finish:
     }
     created_file = argv[i_lib];
 
+    tfile = pecc_malloc(strlen(argv[i_lib]) + 5);
     sprintf(tfile, "%s.tmp", argv[i_lib]);
     if ((fo = fopen(tfile, "wb+")) == NULL)
     {
@@ -189,9 +200,12 @@ finish:
 
         // elf header
         ehdr = (ElfW(Ehdr) *)buf;
-        if (ehdr->e_ident[4] != ELFCLASSW)
+        if (fsize < sizeof *ehdr || memcmp(buf, ELFMAG, 4) || ehdr->e_ident[4] != ELFCLASSW
+            || ehdr->e_shstrndx >= ehdr->e_shnum || ehdr->e_shoff > fsize
+            || ehdr->e_shnum * sizeof *shdr > fsize - ehdr->e_shoff)
         {
-            fprintf(stderr, "pecc: ar: Unsupported Elf Class: %s\n", argv[i_obj]);
+            fprintf(stderr, "pecc: ar: not an ELF object: %s\n", argv[i_obj]);
+            pecc_free(buf);
             goto the_end;
         }
 
@@ -273,21 +287,19 @@ finish:
         hofs++, fpos = 1;
     // write header
     fwrite(ARMAG, 8, 1, fh);
-    // create an empty archive
-    if (!funccnt) {
-        ret = 0;
-        goto the_end;
+    // the index, when there is something to find by it
+    if (funccnt) {
+        sprintf(stmp, "%-10d", (int)(strpos + (funccnt+1) * sizeof(int)) + fpos);
+        memcpy(&arhdr.ar_size, stmp, 10);
+        fwrite(&arhdr, sizeof(arhdr), 1, fh);
+        afpos[0] = le2belong(funccnt);
+        for (i=1; i<=funccnt; i++)
+            afpos[i] = le2belong(afpos[i] + hofs);
+        fwrite(afpos, (funccnt+1) * sizeof(int), 1, fh);
+        fwrite(anames, strpos, 1, fh);
+        if (fpos)
+            fwrite("", 1, 1, fh);
     }
-    sprintf(stmp, "%-10d", (int)(strpos + (funccnt+1) * sizeof(int)) + fpos);
-    memcpy(&arhdr.ar_size, stmp, 10);
-    fwrite(&arhdr, sizeof(arhdr), 1, fh);
-    afpos[0] = le2belong(funccnt);
-    for (i=1; i<=funccnt; i++)
-        afpos[i] = le2belong(afpos[i] + hofs);
-    fwrite(afpos, (funccnt+1) * sizeof(int), 1, fh);
-    fwrite(anames, strpos, 1, fh);
-    if (fpos)
-        fwrite("", 1, 1, fh);
     // write objects
     fseek(fo, 0, SEEK_END);
     fsize = ftell(fo);
@@ -297,6 +309,10 @@ finish:
     fwrite(buf, fsize, 1, fh);
     pecc_free(buf);
     ret = 0;
+    if (fflush(fh) || ferror(fo)) {
+        fprintf(stderr, "pecc: ar: can't write file %s\n", argv[i_lib]);
+        ret = 2;
+    }
 the_end:
     if (anames)
         pecc_free(anames);
@@ -308,6 +324,7 @@ the_end:
         remove(created_file);
     if (fo)
         fclose(fo), remove(tfile);
+    pecc_free(tfile);
     return ret;
 }
 
@@ -378,10 +395,8 @@ ST_FUNC int gen_makedeps(PECCState *s1, const char *target, const char *filename
     for (i = 0; i < num_targets; ++i)
         pecc_free(escaped_targets[i]);
     pecc_free(escaped_targets);
-    if (depout == stdout)
-        fflush(depout);
-    else
-        fclose(depout);
+    if (depout == stdout ? fflush(depout) : close_written(depout))
+        return pecc_error_noabort("could not write '%s'", filename);
     return 0;
 }
 

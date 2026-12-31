@@ -3,12 +3,11 @@
 #include "pecc.h"
 #ifdef CONFIG_PECC_ASM
 
-static Section *last_text_section; /* to handle .previous asm directive */
 static int asmgoto_n;
 
 static int pecc_assemble_internal(PECCState *s1, int do_preprocess, int global);
 static Sym* asm_new_label(PECCState *s1, int label, int is_local);
-static Sym* asm_new_label1(PECCState *s1, int label, int is_local, int sh_num, int value);
+static Sym* asm_new_label1(PECCState *s1, int label, int is_local, int sh_num, int64_t value);
 
 #if PTR_SIZE == 8
 /* output constant with relocation if 'r & VT_SYM' is true */
@@ -242,19 +241,19 @@ static void asm_expr_prod(PECCState *s1, ExprValue *pe)
             div_error:
                 pecc_error("division by zero");
             }
-            pe->v /= e2.v;
+            /* (signed, as gas) */
+            pe->v = e2.v == ~(uint64_t)0 ? -pe->v : (uint64_t)((int64_t)pe->v / (int64_t)e2.v);
             break;
         case '%':
             if (e2.v == 0)
                 goto div_error;
-            pe->v %= e2.v;
+            pe->v = e2.v == ~(uint64_t)0 ? 0 : (uint64_t)((int64_t)pe->v % (int64_t)e2.v);
             break;
         case TOK_SHL:
-            pe->v <<= e2.v;
+            pe->v = e2.v < 64 ? pe->v << e2.v : 0;
             break;
-        default:
-        case TOK_SAR:
-            pe->v >>= e2.v;
+        default: /* >> */
+            pe->v = e2.v < 64 ? pe->v >> e2.v : 0;
             break;
         }
     }
@@ -281,8 +280,7 @@ static void asm_expr_logic(PECCState *s1, ExprValue *pe)
         case '|':
             pe->v |= e2.v;
             break;
-        default:
-        case '^':
+        default: /* ^ */
             pe->v ^= e2.v;
             break;
         }
@@ -373,10 +371,8 @@ static inline void asm_expr_cmp(PECCState *s1, ExprValue *pe)
         case TOK_LE:
             pe->v = (int64_t)pe->v <= (int64_t)e2.v;
             break;
-        case TOK_GT:
+        default: /* > */
             pe->v = (int64_t)pe->v > (int64_t)e2.v;
-            break;
-        default:
             break;
         }
         /* GAS compare results are -1/0 not 1/0.  */
@@ -401,12 +397,12 @@ ST_FUNC int asm_int_expr(PECCState *s1)
 }
 
 static Sym* asm_new_label1(PECCState *s1, int label, int is_local,
-                           int sh_num, int value)
+                           int sh_num, int64_t value)
 {
-    Sym *sym;
+    Sym *sym, *old;
     ElfSym *esym;
 
-    sym = asm_label_find(label);
+    old = sym = asm_label_find(label);
     if (sym) {
         esym = elfsym(sym);
         /* A VT_EXTERN symbol, even if it has a section is considered
@@ -424,6 +420,14 @@ static Sym* asm_new_label1(PECCState *s1, int label, int is_local,
     } else {
     new_label:
         sym = asm_label_push(label);
+        if (old && !(old->type.t & VT_STATIC)) {
+            /* .globl x; .set x, 1; .set x, 2: the last one is what others
+               see, the one before keeps what was made with it */
+            sym->type.t &= ~VT_STATIC;
+            sym->a = old->a;
+            old->type.t |= VT_STATIC;
+            update_storage(old);
+        }
     }
     if (!sym->c)
       put_extern_sym2(sym, SHN_UNDEF, 0, 0, 1);
@@ -444,7 +448,7 @@ static Sym* asm_new_label(PECCState *s1, int label, int is_local)
    involving other symbols).  LABEL can be overwritten later still.  */
 static Sym* set_symbol(PECCState *s1, int label)
 {
-    long n;
+    int64_t n;
     ExprValue e;
     Sym *sym;
     ElfSym *esym;
@@ -455,7 +459,6 @@ static Sym* set_symbol(PECCState *s1, int label)
     if (esym)
         n += esym->st_value;
     sym = asm_new_label1(s1, label, 2, esym ? esym->st_shndx : SHN_ABS, n);
-    elfsym(sym)->st_other |= ST_ASM_SET;
     return sym;
 }
 
@@ -487,6 +490,23 @@ static void pop_section(PECCState *s1)
         pecc_error(".popsection without .pushsection");
     cur_text_section->prev = NULL;
     use_section1(s1, prev);
+}
+
+/* the type of a section named .init_array or the like (.init_array.5 too), or
+   of the word after its @; 0: another */
+static int asm_array_type(const char *name)
+{
+    static const struct { const char *name; int type; } arrays[] = {
+        { "init_array", SHT_INIT_ARRAY }, { "fini_array", SHT_FINI_ARRAY },
+        { "preinit_array", SHT_PREINIT_ARRAY },
+    };
+    int i;
+    for (i = 0; i < 3; i++) {
+        int n = strlen(arrays[i].name);
+        if (!strncmp(name, arrays[i].name, n) && (!name[n] || name[n] == '.'))
+            return arrays[i].type;
+    }
+    return 0;
 }
 
 static void asm_parse_directive(PECCState *s1, int global)
@@ -661,14 +681,20 @@ static void asm_parse_directive(PECCState *s1, int global)
         break;
     case TOK_ASMDIR_rept:
         {
-            int repeat;
+            int repeat, depth = 1;
             TokenString *init_str;
             next();
             repeat = asm_int_expr(s1);
             init_str = tok_str_alloc();
-            while (next(), tok != TOK_ASMDIR_endr) {
+            for (;;) {
+                next();
                 if (tok == CH_EOF)
                     pecc_error("we at end of file, .endr not found");
+                /* (one .rept inside another: its own .endr) */
+                if (tok == TOK_ASMDIR_rept)
+                    depth++;
+                else if (tok == TOK_ASMDIR_endr && --depth == 0)
+                    break;
                 tok_str_add_tok(init_str);
             }
             tok_str_add(init_str, TOK_EOF);
@@ -815,8 +841,7 @@ static void asm_parse_directive(PECCState *s1, int global)
             n = 0;
             next();
             if (tok != ';' && tok != TOK_LINEFEED) {
-                n = asm_int_expr(s1);
-                next();
+                n = asm_int_expr(s1); /* (the end of the line is read) */
             }
             if (n)
                 sprintf(sname, "%s%d", get_tok_str(tok1, NULL), n);
@@ -838,10 +863,12 @@ static void asm_parse_directive(PECCState *s1, int global)
             } else if (tok >= TOK_IDENT) {
                 p = get_tok_str(tok, &tokc);
             } else {
+                parse_flags |= PARSE_FLAG_TOK_STR;
                 skip_to_eol(0);
                 break;
             }
             peccpp_putfile(p);
+            parse_flags |= PARSE_FLAG_TOK_STR; /* (the strings after it are strings) */
             next();
         }
         break;
@@ -965,10 +992,12 @@ static void asm_parse_directive(PECCState *s1, int global)
                         type = SHT_NOTE;
                     else if (!strcmp(p, "progbits"))
                         type = SHT_PROGBITS;
+                    else
+                        type = asm_array_type(p);
                     next();
                 }
             }
-            last_text_section = cur_text_section;
+            s1->last_text_section = cur_text_section;
             if (tok1 == TOK_ASMDIR_section)
                 use_section(s1, sname);
             else
@@ -983,6 +1012,8 @@ static void asm_parse_directive(PECCState *s1, int global)
                 if (!strcmp(sname, ".init") || !strcmp(sname, ".fini"))
                     flags |= SHF_EXECINSTR;
                 cur_text_section->sh_flags = flags;
+                if (!type && sname[0] == '.')
+                    type = asm_array_type(sname + 1); /* as gas: by its name */
                 if (type)
                     cur_text_section->sh_type = type;
             }
@@ -992,11 +1023,11 @@ static void asm_parse_directive(PECCState *s1, int global)
         {
             Section *sec;
             next();
-            if (!last_text_section)
+            if (!s1->last_text_section)
                 pecc_error("no previous section referenced");
             sec = cur_text_section;
-            use_section1(s1, last_text_section);
-            last_text_section = sec;
+            use_section1(s1, s1->last_text_section);
+            s1->last_text_section = sec;
         }
         break;
     case TOK_ASMDIR_popsection:
@@ -1041,7 +1072,7 @@ static void asm_parse_directive(PECCState *s1, int global)
         }
         break;
     default:
-        pecc_error("unknown assembler directive '.%s'", get_tok_str(tok, NULL));
+        pecc_error("unknown assembler directive '%s'", get_tok_str(tok, NULL));
         break;
     }
 }
@@ -1064,8 +1095,8 @@ static int pecc_assemble_internal(PECCState *s1, int do_preprocess, int global)
     redo:
 #if !defined(PECC_TARGET_ARM64)
         if (tok == '#') {
-            /* horrible gas comment */
-            while (tok != TOK_LINEFEED)
+            /* horrible gas comment (a macro's: others next() skips) */
+            while (tok != TOK_LINEFEED && tok != TOK_EOF)
                 next();
         } else
 #endif
@@ -1110,12 +1141,23 @@ static int pecc_assemble_internal(PECCState *s1, int do_preprocess, int global)
             expect("end of line");
         parse_flags &= ~PARSE_FLAG_LINEFEED; /* XXX: suppress that hack */
     }
-#if defined(PECC_TARGET_X86_64)
-    asm_short_fixups(); /* loop, jrcxz to labels defined later */
-#endif
 
     parse_flags = saved_parse_flags;
     return 0;
+}
+
+/* a whole text: a file, or an asm's string */
+static int asm_text(PECCState *s1, int do_preprocess, int global)
+{
+    int ret;
+#if defined(PECC_TARGET_X86_64)
+    asm_text_begin();
+#endif
+    ret = pecc_assemble_internal(s1, do_preprocess, global);
+#if defined(PECC_TARGET_X86_64)
+    asm_short_fixups(); /* loop, jrcxz to labels defined later */
+#endif
+    return ret;
 }
 
 /* Assemble the current file */
@@ -1127,7 +1169,7 @@ ST_FUNC int pecc_assemble(PECCState *s1, int do_preprocess)
     cur_text_section = text_section;
     ind = cur_text_section->data_offset;
     nocode_wanted = 0;
-    ret = pecc_assemble_internal(s1, do_preprocess, 1);
+    ret = asm_text(s1, do_preprocess, 1);
     cur_text_section->data_offset = ind;
     pecc_debug_end(s1);
     return ret;
@@ -1149,7 +1191,7 @@ static void pecc_assemble_inline(PECCState *s1, const char *str, int len, int gl
     pecc_open_bf(s1, ":asm:", len);
     memcpy(file->buffer, str, len);
     macro_ptr = NULL;
-    pecc_assemble_internal(s1, 0, global);
+    asm_text(s1, 0, global);
     pecc_close();
 
 #if !defined(PECC_TARGET_X86_64)
@@ -1200,15 +1242,43 @@ ST_FUNC int find_constraint(ASMOperand *operands, int nb_operands,
     return index;
 }
 
+#if defined(PECC_TARGET_X86_64)
+/* the next | or } of an asm's string that is no %| or %}, or its end */
+static const char *asm_choice_end(const char *str)
+{
+    for (; *str && *str != '|' && *str != '}'; str++)
+        if (*str == '%' && str[1])
+            str++;
+    return str;
+}
+#endif
+
 static void subst_asm_operands(ASMOperand *operands, int nb_operands,
                                CString *out_str, const char *str)
 {
     int c, index, modifier;
     ASMOperand *op;
     SValue sv;
+#if defined(PECC_TARGET_X86_64)
+    int choice = 0;
+#endif
 
     for (;;) {
         c = *str++;
+#if defined(PECC_TARGET_X86_64)
+        /* {AT&T's|Intel's}: the first of them. Braces with no | in them stay
+           ({evex}, which gcc wants written %{evex%}) */
+        if (c == '{' && !choice && *asm_choice_end(str) == '|') {
+            choice = 1;
+            continue;
+        } else if (c == '|' && choice) {
+            do
+                str = asm_choice_end(str);
+            while (*str && *str++ == '|');
+            choice = 0;
+            continue;
+        }
+#endif
         if (c == '%') {
             if (*str == '%') {
                 str++;
@@ -1296,7 +1366,7 @@ static void parse_asm_operands(ASMOperand *operands, int *nb_operands_ptr,
                 if ((vtop->r & VT_LVAL) &&
                     ((vtop->r & VT_VALMASK) == VT_LLOCAL ||
                      (vtop->r & VT_VALMASK) < VT_CONST) &&
-                    !strchr(op->constraint, 'm')
+                    !strchr(op->constraint, 'm') && !strchr(op->constraint, 'o')
 #ifdef PECC_TARGET_ARM64
                     && !strchr(op->constraint, 'Q')
                     && !strstr(op->constraint, "Ump")
@@ -1363,10 +1433,7 @@ ST_FUNC void asm_instr(void)
                     for (;;) {
                         if (tok == ':')
                           break;
-                        if (tok != TOK_STR)
-                            expect("string constant");
-                        asm_clobber(clobber_regs, tokc.str.data);
-                        next();
+                        asm_clobber(clobber_regs, parse_mult_str("string constant")->data);
                         if (tok == ',') {
                             next();
                         } else {

@@ -1,0 +1,184 @@
+error: Slice<owned struct s *>: an element that owns is an Option
+  --> refuse/words.pc:37
+   |
+37 |     borrow Slice<owned struct s *> w = s;       /* (an element that owns is an Option) */
+   |            ^^^^^ alloc_slice() makes the elements NULL
+   |
+   = help: write Slice<owned Option<struct s *>>, as an owned field is
+
+error: 'lends' is declared with other words than before
+   --> refuse/words.pc:121
+    |
+ 11 | int lends(borrow mut struct s *p);
+    |     ----- here int (borrow mut struct s *)
+ ...
+121 | int lends(owned struct s *p)            /* its callers lend */
+    |     ^^^^^ here int (owned struct s *)
+    |
+    = help: write owned, borrow, shared and Option the same in both
+
+error: expected borrow mut Slice<owned Option<struct s *>>, found borrow mut Slice<struct s *>
+  --> refuse/words.pc:17
+   |
+17 |     borrow mut Slice<owned Option<struct s *>> w = t;
+   |                                                    ^ this is borrow mut Slice<struct s *>
+
+error: 't' is written while 'w' borrows it as borrow mut
+  --> refuse/words.pc:18
+   |
+17 |     borrow mut Slice<owned Option<struct s *>> w = t;
+   |     ------ 'w' borrows 't' here
+18 |     t[0] = r;
+   |     ^ written here
+19 |     release(w[0]);
+   |             - 'w' is used later here, so the borrow lasts until then
+   |
+   = help: change 't' after the last use of 'w'
+
+error: expected borrow mut Slice<struct s *>, found borrow mut Slice<owned Option<struct s *>>
+  --> refuse/words.pc:25
+   |
+25 |     borrow mut Slice<struct s *> w = t;
+   |                                      ^ this is borrow mut Slice<owned Option<struct s *>>
+
+error: expected borrow Slice<owned Option<struct s *>>, found borrow Slice<struct s *>
+  --> refuse/words.pc:31
+   |
+31 |     borrow Slice<owned Option<struct s *>> w = s;
+   |                                                ^ this is borrow Slice<struct s *>
+
+error: expected borrow Slice<owned struct s *>, found borrow Slice<owned Option<struct s *>>
+  --> refuse/words.pc:37
+   |
+37 |     borrow Slice<owned struct s *> w = s;       /* (an element that owns is an Option) */
+   |                                        ^ this is borrow Slice<owned Option<struct s *>>
+
+error: 'p' needs borrow mut owned struct s * *
+  --> refuse/words.pc:43
+   |
+43 |     borrow mut own_s *p = &raw[0];
+   |                           ^^^^^^^ this is borrow mut struct s * *
+   |
+   = help: what it points at would be read as another type
+
+error: 'p' needs borrow mut int[10] *
+  --> refuse/words.pc:54
+   |
+54 |     borrow mut int (*p)[10] = &a;
+   |                               ^^ this is borrow mut int[2] *
+   |
+   = help: what it points at would be read as another type
+
+error: ?: of borrow mut int[2] * and borrow mut int[3] *
+  --> refuse/words.pc:56
+   |
+56 |     return (*(c ? &a : &b))[2];
+   |               ^^^^^^^^^^^ its value is either, and they are not of one type
+
+error: 'p' needs borrow int[] *
+  --> refuse/words.pc:62
+   |
+62 |     borrow int (*p)[n] = &a;
+   |                          ^^ this is borrow mut int[] *
+   |
+   = help: what it points at would be read as another type
+
+error: 'p' needs borrow struct s *
+  --> refuse/words.pc:75
+   |
+75 |     borrow struct s *p = &one;
+   |                          ^^^^ this is borrow mut struct s *
+   |
+   = help: what it points at would be read as another type
+
+error: 'f' needs int (*)(int)
+  --> refuse/words.pc:80
+   |
+80 |     int (*f)(int) = 5;
+   |                     ^ this is int
+   |
+   = help: give it a function of that type, or NULL
+
+error: 'f' needs int (*)(int)
+  --> refuse/words.pc:86
+   |
+86 |     int (*f)(int) = v;
+   |                     ^ this is void *
+   |
+   = help: give it a function of that type, or NULL
+
+error: 'f' needs int (*)(int)
+  --> refuse/words.pc:92
+   |
+92 |     int (*f)(int) = a;
+   |                     ^ this is int[4]
+   |
+   = help: give it a function of that type, or NULL
+
+error: field 'f' of 'o' needs int (*)(int)
+  --> refuse/words.pc:97
+   |
+97 |     struct ops o = { 7, 1 };
+   |                      ^ this is int
+   |
+   = help: give it a function of that type, or NULL
+
+error: field 'f' of an element of 'table' needs int (*)(int)
+   --> refuse/words.pc:100
+    |
+100 | static const struct ops table[2] = { { NULL, 1 }, { 9, 1 } };
+    |                                                     ^ this is int
+    |
+    = help: give it a function of that type, or NULL
+
+error: 'f' needs int (*)(borrow int[2]), found int (borrow int[4])
+   --> refuse/words.pc:107
+    |
+107 |     int (*f)(borrow int a[2]) = four;
+    |                                 ^^^^ its parameter 1 is borrow int[4], the pointer's borrow int[2]
+    |
+    = help: give it a function of exactly that type
+
+error: arguments to g, declared without its parameters
+   --> refuse/words.pc:114
+    |
+114 |     return g(&x, 1);
+    |            ^^^^^^^^ what it takes is not known
+    |
+    = help: declare it with its parameters: f(void) when there are none
+
+error: arguments to no_list, declared without its parameters
+   --> refuse/words.pc:119
+    |
+119 |     return no_list(x);
+    |            ^^^^^^^^^^ what it takes is not known
+    |
+    = help: declare it with its parameters: f(void) when there are none
+
+error: this writes a string's characters
+   --> refuse/words.pc:127
+    |
+127 |     "abc"[0] = 'x';
+    |     ^^^^^^^^ a string literal is read only
+    |
+    = help: copy the string into an array first: char s[] = "...";
+
+error: '->' of an array outside unsafe { }
+   --> refuse/words.pc:133
+    |
+133 |     return p->next->id;
+    |            ^^^^^^^ an array is indexed, not dereferenced
+    |
+    = help: write a[0].next
+
+error: this owned Option<struct node *> may be NULL
+   --> refuse/words.pc:133
+    |
+133 |     return p->next->id;
+    |            ^^^^^^^ used without a NULL check
+    |
+    = note: pecc follows comparisons with NULL of variables and of their fields, not of this field
+    = help: lend it to a variable and compare that: borrow Option<struct node *> v = p->next; if (v != NULL) ...; or move() it into an owned one
+
+pecc: 23 errors, nothing written
+exit 1

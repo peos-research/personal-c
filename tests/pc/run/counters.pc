@@ -1,0 +1,48 @@
+/* Loops whose condition proves no index (PERSONALC.md 4.4): a counter too
+ * narrow for the bound, one that starts below 0 or past it, one the condition
+ * or the body's asm changes. Each keeps its checks: the first three end in
+ * bounds and are counted, the last one stops. */
+#include <stdio.ph>
+
+static const int a[200] = { 1, 2, 3 };
+
+static int narrow(void)
+{
+    int n = 0;
+    for (unsigned char i = 0; i < 200; i++)
+        n += a[i];
+    for (short i = 0; i < 200; i++)
+        n += a[i];
+    return n;
+}
+static int past(void)
+{
+    int n = 0;
+    for (int i = 4000000000; i < 200; i++) {
+        if (i < 0)
+            break;
+        n += a[i] + 1;
+    }
+    return n;
+}
+static int changed(int i)
+{
+    int n = a[i];
+    unsafe { __asm__("addl $1, %0" : "+r"(i)); }
+    n += a[i] * 10;
+    return n;
+}
+static int wraps(void)
+{
+    int n = 0;
+    for (signed char i = 0; i < 200; i++)
+        n += a[i] == 0;
+    return n;
+}
+
+int main(void)
+{
+    printf("%d %d %d\n", narrow(), past(), changed(0));
+    printf("%d\n", wraps());
+    return 0;
+}

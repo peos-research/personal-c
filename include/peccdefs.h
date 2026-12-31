@@ -44,6 +44,8 @@
     #define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__
     #define __WCHAR_TYPE__ int
     #define __WINT_TYPE__ unsigned int
+    #define __CHAR16_TYPE__ unsigned short
+    #define __CHAR32_TYPE__ unsigned int
     /* the memory orders of the __atomic_* builtins, as gcc and clang
        predefine them (stdatomic.h's memory_order has the same values) */
     #define __ATOMIC_RELAXED 0

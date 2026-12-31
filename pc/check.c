@@ -15,6 +15,8 @@
  *   atomics      Atomic<T> only through its built-ins, lowered to the
  *                compiler's __atomic_*; no load and store of one in one
  *                expression (5.4)
+ *   floats       a float or a double becomes an integer only where it is
+ *                proven to fit, or through saturate() (4.9)
  *   locks        Mutex<T> only through lock(), its LockGuard<T> a borrow
  *                mut kept in a local variable and let go by a cleanup;
  *                Condvar through wait, signal and broadcast (5.3)
@@ -32,7 +34,7 @@
 
 static struct node *fn;         /* the function being checked */
 static int ntemp;               /* pc_hN: hoisted slice arguments */
-static struct type *t_int, *t_size, *t_void, *t_char, *t_cchar;
+static struct type *t_int, *t_long, *t_size, *t_void, *t_char, *t_cchar;
 
 /* for (i = 0; i < len(s); i++) with neither changed in the body: s[i] needs
  * no check; for (i = 0; i < N; i++), N a constant, with i not changed:
@@ -42,12 +44,20 @@ static struct proven proven[64];
 static int nproven;
 
 /* owned locals and parameters of fn, for the goto rule */
-static struct sym *owned_vars[256];
+static struct sym **owned_vars;
 static int nowned;
 /* the other locals of fn: goto and case do not jump past one's declaration
  * to where it is used (local_uses) */
-static struct sym *plain_vars[256];
+static struct sym **plain_vars;
 static int nplain;
+
+/* s added to a list of any length (a limit would leave the rest unchecked) */
+static void sym_add(struct sym ***list, int *n, struct sym *s)
+{
+    if (!(*n & (*n - 1)))           /* full: 0, 1, 2, 4, 8, ... */
+        *list = realloc(*list, (size_t)(*n ? 2 * *n : 1) * sizeof **list);
+    (*list)[(*n)++] = s;
+}
 
 static struct type *expr1(struct node *e);
 static void stmt1(struct node *s);
@@ -62,7 +72,13 @@ static bool slice_mut(const struct type *t);
 static void init_sync(const struct type *t, struct node *in, bool top);
 static void init_owned(const struct type *t, struct node *in, const char *what);
 static bool init_checked(const struct type *t);
+static void init_floats(const struct type *t, struct node *in, const char *what);
+static bool in_braces(const struct type *t, const struct node *in);
 static bool has_func_ptr(const struct type *t);
+static bool narrow_int(const struct type *t);
+static void float_int(const struct type *to, struct node *e, const char *what);
+static bool is_float(const struct type *t);
+static const struct type *wider_float(const struct type *a, const struct type *b);
 
 /* Each edit belongs to a node (edit_of, edit_ol), so a copy of a node's
  * tokens (a piece_range) carries its own lowering and not its parent's:
@@ -197,10 +213,6 @@ static int roots_add(struct sym **out, int n, int max, struct sym *s)
  * for lending to a call */
 static int roots(const struct node *e, struct sym **out, int n, int max, bool *none, bool globals, bool via_ptr)
 {
-    if (!e) {
-        *none = true;
-        return n;
-    }
     switch (e->kind) {
     case N_IDENT:
         if (is_local_var(e))
@@ -255,6 +267,13 @@ static int roots(const struct node *e, struct sym **out, int n, int max, bool *n
     }
     case N_COMMA:
         return roots(e->b, out, n, max, none, globals, via_ptr);
+    case N_ASSIGN:              /* p = v: what p holds now */
+        return roots(e->a, out, n, max, none, globals, via_ptr);
+    case N_GENERIC:
+        for (int i = 0; i < e->nlist; i++)
+            if (!is_null_const(e->list[i]))
+                n = roots(e->list[i], out, n, max, none, globals, via_ptr);
+        return n;
     }
     *none = true;
     return n;
@@ -270,39 +289,55 @@ struct sym *expr_root(const struct node *e)
     return n == 1 && !none ? r[0] : NULL;
 }
 
-/* every local variable a value may come from (both arms of ?:): their count */
-int expr_roots(const struct node *e, struct sym **out, int max)
+/* every root, however many: one left out would be a borrow nobody follows */
+static struct sym **roots_all(const struct node *e, bool globals, int *n)
 {
-    bool none = false;
-    return roots(e, out, 0, max, &none, false, false);
+    for (int max = 8;; max *= 2) {
+        struct sym **out = xalloc((size_t)max * sizeof *out);
+        bool none = false;
+        *n = roots(e, out, 0, max, &none, globals, false);
+        if (*n < max)
+            return out;
+    }
+}
+
+/* every local variable a value may come from (both arms of ?:): n of them */
+struct sym **expr_roots(const struct node *e, int *n)
+{
+    return roots_all(e, false, n);
 }
 
 /* the values an initializer of a borrowing struct lends to its borrow
- * fields (4.3), at any depth: the elements convert() marked lent */
-int init_lent(const struct node *e, const struct node **out, int n, int max)
+ * fields (4.3), at any depth: the elements convert() marked lent. lent1
+ * with out NULL counts them */
+static int lent1(const struct node *e, const struct node **out, int n)
 {
-    if (!e)
-        return n;
     if (e->kind == N_COMPLIT)
-        return init_lent(e->a, out, n, max);
+        return lent1(e->a, out, n);
     if (e->kind == N_INIT) {
         for (int i = 0; i < e->nlist; i++)
-            n = init_lent(e->list[i], out, n, max);
+            n = lent1(e->list[i], out, n);
         return n;
     }
-    if (e->lent && n < max)
-        out[n++] = e;
-    return n;
+    if (e->lent && out)
+        out[n] = e;
+    return n + e->lent;
+}
+
+const struct node **init_lent(const struct node *e, int *n)
+{
+    const struct node **out = xalloc((size_t)(lent1(e, NULL, 0) + 1) * sizeof *out);
+    *n = lent1(e, out, 0);
+    return out;
 }
 
 /* the variables a value lent to a call comes from, for the rule that one
  * value is not lent twice to one call when once is borrow mut (4.3):
  * expr_roots', and a global or a static local (g, g.f, g[i], subslice(g,
- * ...)), which expr_root leaves out; both arms of ?:. Their count */
-int lend_roots(const struct node *e, struct sym **out, int max)
+ * ...)), which expr_root leaves out; both arms of ?:. n of them */
+struct sym **lend_roots(const struct node *e, int *n)
 {
-    bool none = false;
-    return roots(e, out, 0, max, &none, true, false);
+    return roots_all(e, true, n);
 }
 
 /* where a borrow's value comes from in the end: through the local borrow
@@ -319,8 +354,8 @@ static struct sym *borrow_origin(const struct node *e)
  * end, or NULL (none, or several) */
 static struct sym *init_origin(const struct node *in)
 {
-    const struct node *lent[64];
-    int n = init_lent(in, lent, 0, 64);
+    int n;
+    const struct node **lent = init_lent(in, &n);
     struct sym *r = NULL;
     for (int i = 0; i < n; i++) {
         struct sym *o = borrow_origin(lent[i]);
@@ -335,6 +370,50 @@ static struct sym *init_origin(const struct node *in)
 static bool is_owned(const struct type *t)
 {
     return type_owns(t);
+}
+
+/* e's value is only looked at or thrown away: an owned one made right there (a
+ * call, an allocation, a move) would never be released */
+static const struct node *stmtexpr_value;   /* the last statement of the ({ }) around: its value is used */
+static void unkept(const struct node *e)
+{
+    if (!e || !e->type)
+        return;
+    switch (e->kind) {
+    case N_COND:
+        unkept(e->b);
+        unkept(e->c);
+        return;
+    case N_COMMA:
+        unkept(e->b);
+        return;
+    case N_CAST:
+        unkept(e->a);
+        return;
+    case N_CALL:
+    case N_ALLOC:
+    case N_ALLOC_SLICE:
+    case N_SPAWN:
+    case N_SHARE:
+    case N_MOVE:
+    case N_COMPLIT:
+        break;
+    default:
+        return;
+    }
+    if (!e->pc || !is_owned(e->type))
+        return;
+    bool shared = e->type->kind == TY_PTR && e->type->own == OWN_SHARED;
+    error_node(e, "the %s this makes is never released", shared ? "owner" : "owned value");
+    diag_label("made here and never stored");
+    diag_help("store it in %s variable; it is released when that variable's scope ends", shared ? "a shared" : "an owned");
+}
+
+/* the same for what is reached through e: one that may be NULL is refused for that */
+static void unkept_owner(const struct node *e)
+{
+    if (e->type && !e->type->optional)
+        unkept(e);
 }
 
 /* what releases a value of t (its address given); its drop function emitted */
@@ -358,9 +437,12 @@ bool is_place(const struct node *e)
     if (!e || e->kind != N_MEMBER)
         return false;
     const struct node *a = e->a;
+    bool deref = !strcmp(e->op, ".") && a->kind == N_UNARY && !strcmp(a->op, "*");     /* (*p).f is p->f */
+    if (deref)
+        a = a->a;
     if (!is_local_var(a) && !is_place(a))
         return false;
-    if (!strcmp(e->op, "."))
+    if (!strcmp(e->op, ".") && !deref)
         return true;
     return a->type && a->type->kind == TY_PTR && a->type->own != OWN_NONE;
 }
@@ -506,6 +588,8 @@ const char *place_text(const struct node *e)
         return e->name;
     if (e->kind == N_MEMBER)
         return fmt("%s%s%s", place_text(e->a), e->op, e->name);
+    if (e->kind == N_UNARY)
+        return fmt("(*%s)", place_text(e->a));
     return "?";
 }
 
@@ -519,6 +603,80 @@ static bool need_unsafe(const struct node *e, const char *what, const char *why,
     diag_label("%s", why ? why : "Personal C cannot check this");
     diag_help("%s", fix ? fix : "do it inside unsafe { }, once you have checked it by hand");
     return false;
+}
+
+/* a value whose type is not worked out (typeof of an expression, _Atomic(T),
+ * __auto_type, a _Generic of several types: TY_UNKNOWN with a spelling; one
+ * without was refused already), used where the type says what is checked */
+static bool unfollowed(const struct node *e, const char *use)
+{
+    const struct type *t = e->type;
+    if (!t || t->kind != TY_UNKNOWN || (!t->spelling && pc_errors) || !e->pc || e->in_unsafe)
+        return false;
+    error_node(e, "'%s' is %s, and its type is not worked out", expr_text(e), use);
+    if (t->spelling)
+        diag_label("its type is %s", t->spelling);
+    diag_help("declare it with its type written out");
+    return true;
+}
+
+/* the value a borrow e comes from that lasts only to the end of the full
+ * expression: a struct a call returns (or ?:, a comma or an assignment
+ * gives), of which an array or an element is lent; NULL: none */
+static const struct node *temporary(const struct node *e);
+
+/* the same for the place e itself, whose address is taken */
+static const struct node *temporary_place(const struct node *e)
+{
+    const struct type *a = e->a ? e->a->type : NULL;
+    if (e->kind == N_IDENT || e->kind == N_STR || e->kind == N_COMPLIT)
+        return NULL;
+    if (e->kind == N_MEMBER && !strcmp(e->op, "."))
+        return temporary_place(e->a);
+    if (e->kind == N_INDEX && a && a->kind == TY_ARRAY)
+        return temporary_place(e->a);
+    if (e->kind == N_MEMBER || e->kind == N_INDEX || e->kind == N_UNARY)
+        return temporary(e->a);
+    return e;
+}
+
+static const struct node *temporary(const struct node *e)
+{
+    const struct node *t = NULL;
+    struct type *f = e->kind == N_CALL ? type_func_of(e->a->type) : NULL;
+    if (e->type && e->type->kind == TY_ARRAY)
+        return temporary_place(e);
+    if (e->kind == N_SUBSLICE)
+        return temporary(e->a);
+    if (e->kind == N_UNARY && !strcmp(e->op, "&"))
+        return temporary_place(e->a);
+    if (e->kind == N_MEMBER && !strcmp(e->op, ".") && type_is_borrow(e->type))
+        return temporary(e->a);             /* a borrow a struct made here holds */
+    if (e->kind == N_COND || e->kind == N_COMMA)
+        t = e->b ? temporary(e->b) : NULL;
+    if (e->kind == N_COND && !t)
+        t = temporary(e->c);
+    for (int i = 0; e->kind == N_GENERIC && !t && i < e->nlist; i++)
+        t = temporary(e->list[i]);
+    /* a borrow a call returns, or a struct of them, is of its borrowed parameter (4.3) */
+    for (int i = 0; f && (type_is_borrow(f->base) || type_borrows(f->base)) && !t && i < f->nparams && i < e->nlist; i++)
+        t = type_is_borrow(f->params[i].type) ? temporary(e->list[i]) : NULL;
+    return t;
+}
+
+/* a borrow kept in a variable or a field (CV_VALUE), of a value that is gone
+ * at the end of its declaration */
+static const struct node *ended;     /* the value last said to end: said once */
+static bool of_temporary(const struct node *e, const char *what)
+{
+    const struct node *t = e->pc && !e->in_unsafe ? temporary(e) : NULL;
+    if (!t || t == ended)
+        return t != NULL;
+    ended = t;
+    error_node(e, "%s would borrow a value that ends with this expression", what);
+    diag_label("'%s' is kept nowhere", expr_text(t));
+    diag_help("store it in a variable first, and borrow that");
+    return true;
 }
 
 /* a use that needs the value non-NULL: flow.c checks a variable; anything
@@ -569,8 +727,8 @@ static bool owned_source(struct node *e, const char *to)
     case N_INIT:            /* a struct with owned fields, made: { ... }, (struct s){ ... } */
     case N_COMPLIT:
         return true;
-    case N_COND:
-        return (!e->b || owned_source(e->b, to)) && owned_source(e->c, to);
+    case N_COND:                /* (NULL in an arm owns nothing) */
+        return (!e->b || is_null_const(e->b) || owned_source(e->b, to)) && (is_null_const(e->c) || owned_source(e->c, to));
     case N_COMMA:
         return owned_source(e->b, to);
     case N_INDEX:           /* an element: moved out as a field is, a struct one never */
@@ -634,7 +792,7 @@ static void sync_copy(const struct node *e)
 
 static bool elem_ok(const struct type *to, const struct type *from, const struct node *e)
 {
-    if (!type_same(to->base, from->base)) {
+    if (!type_same(to->base, from->base) || !type_words(to->base, from->base, to->own == OWN_BORROW)) {
         error_node(e, "expected %s, found %s", type_pc(to), type_pc(from));
         diag_label("this is %s", type_pc(from));
         return false;
@@ -655,8 +813,20 @@ enum { CV_VALUE, CV_ARG };
 static bool convert1(struct type *to, struct node *e, int mode, const char *what)
 {
     struct type *from = e->type;
-    if (!to || !from || from->kind == TY_UNKNOWN || to->kind == TY_UNKNOWN)
+    if (!to || !from)
         return false;
+    float_int(to, e, what);
+    if (to->kind == TY_UNKNOWN && !from->guard) {
+        /* a variable whose type is not worked out (typeof of an expression, __auto_type) releases nothing */
+        unkept(e);
+        return false;
+    }
+    if (from->kind == TY_UNKNOWN) {
+        if ((to->kind == TY_PTR && (to->own != OWN_NONE || to->fixed > 0 || mode == CV_ARG || type_is_func_ptr(to))) ||
+            to->kind == TY_SLICE || to->kind == TY_MUTEX || type_owns(to) || type_borrows(to))
+            unfollowed(e, fmt("given to %s, %s", what, type_pc(to)));
+        return false;
+    }
     bool null = is_null_const(e);
     sync_copy(e);
 
@@ -700,6 +870,12 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
             diag_help("lend it instead (borrow mut %s *), or make another one", type_pc(to));
             return false;
         }
+    }
+    if (to->kind == TY_STRUCT && type_borrows(to)) {
+        /* a struct of borrows kept: what it borrows is borrowed as long as it is */
+        if (mode == CV_VALUE)
+            of_temporary(e, what);
+        e->borrow_mut_use = type_borrows_mut(to), e->lent = true;
     }
     if (to->kind == TY_STRUCT && type_drops(to)) {
         /* a struct with owned fields: moved, never copied (4.2) */
@@ -746,6 +922,8 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
             elem_ok(to, from, e);
             if (from->optional && !to->optional)
                 need_nonnull(e);
+            if (to->own != OWN_OWNED && mode == CV_VALUE)
+                of_temporary(e, what);
             if (to->own == OWN_BORROW_MUT || to->own == OWN_BORROW)
                 e->borrow_mut_use = to->own == OWN_BORROW_MUT, e->lent = true;
             if (mode == CV_ARG) {
@@ -806,6 +984,8 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
                 diag_label("the array is const");
             }
             elem_ok(to, as, e);
+            if (mode == CV_VALUE)
+                of_temporary(e, what);
             e->borrow_mut_use = to->own == OWN_BORROW_MUT, e->lent = true;
             if (mode == CV_ARG) {
                 edit_post(e->pl, ", PC_COUNT(");
@@ -853,11 +1033,34 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
             return false;
         }
         if (from->kind != TY_PTR) {
-            if (from->kind == TY_ARRAY && e->pc && !e->in_unsafe) {
+            if (e->pc && !e->in_unsafe) {
                 error_node(e, "%s needs %s", what, type_pc(to));
-                diag_label("an array");
-                diag_help("an array is lent as a slice: make the receiver a Slice<...>");
+                if (from->kind == TY_ARRAY) {
+                    diag_label("an array");
+                    diag_help("an array is lent as a slice: make the receiver a Slice<...>");
+                } else {
+                    diag_label("this is %s", type_pc(from));
+                }
             }
+            return false;
+        }
+        /* released as a void *, what it owns would never be */
+        bool drops = to->base->kind == TY_VOID && (to->own == OWN_OWNED || to->own == OWN_SHARED) &&
+                     (type_drops(from->base) || type_is_thread(from));
+        if (drops && e->pc && !e->in_unsafe) {
+            error_node(e, "%s needs %s", what, type_pc(to));
+            diag_label("this is %s, which owns more than its own memory", type_pc(from));
+            diag_help("released as a void *, only that would be freed: keep its type");
+            return false;
+        }
+        /* another type behind the pointer: C only warns (void on either side, not even that) */
+        if (e->pc && !e->in_unsafe && from->own != OWN_NONE && to->base->kind != TY_VOID &&
+            (!type_same(to->base, from->base) || (from->base->kind == TY_UNKNOWN && from->base->spelling) ||
+             !type_words(to->base, from->base, to->own == OWN_BORROW || to->own == OWN_SHARED) ||
+             type_has_vla(to->base))) {     /* (an array of a length not known: nor whether it is that long) */
+            error_node(e, "%s needs %s", what, type_pc(to));
+            diag_label("this is %s", type_pc(from));
+            diag_help("what it points at would be read as another type");
             return false;
         }
         if (from->optional && !to->optional)
@@ -885,7 +1088,7 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
         /* a borrow */
         if ((from->own == OWN_OWNED || from->own == OWN_SHARED) &&
             (unparen(e)->kind == N_CALL || unparen(e)->kind == N_ALLOC || unparen(e)->kind == N_SPAWN ||
-             unparen(e)->kind == N_SHARE)) {
+             unparen(e)->kind == N_SHARE || unparen(e)->kind == N_MOVE)) {
             error_node(e, "the owned value this makes is never released");
             diag_label("made here and never stored");
             diag_help("store it in an owned variable first; it is released when that "
@@ -905,6 +1108,8 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
         } else if (to->own == OWN_BORROW_MUT && read_only_via(e)) {
             error_node(e, "%s needs a borrow mut", what);
             diag_label("reached through %s, which may only be read", type_pc(read_only_via(e)->type));
+        } else if (mode == CV_VALUE) {
+            of_temporary(e, what);
         }
         e->borrow_mut_use = to->own == OWN_BORROW_MUT, e->lent = true;
         return false;
@@ -926,6 +1131,13 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
             return false;
         }
         struct type *tf = type_func_of(to);
+        if (tf && !ff && !null && e->pc && !e->in_unsafe) {
+            /* called, it would run what is no function: a number, an object's address */
+            error_node(e, "%s needs %s", what, type_pc(to));
+            diag_label("this is %s", type_pc(from));
+            diag_help("give it a function of that type, or NULL");
+            return false;
+        }
         if (ff && tf && !tf->safe && ff->safe && !null && e->pc && !e->in_unsafe) {
             /* a safe function given to C (a server's table, 4.11): C calls it
              * with what its C type says, so lowered it takes exactly that,
@@ -942,13 +1154,13 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
             }
             return false;
         }
-        if (ff && tf && !null && e->pc && !e->in_unsafe && !func_match(tf, ff)) {
+        if (ff && tf && !null && e->pc && !e->in_unsafe && !type_func_match(tf, ff)) {
             /* a call through the pointer would pass what the function does
              * not take, or lend what it releases */
             error_node(e, "%s needs %s, found %s", what, type_pc(to), type_pc(from));
             int k = -1;
             for (int i = 0; i < tf->nparams && i < ff->nparams && k < 0; i++)
-                if (!value_match(tf->params[i].type, ff->params[i].type))
+                if (!type_match(tf->params[i].type, ff->params[i].type))
                     k = i;
             if (tf->nparams == ff->nparams && k >= 0)
                 diag_label("its parameter %d is %s, the pointer's %s", k + 1, type_pc(ff->params[k].type),
@@ -985,31 +1197,6 @@ static bool convert1(struct type *to, struct node *e, int mode, const char *what
     return false;
 }
 
-/* one value's type as another's for a function pointer: C's type, and
- * Personal C's words at the outermost level (owned, borrow, shared, Option) */
-static bool value_match(const struct type *a, const struct type *b)
-{
-    if (!type_same(a, b))
-        return false;
-    if (!a || !b || a->kind == TY_UNKNOWN || b->kind == TY_UNKNOWN)
-        return true;
-    return a->own == b->own && a->optional == b->optional && a->guard == b->guard &&
-           (a->kind != TY_PTR || !a->base || !b->base || a->base->is_const == b->base->is_const);
-}
-
-/* a function given to a function pointer: the same parameters and result,
- * each with the same words (an owned parameter where the pointer lends one
- * would release what it was lent) */
-static bool func_match(const struct type *to, const struct type *from)
-{
-    if (to->nparams != from->nparams || to->variadic != from->variadic || to->oldstyle != from->oldstyle)
-        return false;
-    for (int i = 0; i < to->nparams; i++)
-        if (!value_match(to->params[i].type, from->params[i].type))
-            return false;
-    return value_match(to->base, from->base);
-}
-
 /* --- array parameters of their length (borrow T a[N], 4.4) --------------------------
  * The argument holds at least N elements: an array as long (or longer), a
  * parameter of the kind as long, or a slice, its length checked when the
@@ -1034,7 +1221,7 @@ static void fixed_arg(struct type *to, struct node *e, const char *what, bool nu
     }
     if (from->kind == TY_ARRAY || (from->kind == TY_PTR && from->fixed > 0)) {
         long have = from->kind == TY_ARRAY ? from->arrlen : from->fixed;
-        if (!type_same(to->base, from->base)) {
+        if (!type_same(to->base, from->base) || !type_words(to->base, from->base, !mut)) {
             error_node(e, "%s needs %s, found %s", what, type_pc(to), type_pc(from));
             diag_label("elements of another type");
         } else if (have < 0) {
@@ -1053,7 +1240,7 @@ static void fixed_arg(struct type *to, struct node *e, const char *what, bool nu
         return;
     }
     if (from->kind == TY_SLICE) {
-        if (!type_same(to->base, from->base)) {
+        if (!type_same(to->base, from->base) || !type_words(to->base, from->base, !mut)) {
             error_node(e, "%s needs %s, found %s", what, type_pc(to), type_pc(from));
             diag_label("elements of another type");
             return;
@@ -1064,6 +1251,7 @@ static void fixed_arg(struct type *to, struct node *e, const char *what, bool nu
             return;
         }
         need_nonnull(e);
+        of_temporary(e, what);          /* read by a statement before the call */
         const char *fail = fmt("pc_fail(%s, \"a slice shorter than the array parameter\", ", where(e->first));
         if (split_param(u)) {
             edit_skip(e->pf, e->pl, fmt("(pc_n_%s >= %ldu ? (void)0 : %spc_n_%s, %ldu), pc_p_%s)", u->name, n, fail,
@@ -1116,6 +1304,7 @@ static void cstr_arg(struct node *e, const char *what, bool null)
     }
     if (chars && from->kind == TY_SLICE) {
         need_nonnull(e);
+        of_temporary(e, what);          /* read by a statement before the call */
         if (split_param(u)) {
             edit_skip(e->pf, e->pl, fmt("pc_cstr(pc_p_%s, pc_n_%s, %s)", u->name, u->name, w));
         } else {
@@ -1151,7 +1340,7 @@ static bool arith_checked(const struct node *e)
 /* an integer constant expression: C computes it while compiling (a case
  * label, a static's value, an enumerator), and refuses one without a
  * defined result itself; nothing is lowered in it */
-static bool const_expr(const struct node *e)
+bool const_expr(const struct node *e)
 {
     if (!e)
         return true;
@@ -1162,7 +1351,9 @@ static bool const_expr(const struct node *e)
     case N_ALIGNOF:
         return true;
     case N_IDENT:
-        return e->sym && e->sym->kind == S_ENUMC;
+        return e->sym && (e->sym->kind == S_ENUMC || e->sym->is_constexpr);
+    case N_BUILTIN:
+        return !strcmp(e->name, "__builtin_offsetof") || !strcmp(e->name, "__builtin_types_compatible_p");
     case N_UNARY:
         return strcmp(e->op, "&") && strcmp(e->op, "*") && const_expr(e->a);
     case N_CAST:
@@ -1323,6 +1514,7 @@ static int c_callback_mismatch(const struct type *f, const struct type *c)
 static void cond1(struct node *e)
 {
     expr(e);
+    unkept(e);
     if (e->type && e->type->kind == TY_SLICE) {
         edit_pre(e->pf, "(");
         edit_post(e->pl, ").ptr");
@@ -1348,7 +1540,11 @@ static void written(struct node *t)
         diag_help("declare another variable for the new borrow");
     }
     const struct node *ro = read_only_via(u);
-    if (ro) {
+    if (u->kind == N_INDEX && u->a->kind == N_STR) {
+        error_node(u, "this writes a string's characters");
+        diag_label("a string literal is read only");
+        diag_help("copy the string into an array first: char s[] = \"...\";");
+    } else if (ro) {
         error_node(u, "this writes through %s, which may only be read", type_pc(ro->type));
         diag_label("written here");
         if (ro->type->kind == TY_PTR && ro->type->own == OWN_SHARED)
@@ -1411,7 +1607,7 @@ static bool struct_plain(const struct type *t, int depth)
     if (!t->tag || !t->tag->complete || depth > 8)
         return false;
     for (int i = 0; i < t->tag->nfields; i++)
-        if (!struct_plain(t->tag->fields[i].type, depth + 1))
+        if (t->tag->fields[i].in_union || !struct_plain(t->tag->fields[i].type, depth + 1))
             return false;
     return true;
 }
@@ -1429,10 +1625,12 @@ static void escapes_scan(struct node *n, bool lent)
     if (!n)
         return;
     if (n->kind == N_UNARY && n->op && !strcmp(n->op, "&") && !lent) {
-        struct sym *r[4];
-        int k = expr_roots(n->a, r, 4);
+        int k;
+        struct sym **r = expr_roots(n->a, &k);
         for (int i = 0; i < k; i++)
             r[i]->addr_escapes = true;
+        if (n->a->kind == N_IDENT && n->a->sym)
+            n->a->sym->addr_taken = true;
     }
     if (n->kind == N_CALL) {
         struct node *uc = unparen(n->a);
@@ -1485,6 +1683,13 @@ static bool changes(struct node *n, struct sym *sym)
     case N_CALL:
         /* passed as a borrow mut (a slice to a mutable parameter) */
         break;
+    case N_ASM:
+    case N_BUILTIN:
+        /* not followed (unsafe { } only): what it names it may change */
+        for (int i = n->first; i <= n->last; i++)
+            if (toks[i].kind == T_IDENT && !strcmp(toks[i].text, sym->name))
+                return true;
+        break;
     }
     if (changes(n->a, sym) || changes(n->b, sym) || changes(n->c, sym) || changes(n->d, sym))
         return true;
@@ -1518,11 +1723,15 @@ static bool for_proves(struct node *f, struct proven *p)
     while (c && c->kind == N_BINARY && !strcmp(c->op, "&&"))
         c = unparen(c->a);
     struct sym *i = NULL;
-    if (init && init->kind == N_DECL && init->nlist == 1 && init->list[0]->a &&
-        init->list[0]->a->kind == N_NUM && init->list[0]->type->kind == TY_INT) {
-        const char *v = toks[init->list[0]->a->first].text;
-        if (v[0] >= '0' && v[0] <= '9' && v[0] != '-')
+    long most = 0;              /* what i counts to without a wrap below 0 */
+    if (init && init->kind == N_DECL && init->nlist == 1 && init->list[0]->a && narrow_int(init->list[0]->type)) {
+        const struct type *t = init->list[0]->type;
+        most = strstr(t->spelling, "char") ? 127 : strstr(t->spelling, "short") ? 32767 : 2147483647;
+        long from = const_value(init->list[0]->a);
+        if (from >= 0 && (t->is_unsigned || from <= most))
             i = init->list[0]->sym;
+        if (t->is_unsigned)
+            most = 2147483647;      /* a wrap is to 0; const_value goes no further */
     }
     if (!i || !c || c->kind != N_BINARY || strcmp(c->op, "<"))
         return false;
@@ -1533,14 +1742,15 @@ static bool for_proves(struct node *f, struct proven *p)
     long n = -1;
     if (cl->kind == N_LEN && is_local_var(unparen(cl->a)))
         s = unparen(cl->a)->sym;
-    else if ((n = const_value(cl)) < 0)
-        return false;
+    else if ((n = const_value(cl)) < 0 || n > most)
+        return false;           /* (i < len(s) compares i unsigned: a wrap below 0 ends the loop) */
     if (!step)
         return false;
     struct node *st = unparen(step);
     if (!((st->kind == N_POSTINC || st->kind == N_PREINC) && unparen(st->a)->sym == i))
         return false;
-    if (changes(f->d, i) || i->addr_taken || (s && (changes(f->d, s) || s->addr_taken)))
+    if (changes(f->d, i) || changes(f->b, i) || i->addr_taken ||
+        (s && (changes(f->d, s) || changes(f->b, s) || s->addr_taken)))
         return false;
     p->i = i;
     p->s = s;
@@ -1554,7 +1764,15 @@ static bool for_proves(struct node *f, struct proven *p)
  * it in one expression are made once, before the expression (made). Only
  * indexes of local variables (no address taken), numbers and arithmetic,
  * and a slice that is a local variable, take part. */
-struct known { const char *key; struct sym *deps[8]; int ndeps; bool dead; long n; };
+struct known {
+    const char *key;
+    struct sym *deps[8];
+    int ndeps;
+    bool dead;
+    long n;
+    double lo, hi;              /* a float's (float_known): it is not below lo, not above hi */
+    bool number;                /* and no NaN */
+};
 static struct known known[128];
 static int nknown, known_off;
 struct made {
@@ -1578,6 +1796,33 @@ static bool narrow_int(const struct type *t)
            !strstr(t->spelling, "_BitInt");
 }
 
+/* a local variable or a field of one as a key, itself in deps; NULL when
+ * something else than its name may change it */
+static const char *place_key(const struct node *e, struct made *m)
+{
+    if (e->kind == N_IDENT) {
+        if (!is_local_var(e) || e->sym->addr_taken || m->ndeps == 8)
+            return NULL;
+        m->deps[m->ndeps++] = e->sym;
+        return fmt("#%p", (void *)e->sym);
+    }
+    /* v.f of a local struct whose address is only lent to calls,
+       with no union in it: only an assignment to v or its fields, a
+       move of it or its address changes v.f (changes) */
+    struct sym *r = dot_root(e);
+    const struct node *v = e;
+    while (v->kind == N_MEMBER)
+        v = unparen(v->a);
+    if (!r || r->addr_escapes || m->ndeps == 8 || e->type->atomic || e->type->is_volatile || !v->type ||
+        v->type->is_volatile || v->type->kind != TY_STRUCT || !struct_plain(v->type, 0))
+        return NULL;
+    m->deps[m->ndeps++] = r;
+    const char *path = "";
+    for (v = e; v->kind == N_MEMBER; v = unparen(v->a))
+        path = fmt(".%s%s", v->name, path);
+    return fmt("#%p%s", (void *)r, path);
+}
+
 /* the index as a key (each variable by its symbol), its variables in deps;
  * only narrow integers (a fact is about (pc_size)x, the access reads x) */
 static const char *index_key(const struct node *e, struct made *m)
@@ -1586,27 +1831,8 @@ static const char *index_key(const struct node *e, struct made *m)
         return NULL;
     switch (e->kind) {
     case N_IDENT:
-        if (!is_local_var(e) || e->sym->addr_taken || m->ndeps == 8 || !narrow_int(e->type))
-            return NULL;
-        m->deps[m->ndeps++] = e->sym;
-        return fmt("#%p", (void *)e->sym);
-    case N_MEMBER: {
-        /* v.f of a local struct whose address is only lent to calls,
-           with no union in it: only an assignment to v or its fields, a
-           move of it or its address changes v.f (changes) */
-        struct sym *r = dot_root(e);
-        const struct node *v = e;
-        while (v->kind == N_MEMBER)
-            v = unparen(v->a);
-        if (!r || r->addr_escapes || m->ndeps == 8 || !narrow_int(e->type) || e->type->atomic ||
-            e->type->is_volatile || !v->type || v->type->kind != TY_STRUCT || !struct_plain(v->type, 0))
-            return NULL;
-        m->deps[m->ndeps++] = r;
-        const char *path = "";
-        for (v = e; v->kind == N_MEMBER; v = unparen(v->a))
-            path = fmt(".%s%s", v->name, path);
-        return fmt("#%p%s", (void *)r, path);
-    }
+    case N_MEMBER:
+        return narrow_int(e->type) ? place_key(e, m) : NULL;
     case N_NUM:
     case N_CHAR:
         return toks[e->first].text;
@@ -1747,9 +1973,7 @@ static bool side_effects(const struct node *n)
     case N_PREINC:
     case N_PREDEC:
     case N_POSTINC:
-    case N_POSTDEC:
-    case N_MOVE:
-    case N_RELEASE:
+    case N_POSTDEC:         /* (a release counts as a call; a move is always given to one, or assigned) */
         return true;
     }
     if (has_call(n) || side_effects(n->a) || side_effects(n->b) || side_effects(n->c) || side_effects(n->d))
@@ -1841,6 +2065,479 @@ static void full_end(struct node *x, int start, bool hoist, bool learn)
     nmade = start;
 }
 
+/* --- a float or a double made an integer (PERSONALC.md 4.9) --------------------------
+ * C leaves it undefined when the value does not fit. Nothing is checked
+ * when the program runs: the value is proven to fit here, from constants,
+ * the types of the integers it is computed from and what the conditions
+ * before it say (known, as the indexes'), or the conversion is refused;
+ * saturate(T, x) clamps instead.
+ *
+ * Ranges are closed, computed in double and rounded outwards. FAR is no
+ * bound: a range that reaches it proves nothing (so no NaN is in one: a
+ * finite sum, product or quotient of finite numbers is none). */
+#define FAR 1.7976931348623157e308
+#define TWO31 2147483648.0
+#define TWO53 9007199254740992.0
+#define TWO63 9223372036854775808.0
+struct range { double lo, hi; };
+static bool nan_passes;         /* the last range asked for is known but for a NaN */
+static void cond_facts(struct node *c, bool truth, struct node *whole);
+
+static bool is_float(const struct type *t)
+{
+    return t && t->kind == TY_FLOAT;
+}
+
+/* 1: float, 2: double, 0: neither (long double, _Float128, _Complex...:
+ * wider than the ranges, or no number) */
+static int float_kind(const struct type *t)
+{
+    return !is_float(t) || t->atomic ? 0 : !strcmp(t->spelling, "float") ? 1 : !strcmp(t->spelling, "double") ? 2 : 0;
+}
+
+/* the type C computes a and b in, one of them a float at least */
+static const struct type *wider_float(const struct type *a, const struct type *b)
+{
+    if (!is_float(a) || !is_float(b))
+        return is_float(a) ? a : b;
+    int ka = float_kind(a), kb = float_kind(b);
+    return !ka ? a : !kb ? b : ka >= kb ? a : b;
+}
+
+/* the double next to v, above or below it */
+static double beside(double v, bool above)
+{
+    long long bits;
+    if (v == 0)
+        return above ? 4.9406564584124654e-324 : -4.9406564584124654e-324;
+    memcpy(&bits, &v, sizeof bits);
+    bits += (v > 0) == above ? 1 : -1;
+    memcpy(&v, &bits, sizeof v);
+    return v;
+}
+
+/* r's values rounded to float */
+static void to_single(struct range *r)
+{
+    if (r->lo < -3.4e38 || r->hi > 3.4e38) {
+        *r = (struct range){ -FAR, FAR };
+        return;
+    }
+    /* (a float's step is at most 2^-23 of it) */
+    float lo = (float)r->lo, hi = (float)r->hi;
+    if (lo > r->lo)
+        r->lo -= (r->lo < 0 ? -r->lo : r->lo) * 2.4e-7 + 1e-44;
+    else
+        r->lo = lo;
+    if (hi < r->hi)
+        r->hi += (r->hi < 0 ? -r->hi : r->hi) * 2.4e-7 + 1e-44;
+    else
+        r->hi = hi;
+}
+
+/* an integer type's least value, and the first past its greatest */
+static bool int_limits(const struct type *t, double *min, double *past)
+{
+    if (!narrow_int(t))
+        return false;
+    double p = strstr(t->spelling, "char") ? 128 : strstr(t->spelling, "short") ? 32768 :
+               strstr(t->spelling, "long") ? TWO63 : TWO31;
+    *min = t->is_unsigned ? 0 : -p;
+    *past = t->is_unsigned ? 2 * p : p;
+    return true;
+}
+
+/* an integer's range, and the type C computes it in: long or unsigned at
+ * least where an operand is (pecc's types of + - ~ are not C's promotions) */
+struct irange { double lo, hi; bool wide, uns; };
+
+/* a result that its type may not hold is anything of the type (and, an
+ * unsigned bit-field being an int in C, of the signed one) */
+static void settle(struct irange *r)
+{
+    double p = r->wide ? TWO63 : TWO31;
+    if (!(r->lo > -1e39 && r->hi < 1e39)) {
+        *r = (struct irange){ -FAR, FAR, true, true };      /* of an __int128 or a _BitInt */
+        return;
+    }
+    if (r->lo < (r->uns ? 0 : -p) || r->hi >= (r->uns ? 2 * p : p)) {
+        r->lo = -p;
+        r->hi = r->uns ? 2 * p : p;
+    } else if (r->lo <= -TWO53 || r->hi >= TWO53) {
+        r->lo = beside(r->lo, false);
+        r->hi = beside(r->hi, true);
+    }
+}
+
+static struct irange int_range(const struct node *e)
+{
+    struct irange any = { -FAR, FAR, true, true }, bit = { 0, 1, false, false }, a, b;
+    const struct type *t = e->type;
+    switch (e->kind) {
+    case N_NUM: {
+        char *end;
+        unsigned long long v = strtoull(toks[e->first].text, &end, 0);
+        while (*end && strchr("uUlL", *end))
+            end++;
+        if (*end)
+            return any;                 /* (0b1, 1'000: any number) */
+        a = (struct irange){ (double)v, (double)v, strstr(t->spelling, "long") != NULL, t->is_unsigned };
+        settle(&a);
+        return a;
+    }
+    case N_UNARY:
+        if (!strcmp(e->op, "!"))
+            return bit;
+        if (!strcmp(e->op, "-")) {
+            a = int_range(e->a);
+            a = (struct irange){ -a.hi, -a.lo, a.wide, a.uns };
+            settle(&a);
+            return a;
+        }
+        if (strcmp(e->op, "*"))
+            return any;                 /* + and ~ */
+        break;
+    case N_BINARY: {
+        if (strchr("<>=!", e->op[0]) ? e->op[1] != e->op[0] || e->op[0] == '=' : e->op[1] == e->op[0])
+            return bit;                 /* a comparison (not a shift), && and || */
+        a = int_range(e->a);
+        b = int_range(e->b);
+        a.wide |= b.wide;
+        a.uns |= b.uns;
+        if (e->op[0] == '+') {
+            a.lo += b.lo;
+            a.hi += b.hi;
+        } else if (e->op[0] == '-') {
+            double lo = a.lo - b.hi;
+            a.hi -= b.lo;
+            a.lo = lo;
+        } else if (e->op[0] != '*') {
+            /* / % & | ^ << >>: any value of their type (settle) */
+            a.hi = a.hi < 1e39 && b.hi < 1e39 ? 4 * TWO63 : FAR;
+        } else {
+            double p[4] = { a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi };
+            a.lo = a.hi = p[0];
+            for (int i = 1; i < 4; i++) {
+                a.lo = p[i] < a.lo ? p[i] : a.lo;
+                a.hi = p[i] > a.hi ? p[i] : a.hi;
+            }
+        }
+        settle(&a);
+        return a;
+    }
+    case N_IDENT:
+        if (e->sym && e->sym->kind == S_VAR)
+            break;
+        return any;                     /* (an enumerator may be wider than its type here) */
+    case N_CHAR:
+    case N_MEMBER:
+    case N_INDEX:
+    case N_CALL:
+    case N_CAST:
+    case N_LEN:
+    case N_SIZEOF:
+    case N_SATURATE:
+        break;
+    default:
+        return any;
+    }
+    if (t->kind == TY_BOOL)
+        return bit;
+    if (!int_limits(t, &a.lo, &a.hi))
+        return any;
+    a.wide = a.hi > 2 * TWO31;
+    a.uns = t->is_unsigned && a.hi > TWO31;     /* (char and short become int) */
+    a.hi = a.wide ? a.hi : a.hi - 1;
+    return a;
+}
+
+/* what is known of the float variable (or field) e */
+static bool float_known(const struct node *e, struct range *r)
+{
+    struct made m = { 0 };
+    const char *k = float_kind(e->type) && !e->type->is_volatile ? place_key(e, &m) : NULL;
+    bool number = false;
+    *r = (struct range){ -FAR, FAR };
+    k = k ? fmt("f%s", k) : NULL;
+    for (int i = 0; k && !known_off && i < nknown; i++) {
+        bool holds = !known[i].dead && !strcmp(known[i].key, k);
+        /* not when the expression it is in changes it */
+        for (int f = 0; holds && f < nfulls; f++)
+            holds = !changes(fulls[f], known[i].deps[0]);
+        if (!holds)
+            continue;
+        r->lo = known[i].lo > r->lo ? known[i].lo : r->lo;
+        r->hi = known[i].hi < r->hi ? known[i].hi : r->hi;
+        number |= known[i].number;
+    }
+    if (r->lo > -FAR && r->hi < FAR && !number)
+        nan_passes = true;
+    return number;
+}
+
+/* e's range, e a number of any type; false: not known, or it may be a NaN */
+static bool float_range(struct node *e, struct range *r)
+{
+    struct range a, b;
+    const struct type *t = e->type;
+    *r = (struct range){ -FAR, FAR };
+    if (t && (t->kind == TY_INT || t->kind == TY_BOOL || t->kind == TY_ENUM)) {
+        struct irange i = int_range(e);
+        *r = (struct range){ i.lo, i.hi };
+        return true;
+    }
+    int k = float_kind(t);
+    if (!k)
+        return false;
+    switch (e->kind) {
+    case N_NUM: {
+        const char *s = toks[e->first].text;
+        char *end;
+        double v = strtod(s, &end);
+        if (*end && strcmp(end, "f") && strcmp(end, "F"))
+            return false;
+        *r = (struct range){ v, v };
+        /* a whole number is exact; how the compiler rounds another is not relied on */
+        if (v < TWO63 && v != (double)(unsigned long long)v)
+            *r = (struct range){ beside(v, false), beside(v, true) };
+        break;
+    }
+    case N_IDENT:
+    case N_MEMBER:
+        /* (a float's too: it is one, so its bounds are not rounded) */
+        return float_known(e, r) && r->lo > -FAR && r->hi < FAR;
+    case N_UNARY:
+        if ((strcmp(e->op, "-") && strcmp(e->op, "+")) || !float_range(e->a, &a))
+            return false;
+        *r = e->op[0] == '-' ? (struct range){ -a.hi, -a.lo } : a;
+        break;
+    case N_CAST:
+        if (!float_range(e->a, r))
+            return false;
+        break;
+    case N_COMMA:
+        if (!float_range(e->b, r))
+            return false;
+        break;
+    case N_COND: {
+        if (!e->b)
+            return false;
+        int keep = nknown;
+        /* (nothing of what an arm changes) */
+        cond_facts(e->a, true, e);
+        bool known_both = float_range(e->b, &a);
+        nknown = keep;
+        cond_facts(e->a, false, e);
+        known_both = float_range(e->c, &b) && known_both;
+        nknown = keep;
+        if (!known_both)
+            return false;
+        *r = (struct range){ a.lo < b.lo ? a.lo : b.lo, a.hi > b.hi ? a.hi : b.hi };
+        break;
+    }
+    case N_BINARY: {
+        if (!float_range(e->a, &a) || !float_range(e->b, &b))
+            return false;
+        if (k == 1) {
+            to_single(&a);
+            to_single(&b);
+        }
+        if (e->op[0] == '+') {
+            *r = (struct range){ a.lo + b.lo, a.hi + b.hi };
+        } else if (e->op[0] == '-') {
+            *r = (struct range){ a.lo - b.hi, a.hi - b.lo };
+        } else {
+            bool div = e->op[0] == '/';
+            if (div && b.lo <= 0 && b.hi >= 0)
+                return false;
+            double p[4] = { div ? a.lo / b.lo : a.lo * b.lo, div ? a.lo / b.hi : a.lo * b.hi,
+                            div ? a.hi / b.lo : a.hi * b.lo, div ? a.hi / b.hi : a.hi * b.hi };
+            *r = (struct range){ p[0], p[0] };
+            for (int i = 1; i < 4; i++) {
+                r->lo = p[i] < r->lo ? p[i] : r->lo;
+                r->hi = p[i] > r->hi ? p[i] : r->hi;
+            }
+        }
+        if (r->lo > -FAR && r->hi < FAR)
+            *r = (struct range){ beside(r->lo, false), beside(r->hi, true) };
+        break;
+    }
+    default:
+        return false;
+    }
+    if (k == 1)
+        to_single(r);
+    return r->lo > -FAR && r->hi < FAR;
+}
+
+/* the float variable x is in r from here on */
+static void add_float(const struct node *x, const struct range *r, bool number, struct node *whole)
+{
+    struct made m = { 0 };
+    const char *k = float_kind(x->type) && !x->type->is_volatile ? place_key(x, &m) : NULL;
+    if (!k || nknown == 128 || (whole && deps_changed(whole, &m)))
+        return;
+    known[nknown++] = (struct known){ .key = fmt("f%s", k), .deps = { m.deps[0] }, .ndeps = 1, .n = -1,
+                                      .lo = r->lo, .hi = r->hi, .number = number };
+}
+
+/* what a comparison with a float says when it is truth: x's bounds, and
+ * that it is no NaN when the comparison is true (each is false of a NaN,
+ * but !=) */
+static void float_facts(struct node *c, bool truth, struct node *whole)
+{
+    bool eq = !strcmp(c->op, "=="), ne = !strcmp(c->op, "!=");
+    if (eq || ne ? eq != truth : c->op[0] != '<' && c->op[0] != '>')
+        return;
+    for (int side = 0; side < 2; side++) {
+        struct node *x = side ? c->b : c->a, *y = side ? c->a : c->b;
+        if (!is_float(x->type))
+            continue;
+        struct range r;
+        if (!float_range(y, &r))
+            r = (struct range){ -FAR, FAR };
+        else if (float_kind(x->type) == 1 && !is_float(y->type))
+            to_single(&r);              /* C compares the two as floats */
+        if (!eq && !ne) {
+            bool below = (c->op[0] == '<') == !side;    /* x < y or x <= y */
+            bool same = c->op[1] == '=';
+            if (!truth) {
+                below = !below;
+                same = !same;
+            }
+            if (below)
+                r = (struct range){ -FAR, same || r.hi >= FAR ? r.hi : beside(r.hi, false) };
+            else
+                r = (struct range){ same || r.lo <= -FAR ? r.lo : beside(r.lo, true), FAR };
+        }
+        add_float(x, &r, truth || ne, whole);
+    }
+}
+
+/* typeof of an expression, auto, _Atomic(T): a type that is not
+ * worked out, and may be a double (parse.c says when it is an integer) */
+static bool untracked(const struct type *t)
+{
+    return t && t->kind == TY_UNKNOWN && t->spelling && !t->integer &&
+           (strstr(t->spelling, "typeof") || !strcmp(t->spelling, "auto") || strstr(t->spelling, "_Atomic"));
+}
+
+/* a limit as a constant of C */
+static const char *limit_text(double v)
+{
+    return v >= TWO63 ? (v > TWO63 ? "18446744073709551616.0" : "9223372036854775808.0")
+                      : fmt("%lld.0", (long long)v);
+}
+
+/* e, a float, given to what, a `to`: an integer holds it, or it is refused */
+static void float_int(const struct type *to, struct node *e, const char *what)
+{
+    const struct type *from = e->type;
+    bool number = to && (to->kind == TY_INT || to->kind == TY_ENUM);
+    if (!to || !from || !e->pc || e->in_unsafe || unevaluated)
+        return;
+    /* (p->f of such a p is refused for p) */
+    bool arrow = e->kind == N_MEMBER && e->op[0] == '-';
+    if ((number && untracked(from) && !arrow) || (is_float(from) && to->kind == TY_UNKNOWN && (to->integer || untracked(to)))) {
+        const struct type *u = number ? from : to;
+        error_node(e, "'%s' is given to %s, and the type of %s is not worked out", expr_text(e), what,
+                   number ? "the value" : "the target");
+        diag_label("its type is %s: a double may not fit in an integer", u->spelling);
+        diag_help("declare it with its type written out");
+        return;
+    }
+    if (!number || !is_float(from))
+        return;
+    double min, past;
+    struct range r;
+    const char *tn = type_pc(type_unqual(to)), *x = expr_text(e);
+    if (!int_limits(to, &min, &past)) {
+        error_node(e, "'%s' is %s, and %s is %s", x, type_pc(from), what, tn);
+        diag_label("whether it fits is not worked out");
+        diag_help("make it a long first: saturate(long, x) clamps x to what a long holds");
+        return;
+    }
+    nan_passes = false;
+    bool known_range = float_range(e, &r);
+    /* cut off towards 0, so all above min - 1 fits (min of 64 bits has no double just below) */
+    if (known_range && r.hi < past && (min <= -TWO63 ? r.lo >= min : r.lo > min - 1))
+        return;
+    if (e->kind == N_NUM || (e->kind == N_UNARY && e->a->kind == N_NUM)) {
+        error_node(e, "%s does not fit in %s, %s", x, what, tn);
+        diag_label("%s holds more than %s and less than %s", tn, limit_text(min - 1), limit_text(past));
+        return;
+    }
+    error_node(e, "'%s' is %s, and may not fit in %s, %s", x, type_pc(from), what, tn);
+    if (!float_kind(from))
+        diag_label("the range of %s is not followed", type_pc(type_unqual(from)));
+    else if (known_range)
+        diag_label("its range reaches past what %s holds", tn);
+    else if (nan_passes)
+        diag_label("it may be a NaN, of which every comparison is false");
+    else
+        diag_label("nothing before it proves its range");
+    bool place = e->kind == N_IDENT || e->kind == N_MEMBER;
+    const char *v = place ? x : "x";
+    if (!float_kind(from))
+        ;
+    else if (nan_passes)
+        diag_help("test that it is in range, not that it is out: if (!(%s >= a && %s <= b)) return ...;", v, v);
+    else
+        diag_help("%s: if (%s %s %s && %s < %s)",
+                  place ? "test it first, in a local variable" : "keep it in a local variable x and test that", v, min <= -TWO63 ? ">=" : ">",
+                  min <= -TWO63 ? "-9223372036854775808.0" : limit_text(min - 1), v, limit_text(past));
+    diag_help("saturate(%s, %s) clamps it: the nearest value %s holds, and 0 for a NaN", tn, place ? x : "...", tn);
+}
+
+/* an index or a count: an integer, never a float C would cut off */
+static void not_float(const struct node *e, const char *what)
+{
+    if (!e->pc || e->in_unsafe || !(is_float(e->type) || untracked(e->type)))
+        return;
+    error_node(e, "%s is an integer", what);
+    diag_label("this is %s", type_pc(e->type));
+    diag_help("make it one first: saturate(size_t, x) clamps x, 0 when it is below 0");
+}
+
+/* saturate(T, x): x cut off towards 0, or the nearest value T holds, 0 for
+ * a NaN. A value just below T's least (or above its greatest) is cut off
+ * to it, so the limits themselves are compared with */
+static struct type *saturate_builtin(struct node *e)
+{
+    struct type *t = e->type, *a = expr(e->a);
+    double min, past;
+    if (!e->pc)
+        return t;
+    if (t->atomic || !int_limits(t, &min, &past)) {
+        error_node(e, "saturate() to %s", type_pc(t));
+        diag_label("it makes an integer of 8 to 64 bits");
+        return t;
+    }
+    if (!is_float(a) || strstr(a->spelling, "_Complex")) {
+        error_node(e->a, "saturate() takes a float or a double");
+        diag_label("this is %s", type_pc(a));
+        return t;
+    }
+    if (!fn) {
+        error_node(e, "saturate() outside a function");
+        diag_label("a global's value is a constant");
+        diag_help("write the number itself");
+        return t;
+    }
+    const char *tc = type_c(type_unqual(t), NULL), *last = limit_text(past);
+    /* past - 1 as an integer constant, and min */
+    const char *most = past > TWO63 ? "18446744073709551615UL" : past == TWO63 ? "9223372036854775807L" :
+                       fmt("%lldL", (long long)past - 1);
+    const char *least = min <= -TWO63 ? "(-9223372036854775807L - 1)" : fmt("(%lldL)", (long long)min);
+    int k = ++ntemp;
+    edit_skip_pieces(e->first, e->last, pieces(
+        piece_text(fmt("({ %s pc_f%d = (", type_c(type_unqual(a), NULL), k)), piece_range(e->a->pf, e->a->pl),
+        piece_text(fmt("); (%s)(pc_f%d >= %s.0 ? pc_f%d < %s ? (%s)pc_f%d : (%s)%s : ", tc, k,
+                       min <= -TWO63 ? "-9223372036854775808" : fmt("%lld", (long long)min), k, last, tc, k, tc, most)),
+        piece_text(min < 0 ? fmt("pc_f%d < 0 ? (%s)%s : (%s)0); })", k, tc, least, tc) : fmt("(%s)0); })", tc)), NULL));
+    return t;
+}
+
 /* what the condition c says when it is truth: `x < y` (`y > x`, and when
  * false `x >= y`, `y <= x`) is the check of index x against y, a slice's
  * len(s) or a constant (then x unsigned: -1 < 16 holds); && and || when
@@ -1859,6 +2556,10 @@ static void cond_facts(struct node *c, bool truth, struct node *whole)
     if (!strcmp(c->op, truth ? "&&" : "||")) {
         cond_facts(c->a, truth, whole);
         cond_facts(c->b, truth, whole);
+        return;
+    }
+    if (is_float(c->a->type) || is_float(c->b->type)) {
+        float_facts(c, truth, whole);
         return;
     }
     struct node *x, *y;
@@ -2017,6 +2718,7 @@ static void fmt_chars(struct node *call_e, struct node *a, bool *hoist)
     } else {
         int n = ++ntemp;
         const char *ty;
+        of_temporary(a, "the argument");      /* read by a statement before the call */
         if (a->type->kind == TY_SLICE) {
             slice_use(a->type, fn ? fn->first : a->first);
             ty = slice_name(a->type);
@@ -2039,7 +2741,7 @@ static void fmt_chars(struct node *call_e, struct node *a, bool *hoist)
 
 /* the format's characters as written, escapes kept apart; false when one
  * cannot be read (a wide string, a '%' written as an escape) */
-static bool fmt_chars_of(const struct node *s, struct fchar *out, int max, int *n)
+static bool fmt_chars_of(const struct node *s, struct fchar *out, int *n)
 {
     *n = 0;
     for (int t = s->first; t <= s->last; t++) {
@@ -2052,7 +2754,7 @@ static bool fmt_chars_of(const struct node *s, struct fchar *out, int max, int *
             return false;
         }
         size_t l = strlen(x);
-        for (size_t i = 1; i + 1 < l && *n < max; i++) {
+        for (size_t i = 1; i + 1 < l; i++) {
             if (x[i] == '\\') {
                 size_t j = i + 1;
                 unsigned v = 0;
@@ -2098,15 +2800,17 @@ static bool check_format(struct node *e, const struct type *f, const char *name)
         diag_help("write the format in the call: printf(\"%%s\", s) prints a slice of char");
         return false;
     }
-    static struct fchar fc[4096];
-    int nc;
-    if (!fmt_chars_of(fa, fc, 4096, &nc))
+    int nc = 0, ntk = fa->last - fa->first + 1;     /* its strings, one after another */
+    for (int t = fa->first; t <= fa->last; t++)
+        nc += (int)strlen(toks[t].text);
+    struct fchar *fc = xalloc((size_t)nc * sizeof *fc);
+    if (!fmt_chars_of(fa, fc, &nc))
         return false;
     int ai = f->nparams;                /* the first argument after the format's parameters */
     bool hoist = false, bad = false;
     /* the tokens of the format with ".*" put before an %s's conversion */
-    const char *repl[64] = { 0 };
-    int ins[64] = { 0 };
+    const char **repl = xalloc((size_t)ntk * sizeof *repl);
+    int *ins = xalloc((size_t)ntk * sizeof *ins);
     int nconv = 0;
     for (int i = 0; i < nc && !bad; i++) {
         if (fc[i].c != '%')
@@ -2222,11 +2926,6 @@ static bool check_format(struct node *e, const struct type *f, const char *name)
             /* %s of characters that need not end in a NUL: %.*s */
             int t = fc[j].tok, off = fc[j].off;
             int rt = t - fa->first;
-            if (rt >= 64) {
-                error_at(at, "a printf format of more than 64 strings");
-                bad = true;
-                break;
-            }
             const char *cur = repl[rt] ? repl[rt] : toks[t].text;
             /* each ".*" put earlier in this token moved the rest by 2 */
             int pos = off + 2 * ins[rt]++;
@@ -2241,7 +2940,7 @@ static bool check_format(struct node *e, const struct type *f, const char *name)
         bad = true;
     }
     if (!bad)
-        for (int t = fa->first; t <= fa->last && t - fa->first < 64; t++)
+        for (int t = fa->first; t <= fa->last; t++)
             if (repl[t - fa->first])
                 edit_replace(t, repl[t - fa->first]);
     return hoist;
@@ -2252,8 +2951,8 @@ static struct type *call(struct node *e)
     struct node *callee = e->a;
     struct type *ct = NULL;
     if (callee->kind == N_IDENT && !callee->sym) {
-        static const char *ok[] = {"__builtin_expect", "__builtin_constant_p", "__builtin_unreachable",
-                                   "__builtin_trap", NULL};
+        /* (not __builtin_unreachable: a compiler drops the checks before it) */
+        static const char *ok[] = {"__builtin_expect", "__builtin_constant_p", "__builtin_trap", NULL};
         bool fine = false;
         for (int i = 0; ok[i]; i++)
             if (!strcmp(callee->name, ok[i]))
@@ -2271,11 +2970,12 @@ static struct type *call(struct node *e)
         for (int i = 0; i < e->nlist; i++)
             expr(e->list[i]);
         cond_ctx--;
-        return type_new(TY_UNKNOWN);
+        return fine && callee->name[10] != 't' ? t_long : type_new(TY_UNKNOWN);
     }
     ct = expr(callee);
     struct type *f = type_func_of(ct);
     if (!f) {
+        unfollowed(callee, "called");
         for (int i = 0; i < e->nlist; i++) {
             expr(e->list[i]);
             sync_copy(e->list[i]);
@@ -2325,12 +3025,19 @@ static struct type *call(struct node *e)
             diag_help("call it inside unsafe { }, or declare it in a .ph with `safe` and a "
                       "Personal C signature");
     }
+    if (f->oldstyle && e->nlist && e->pc && !e->in_unsafe) {
+        error_node(e, "arguments to %s, declared without its parameters", expr_text(callee));
+        diag_label("what it takes is not known");
+        diag_help("declare it with its parameters: f(void) when there are none");
+    }
     const char *hoist = "";
     for (int i = 0; i < e->nlist; i++) {
         struct node *a = e->list[i];
         expr(a);
-        if (i >= f->nparams)
+        if (i >= f->nparams) {
             sync_copy(a);           /* through ... too */
+            unkept(a);
+        }
         if (i < f->nparams && f->format == i + 1 && a->kind == N_STR)
             continue;               /* the format: check_format's */
         if (i < f->nparams && f->format == i + 1) {
@@ -2343,6 +3050,7 @@ static struct type *call(struct node *e)
             if (convert(pt, a, CV_ARG, what) && pt->kind == TY_SLICE) {
                 /* a slice argument it cannot name twice: evaluated once, before the call */
                 int n = ++ntemp;
+                of_temporary(a, what);
                 struct piece *p = pieces(piece_text(fmt("%s pc_h%d = ", slice_name(a->type), n)),
                                          piece_range(a->pf, a->pl), piece_text("; "), NULL);
                 hoist = "x";
@@ -2476,6 +3184,7 @@ static struct type *search_builtin(struct node *e)
         struct node *x = e->list[i];
         if (convert(st, x, CV_ARG, fmt("%s's %s argument", fn, i ? "second" : "first"))) {
             int n = ++ntemp;
+            of_temporary(x, fmt("%s's argument", fn));
             edit_pre_pieces(e->first, pieces(piece_text(fmt("%s pc_h%d = ", slice_name(x->type), n)),
                                              piece_range(x->pf, x->pl), piece_text("; "), NULL));
             edit_skip(x->pf, x->pl, fmt("pc_h%d.ptr, pc_h%d.len", n, n));
@@ -2670,6 +3379,20 @@ static struct node *load_of(struct node *n, const char *x)
     return NULL;
 }
 
+/* written as a variable, a field or an element */
+static bool names_place(const struct node *a)
+{
+    return a->kind == N_IDENT || a->kind == N_MEMBER || a->kind == N_INDEX ||
+           (a->kind == N_UNARY && !strcmp(a->op, "*"));
+}
+
+/* an Atomic, a Mutex or a Condvar itself, not one in a value that a call returned: it is gone before a guard
+ * of it is */
+static bool sync_place(const struct node *a)
+{
+    return names_place(a) && !temporary_place(a);
+}
+
 static struct type *atomic_builtin(struct node *e)
 {
     const char *name = e->name;
@@ -2699,10 +3422,9 @@ static struct type *atomic_builtin(struct node *e)
             diag_help("declare it Atomic<%s>", type_c(type_unqual(at), NULL));
         return type_new(TY_UNKNOWN);
     }
-    if (a->kind != N_IDENT && a->kind != N_MEMBER && a->kind != N_INDEX &&
-        !(a->kind == N_UNARY && !strcmp(a->op, "*"))) {
+    if (!sync_place(a)) {
         error_node(a, "%s() takes the atomic itself", name);
-        diag_label("not a variable, a field or an element");
+        diag_label("not a variable, or a field or an element of one");
         return type_new(TY_UNKNOWN);
     }
     struct type *t = type_unqual(at);
@@ -2729,17 +3451,11 @@ static struct type *atomic_builtin(struct node *e)
                       "load(%s) until it gives old", x, x, x);
         }
     }
-    /* T as C names it; an enum without a name by its value's type */
+    /* T as C names it: it has a name, parse.c lets none be defined inside < > */
     const char *tc = type_c(t, NULL);
     struct piece *ptr = pieces(piece_text(fmt("(%s *)&(", tc)), piece_range(a->pf, a->pl), piece_text(")"), NULL);
-    if (t->kind == TY_ENUM && !t->tdname && (!t->tag || !t->tag->name)) {
-        ptr = pieces(piece_text("(__typeof__(+("), piece_range(a->pf, a->pl), piece_text(")) *)&("),
-                     piece_range(a->pf, a->pl), piece_text(")"), NULL);
-        tc = NULL;
-    }
     int k = ++ntemp;
-    struct piece *tdecl = tc ? piece_text(fmt("%s ", tc))
-                             : pieces(piece_text("__typeof__(+("), piece_range(a->pf, a->pl), piece_text(")) "), NULL);
+    struct piece *tdecl = piece_text(fmt("%s ", tc));
     struct piece *v1 = e->nlist > 1 ? piece_range(e->list[1]->pf, e->list[1]->pl) : NULL;
     struct piece *p;
     if (load)
@@ -2773,13 +3489,6 @@ static struct type *atomic_builtin(struct node *e)
  * and a Condvar are used where they are, never as values. */
 
 static struct node *guard_init;     /* the lock() a LockGuard variable is given */
-
-/* the object itself: a variable, a field or an element */
-static bool sync_place(const struct node *a)
-{
-    return a->kind == N_IDENT || a->kind == N_MEMBER || a->kind == N_INDEX ||
-           (a->kind == N_UNARY && !strcmp(a->op, "*"));
-}
 
 static bool is_guard_var(const struct node *a)
 {
@@ -2873,7 +3582,7 @@ static struct type *sync_builtin(struct node *e)
     }
     if (!sync_place(a)) {
         error_node(a, "%s() takes the %s itself", name, lock ? "Mutex" : "Condvar");
-        diag_label("not a variable, a field or an element");
+        diag_label("not a variable, or a field or an element of one");
         return none;
     }
     if (lock) {
@@ -2994,10 +3703,6 @@ static struct type *spawn_builtin(struct node *e)
     }
     if (owned) {
         convert(p, x, CV_VALUE, "the thread's argument");
-        if (x->type && x->type->kind == TY_PTR && !type_same(x->type->base, p->base) && x->type->kind != TY_UNKNOWN) {
-            error_node(x, "expected %s, found %s", type_pc(p), type_pc(x->type));
-            diag_label("this is %s", type_pc(x->type));
-        }
         int k = ++ntemp;
         edit_skip_pieces(e->first, e->last, pieces(
             piece_text(fmt("({ %s = (", type_c(p, fmt("pc_x%d", k)))), piece_range(x->pf, x->pl),
@@ -3112,9 +3817,32 @@ static struct type *cond_type(struct node *e)
     bool ptrs = x->kind == TY_PTR && y->kind == TY_PTR && x->base && y->base && x->base->kind != TY_FUNC &&
                 y->base->kind != TY_FUNC;
     bool slices = x->kind == TY_SLICE && y->kind == TY_SLICE && x->base && y->base;
-    if (!ptrs && !slices)
-        return y->optional && !x->optional ? y : x;
+    if (!ptrs && !slices) {
+        /* a value of either: what neither arm may be done with */
+        struct type *fx = type_func_of(x), *fy = type_func_of(y);
+        bool px = x->kind == TY_PTR || x->kind == TY_SLICE, py = y->kind == TY_PTR || y->kind == TY_SLICE;
+        if (y->kind == TY_UNKNOWN || (fx && fy && !fy->safe))
+            return y;
+        if (is_float(y) && x->kind != TY_UNKNOWN && !px && !fx)
+            return (struct type *)wider_float(x, y);
+        if (fx && fy ? fx->safe && !type_func_match(fx, fy) : (px || py || fx || fy) && x->kind != TY_UNKNOWN) {
+            if (e->pc && !e->in_unsafe) {
+                error_node(e, "?: of %s and %s", type_pc(x), type_pc(y));
+                diag_label("its value is either, and they are not of one type");
+            }
+            return type_new(TY_UNKNOWN);
+        }
+        return x;
+    }
+    if (e->pc && !e->in_unsafe && x->base->kind != TY_VOID && y->base->kind != TY_VOID &&
+        !(type_same(x->base, y->base) && type_words(x->base, y->base, false) && !type_has_vla(x->base))) {
+        error_node(e, "?: of %s and %s", type_pc(x), type_pc(y));
+        diag_label("its value is either, and they are not of one type");
+        return type_new(TY_UNKNOWN);
+    }
     struct type *t = type_copy(x);
+    if (y->base->kind == TY_UNKNOWN)
+        t->base = y->base;
     t->optional = x->optional || y->optional;
     t->guard = x->guard && y->guard;
     t->fixed = x->fixed > 0 && y->fixed > 0 ? (x->fixed < y->fixed ? x->fixed : y->fixed) : 0;
@@ -3148,6 +3876,29 @@ static struct type *cond_type(struct node *e)
                 edit_post(arm[i]->pl, ")");
             }
     }
+    return t;
+}
+
+/* a _Generic's type: its values' when they are of one; numbers of several
+ * are a number; else it is not worked out which one it is (unfollowed) */
+static struct type *generic_type(struct node *e)
+{
+    bool one = true, numbers = true;
+    struct type *t = NULL;
+    for (int i = 0; i < e->nlist; i++) {
+        struct type *a = decayed(e->list[i]->type);
+        numbers &= a->kind == TY_INT || a->kind == TY_FLOAT || a->kind == TY_BOOL || a->kind == TY_ENUM;
+        t = t ? t : a;
+        struct type *ft = type_func_of(t), *fa = type_func_of(a);
+        one &= type_match(t, a) && (!ft || (ft->safe == fa->safe && type_func_match(ft, fa)));
+    }
+    if (one && t)
+        return t;
+    for (int i = 0; numbers && i < e->nlist; i++)
+        if (is_float(e->list[i]->type))
+            return e->list[i]->type;            /* it may be this one: its range is not known */
+    t = type_new(TY_UNKNOWN);
+    t->spelling = numbers ? NULL : "that of one of several values";
     return t;
 }
 
@@ -3215,8 +3966,14 @@ static struct type *expr1(struct node *e)
                 t = type_new(TY_NULLPTR);
                 break;
             }
-            if (e->pc && strncmp(e->name, "__builtin_", 10) && strncmp(e->name, "__func__", 8) &&
-                strcmp(e->name, "__FUNCTION__") && strcmp(e->name, "__PRETTY_FUNCTION__")) {
+            /* C23's words; before it <stdbool.h>'s macros, or pecc's C says there is none */
+            if (e->name && (!strcmp(e->name, "true") || !strcmp(e->name, "false"))) {
+                t = t_int;
+                break;
+            }
+            bool func = !strcmp(e->name, "__func__") || !strcmp(e->name, "__FUNCTION__") ||
+                        !strcmp(e->name, "__PRETTY_FUNCTION__");
+            if (e->pc && strncmp(e->name, "__builtin_", 10) && !func) {
                 error_at(&toks[e->first], "'%s' is not declared", e->name);
                 diag_label("not declared before this use");
                 if (!strcmp(e->name, "NULL"))
@@ -3225,7 +3982,7 @@ static struct type *expr1(struct node *e)
                     diag_help("declare it before this line, or #include the header that declares it");
             }
             t = type_new(TY_UNKNOWN);
-            if (e->name && !strncmp(e->name, "__func", 6)) {
+            if (func) {             /* a const char array of its name */
                 t = type_new(TY_ARRAY);
                 t->base = t_cchar;
             }
@@ -3255,6 +4012,8 @@ static struct type *expr1(struct node *e)
     case N_INDEX: {
         struct type *b = expr(e->a);
         expr(e->b);
+        not_float(e->b, "an index");
+        unkept_owner(e->a);
         int lb = e->a->pl + 1;
         t = b && b->base ? b->base : type_new(TY_UNKNOWN);
         if (!b || !e->pc) {
@@ -3339,11 +4098,15 @@ static struct type *expr1(struct node *e)
                 /* an index read once: kept in a local first; the array's
                  * tokens stay in place, [i] becomes [k] */
                 const char *k = fmt("pc_k%d", ++ntemp);
+                /* (of an array a call returned, which ends with the statement, the element's value) */
+                bool ends = temporary_place(e->a) != NULL;
+                if (ends && t->kind == TY_ARRAY)
+                    of_temporary(e->a, "its row");
                 edit_pre_pieces(e->first, pieces(
-                    piece_text(fmt("(*({ pc_size %s = (pc_size)(", k)), piece_range(e->b->pf, e->b->pl),
+                    piece_text(fmt("%s({ pc_size %s = (pc_size)(", ends ? "(" : "(*", k)), piece_range(e->b->pf, e->b->pl),
                     piece_text(fmt("); %s < PC_COUNT(", k)), piece_range(e->a->pf, e->a->pl),
                     piece_text(fmt(") ? (void)0 : pc_oob(%s, %s, PC_COUNT(", where(lb), k)),
-                    piece_range(e->a->pf, e->a->pl), piece_text(")); &"), NULL));
+                    piece_range(e->a->pf, e->a->pl), piece_text(ends ? ")); " : ")); &"), NULL));
                 edit_skip_pieces(lb, e->last, piece_text(fmt("[%s]", k)));
                 edit_post(e->last, "; }))");
             }
@@ -3377,12 +4140,19 @@ static struct type *expr1(struct node *e)
             need_unsafe(e, "indexing a raw pointer", "how many values it points at is not known",
                         "make it a Slice<T>, which carries its length and is checked; or index it "
                         "inside unsafe { }");
+        } else if (b->kind != TY_UNKNOWN) {
+            /* C's i[a], a vector's element: no check is made of these */
+            need_unsafe(e, fmt("indexing %s", type_pc(b)), "the index is not checked",
+                        "only a slice or an array is indexed: write a[i], the array first");
+        } else {
+            unfollowed(e->a, "indexed");
         }
         break;
     }
     case N_MEMBER: {
         e->a->atomic_ok = true;     /* a Mutex or a Condvar before '.': refused below */
         struct type *b = expr(e->a);
+        unkept_owner(e->a);
         bool arrow = !strcmp(e->op, "->");
         struct type *st = b;
         struct type *sb = arrow && b && b->kind == TY_PTR ? b->base : b;
@@ -3401,6 +4171,8 @@ static struct type *expr1(struct node *e)
             t = type_new(TY_UNKNOWN);
             break;
         }
+        if (arrow)
+            unfollowed(e->a, "used with ->");
         if (b && arrow && b->kind == TY_PTR) {
             st = b->base;
             if (e->pc && b->own == OWN_NONE)
@@ -3408,6 +4180,9 @@ static struct type *expr1(struct node *e)
                             "a raw pointer may dangle or be NULL",
                             "make it a borrow or an owned pointer (borrow T *, owned T *)");
             need_nonnull(e->a);
+        } else if (b && arrow && b->kind == TY_ARRAY) {
+            st = b->base;
+            need_unsafe(e, "'->' of an array", "an array is indexed, not dereferenced", fmt("write a[0].%s", e->name));
         }
         if (b && b->kind == TY_SLICE && !arrow) {
             if (e->pc && !e->in_unsafe) {
@@ -3419,6 +4194,8 @@ static struct type *expr1(struct node *e)
         }
         struct field *f = st ? type_field(st, e->name) : NULL;
         t = f ? f->type : type_new(TY_UNKNOWN);
+        if (st && st->kind == TY_UNKNOWN)
+            t->spelling = st->spelling;
         if (f && (st->is_const || read_only_via(e)))
             t = read_only(t);
         break;
@@ -3466,6 +4243,8 @@ static struct type *expr1(struct node *e)
                 t->own = OWN_NONE;
             }
         } else if (!strcmp(op, "*")) {
+            unfollowed(e->a, "used with *");
+            unkept_owner(e->a);
             t = a && a->base ? a->base : type_new(TY_UNKNOWN);
             if (a && a->kind == TY_PTR && e->pc) {
                 if (a->own == OWN_NONE && a->base->kind != TY_FUNC)
@@ -3488,6 +4267,7 @@ static struct type *expr1(struct node *e)
         t = e->type;
         if (!e->pc || e->in_unsafe)
             break;
+        float_int(t, e->a, "the cast");
         if (t->kind == TY_SLICE) {
             error_node(e, "a slice is not made by a cast");
             diag_help("subslice() or an array makes one; from_raw(p, n) in unsafe { } from a pointer");
@@ -3511,6 +4291,11 @@ static struct type *expr1(struct node *e)
         unevaluated++;
         if (!e->is_typename)
             expr(e->a);
+        if (!e->is_typename && e->pc && !e->in_unsafe && type_has_vla(e->a->type) && side_effects(e->a)) {
+            error_node(e, "sizeof of an array of variable length, with side effects");
+            diag_label("measuring its length evaluates it");
+            diag_help("do the side effects first, in a statement of their own");
+        }
         unevaluated--;
         cond_ctx--;
         t = t_size;
@@ -3530,6 +4315,8 @@ static struct type *expr1(struct node *e)
             break;
         }
         struct type *a = expr(e->a), *b = expr(e->b);
+        unkept(e->a);
+        unkept(e->b);
         bool cmp = !strcmp(op, "==") || !strcmp(op, "!=") || !strcmp(op, "<") || !strcmp(op, ">") ||
                    !strcmp(op, "<=") || !strcmp(op, ">=");
         if (cmp) {
@@ -3561,10 +4348,10 @@ static struct type *expr1(struct node *e)
             t = pa && pb ? t_size : p->kind == TY_ARRAY ? type_ptr(p->base) : p;
             break;
         }
-        if (a && a->kind == TY_FLOAT)
-            t = a;
-        else if (b && b->kind == TY_FLOAT)
-            t = b;
+        if (is_float(a) || is_float(b))
+            t = (struct type *)wider_float(a, b);
+        else if (untracked(a) || untracked(b))
+            t = untracked(a) ? a : b;       /* it may be a double */
         else
             t = a && a->kind == TY_INT ? a : b;
         if (!t)
@@ -3580,7 +4367,9 @@ static struct type *expr1(struct node *e)
         struct node *target = unparen(e->a);
         target->write_use = true;
         target->atomic_ok = true;
+        int before = pc_errors;
         a = expr(e->a);
+        bool sound = pc_errors == before;   /* (not made()->f = v: made() is never released) */
         struct type *bt = expr(e->b);
         t = a;
         if (a && !a->atomic && (!strcmp(e->op, "/=") || !strcmp(e->op, "%=")))
@@ -3599,7 +4388,13 @@ static struct type *expr1(struct node *e)
         if (!a || !e->pc)
             break;
         if (strcmp(e->op, "=")) {
-            if (a->kind == TY_PTR && e->pc) {
+            /* i *= 1.5 is i = i * 1.5 */
+            struct node v = *e;
+            v.kind = N_BINARY;
+            v.op = fmt("%c", e->op[0]);
+            v.type = bt;
+            float_int(a, &v, fmt("'%s'", expr_text(target)));
+            if (a->kind == TY_PTR && e->pc && !a->guard) {      /* (a guard: said by flow) */
                 if (a->own != OWN_NONE) {
                     error_node(e, "%s is not moved by arithmetic", type_pc(a));
                     diag_help("use a slice and an index, or subslice()");
@@ -3623,6 +4418,12 @@ static struct type *expr1(struct node *e)
             diag_help("make a new struct with it: (struct ...){ .%s = ..., ... }", target->name);
             break;
         }
+        if (!e->in_unsafe && type_is_borrow(a) && (target->kind == N_INDEX || target->kind == N_UNARY)) {
+            error_node(target, "a borrow in memory is not assigned");
+            diag_label("'%s' is %s", expr_text(target), type_pc(a));
+            diag_help("what it borrows may end before it: keep a borrow in a variable of its own");
+            break;
+        }
         if (a->kind == TY_ARRAY && is_owned(a)) {
             error_node(target, "%s is not assigned whole", type_pc(a));
             diag_label("an array");
@@ -3637,7 +4438,7 @@ static struct type *expr1(struct node *e)
             edit_pre(e->first, fmt("PC_SET(%s, ", release_fn(a)));
             edit_replace(eq, ",");
             edit_post(e->last, ")");
-        } else if (is_owned(a) && !e->in_unsafe && !through_raw(target)) {
+        } else if (is_owned(a) && !e->in_unsafe && !through_raw(target) && sound) {
             error_node(target, "%s is assigned where no variable reaches it", type_pc(a));
             diag_label("its old value could not be released");
             if (owner_part(a))
@@ -3664,6 +4465,7 @@ static struct type *expr1(struct node *e)
     }
     case N_COMMA:
         expr(e->a);
+        unkept(e->a);
         t = expr(e->b);
         if (t && t->kind == TY_ARRAY)   /* as C's comma operator: a pointer */
             t = type_ptr(t->base);
@@ -3673,7 +4475,8 @@ static struct type *expr1(struct node *e)
         t = e->type;
         if (e->pc)
             init_sync(t, e->a, false);
-        if (e->pc && init_checked(t))
+        init_floats(t, e->a, fmt("(%s){ ... }", type_pc(t)));
+        if (e->pc && !in_braces(t, e->a) && init_checked(t))
             init_owned(t, e->a, fmt("(%s){ ... }", type_pc(t)));
         break;
     case N_INIT:
@@ -3684,15 +4487,25 @@ static struct type *expr1(struct node *e)
         t = type_new(TY_UNKNOWN);
         break;
     case N_STMTEXPR: {
+        struct node *b = e->a;
+        const struct node *around = stmtexpr_value;
+        stmtexpr_value = b->nlist ? b->list[b->nlist - 1] : NULL;
         cond_ctx++;
         stmt(e->a);
         cond_ctx--;
-        struct node *b = e->a;
+        stmtexpr_value = around;
         t = t_void;
         if (b->nlist && b->list[b->nlist - 1]->kind == N_EXPR)
             t = b->list[b->nlist - 1]->a->type;
         if (t && t->kind == TY_ARRAY)   /* gcc's value of ({ ... }): a pointer */
             t = type_ptr(t->base);
+        /* what is declared in it ends with it: the value would outlive that */
+        if (e->pc && !e->in_unsafe && t && (type_is_borrow(t) || type_owns(t) || type_borrows(t))) {
+            error_node(e, "({ }) gives %s", type_pc(t));
+            diag_label("what it is made of may end with the block");
+            diag_help("declare the variable before it, and give it its value inside; or use a function");
+            t = type_new(TY_UNKNOWN);
+        }
         break;
     }
     case N_GENERIC:
@@ -3701,7 +4514,7 @@ static struct type *expr1(struct node *e)
         for (int i = 0; i < e->nlist; i++)
             expr(e->list[i]);
         cond_ctx--;
-        t = type_new(TY_UNKNOWN);
+        t = generic_type(e);
         break;
     case N_BUILTIN:
         if (strcmp(e->name, "__builtin_offsetof") && strcmp(e->name, "__builtin_types_compatible_p"))
@@ -3775,6 +4588,7 @@ static struct type *expr1(struct node *e)
     }
     case N_LEN: {
         struct type *a = expr(e->a);
+        unkept(e->a);
         t = t_size;
         if (a && a->kind == TY_SLICE && split_param(e->a)) {
             edit_skip_pieces(e->first, e->last, slice_part(e->a, "len"));
@@ -3793,6 +4607,9 @@ static struct type *expr1(struct node *e)
         struct type *a = expr(e->a);
         expr(e->b);
         expr(e->c);
+        not_float(e->b, "where a subslice starts");
+        not_float(e->c, "a subslice's length");
+        unkept_owner(e->a);
         if (a && a->kind == TY_SLICE) {
             need_nonnull(e->a);
             t = type_copy(a);
@@ -3830,6 +4647,9 @@ static struct type *expr1(struct node *e)
         break;
     case N_SEARCH:
         t = search_builtin(e);
+        break;
+    case N_SATURATE:
+        t = saturate_builtin(e);
         break;
     case N_ATOMIC:
         t = atomic_builtin(e);
@@ -3870,8 +4690,8 @@ static struct type *expr1(struct node *e)
         t = type_ptr(e->type);
         t->own = OWN_OWNED;
         t->optional = true;
-        if (e->pc && type_borrows(e->type)) {
-            error_node(e, "alloc() of %s, which holds borrows", type_pc(e->type));
+        if (e->pc && (type_borrows(e->type) || type_is_borrow(e->type))) {
+            error_node(e, "alloc() of %s, which %s", type_pc(e->type), type_is_borrow(e->type) ? "is a borrow" : "holds borrows");
             diag_label("an owned object may outlive what it borrows");
             diag_help("keep it in a local variable");
         }
@@ -3887,8 +4707,9 @@ static struct type *expr1(struct node *e)
         t->own = OWN_OWNED;
         t->optional = true;
         expr(e->b);
-        if (e->pc && type_borrows(e->type)) {
-            error_node(e, "alloc_slice() of %s, which holds borrows", type_pc(e->type));
+        not_float(e->b, "alloc_slice()'s count");
+        if (e->pc && (type_borrows(e->type) || type_is_borrow(e->type))) {
+            error_node(e, "alloc_slice() of %s, which %s", type_pc(e->type), type_is_borrow(e->type) ? "is a borrow" : "holds borrows");
             diag_label("an owned slice may outlive what its elements borrow");
         }
         if ((e->type->kind == TY_PTR || e->type->kind == TY_SLICE) && type_owns(e->type) && !e->type->optional &&
@@ -3898,34 +4719,33 @@ static struct type *expr1(struct node *e)
             error_node(e, "alloc_slice() of %s: its elements start NULL", type_pc(e->type));
             diag_label("an owned element is an Option");
             diag_help("write alloc_slice(%s, n), and compare an element with NULL before using it", type_pc(o));
+            t = type_new(TY_UNKNOWN);
+            break;
         }
         slice_use(t, fn ? fn->first : e->first);
         edit_skip(e->first, e->b->pf - 1, fmt("%s_alloc(", slice_name(t)));
         break;
     }
-    default:
-        t = type_new(TY_UNKNOWN);
     }
     if (!t)
         t = type_new(TY_UNKNOWN);
     e->type = t;
     /* an atomic used as a plain value: its built-ins and the operators
      * above (atomic_ok) say what it is used for */
-    if (t->atomic && e->pc && !e->atomic_ok && !unevaluated &&
-        (e->kind == N_IDENT || e->kind == N_MEMBER || e->kind == N_INDEX ||
-         (e->kind == N_UNARY && !strcmp(e->op, "*"))))
+    if (t->atomic && e->pc && !e->atomic_ok && !unevaluated && names_place(e))
         atomic_misuse(e, NULL);
     /* a Mutex or a Condvar used as a value: lock() and the others, & and
      * the assignment above say what it is used for */
     if ((t->kind == TY_MUTEX || t->kind == TY_COND) && e->pc && !e->atomic_ok && !unevaluated &&
-        sync_place(e))
+        names_place(e))
         sync_misuse(e, NULL);
     /* a union member read (PERSONALC.md 4.1) */
     if (e->kind == N_MEMBER && e->pc && !e->in_unsafe && !union_read_ok(e)) {
         struct type *b = e->a->type;
         if (b && !strcmp(e->op, "->") && b->kind == TY_PTR)
             b = b->base;
-        if (b && b->kind == TY_UNION) {
+        const struct field *f = type_field(b, e->name);
+        if (b && (b->kind == TY_UNION || (f && f->in_union))) {
             error_node(e, "reading the union member '%s' outside unsafe { }", e->name);
             diag_label("which member holds a value is not checked");
             diag_help("read it inside unsafe { }, or use a struct with a tag");
@@ -4054,27 +4874,100 @@ static bool borrow_required(const struct type *t)
  * any depth: what goes into one is checked as an assignment's value (4.1) */
 static bool has_func_ptr(const struct type *t)
 {
-    for (int depth = 0; t && depth < 32; depth++) {
-        if (type_is_func_ptr(t))
+    while (t && t->kind == TY_ARRAY)
+        t = t->base;
+    for (int i = 0; t && t->kind == TY_STRUCT && t->tag && i < t->tag->nfields; i++)
+        if (has_func_ptr(t->tag->fields[i].type))
             return true;
-        if (t->kind == TY_ARRAY) {
-            t = t->base;
-            continue;
-        }
-        if (t->kind != TY_STRUCT || !t->tag || !t->tag->complete)
-            return false;
-        for (int i = 0; i < t->tag->nfields; i++)
-            if (has_func_ptr(t->tag->fields[i].type))
-                return true;
+    return t && type_is_func_ptr(t);
+}
+
+/* { p, 5 } or { 5 } where a borrow, an owner or a function pointer is wanted:
+ * C fills a slice's parts, or takes the one value, and no check sees them.
+ * { 0 } is NULL. Refused: true */
+static bool in_braces(const struct type *t, const struct node *in)
+{
+    bool followed = t->kind == TY_SLICE || t->guard || (t->kind == TY_PTR && t->own != OWN_NONE) || type_is_func_ptr(t);
+    if (in->kind != N_INIT || !followed)
         return false;
-    }
-    return false;
+    bool null = in->nlist == 0 || (in->nlist == 1 && is_null_const(in->list[0]));
+    if (null && (t->optional || type_is_func_ptr(t)))
+        return false;
+    error_node(in, "%s is not made from { }", type_pc(t));
+    diag_help("only a struct, a union or an array is made from { }");
+    return true;
 }
 
 /* an initializer whose elements init_owned converts */
 static bool init_checked(const struct type *t)
 {
     return t && (is_owned(t) || type_borrows(t) || has_func_ptr(t));
+}
+
+/* --- floats in initializers (4.9) --------------------------------------------------------------
+ * Each element of { } that lands in an integer is converted to it; where
+ * it lands is followed as init_owned follows it, and an element that is
+ * not followed is refused when it is a float and an integer may take it. */
+static bool float_in(const struct node *in, int from)
+{
+    if (in->kind != N_INIT)
+        return is_float(in->type) || untracked(in->type);
+    for (int i = from; i < in->nlist; i++)
+        if (float_in(in->list[i], 0))
+            return true;
+    return false;
+}
+
+static bool int_in(const struct type *t, int depth)
+{
+    while (t && t->kind == TY_ARRAY)
+        t = t->base;
+    if (t && (t->kind == TY_STRUCT || t->kind == TY_UNION) && t->tag) {
+        for (int i = 0; i < t->tag->nfields; i++)
+            if (depth > 8 || int_in(t->tag->fields[i].type, depth + 1))
+                return true;
+        return false;
+    }
+    return t && (t->kind == TY_INT || t->kind == TY_ENUM);
+}
+
+static void init_floats(const struct type *t, struct node *in, const char *what)
+{
+    if (!t || in->kind != N_INIT || !in->pc || in->in_unsafe || !float_in(in, 0))
+        return;
+    bool arr = t->kind == TY_ARRAY;
+    if (!arr && ((t->kind != TY_STRUCT && t->kind != TY_UNION) || !t->tag)) {
+        if (in->list[0]->kind == N_INIT)
+            init_floats(t, in->list[0], what);
+        else
+            float_int(t, in->list[0], what);    /* int i = { x } */
+        return;
+    }
+    if (!int_in(t, 0))
+        return;
+    long n = arr ? t->arrlen : t->tag->nfields, at = 0;
+    for (int i = 0; i < in->nlist; i++, at++) {
+        struct node *el = in->list[i];
+        bool followed = !el->ndesig ? arr || !t->tag->flat : (at = desig_at(t, el)) >= 0;
+        if (followed && n >= 0 && at >= n)
+            return;                             /* (too many: C says so) */
+        const struct type *et = !followed ? NULL : arr ? t->base : t->tag->fields[at].type;
+        if (et && el->kind == N_INIT) {
+            init_floats(et, el, what);
+            continue;
+        }
+        bool parts = et && (et->kind == TY_STRUCT || et->kind == TY_UNION || et->kind == TY_ARRAY);
+        if (!et || (parts && !(el->type && type_same(el->type, et)) && el->kind != N_STR)) {
+            if (float_in(in, i)) {
+                error_node(el, "where this value and those after it land in %s is not followed", what);
+                diag_label("%s", et ? fmt("%s starts here without its braces", type_pc(et)) : "from here on");
+                diag_help("one of them is a float, which an integer may not hold: write the braces of each struct "
+                          "and array, and designators of one step, .f or [N]");
+            }
+            return;
+        }
+        float_int(et, el, arr ? fmt("an element of %s", what) : fmt("field '%s' of %s", t->tag->fields[at].name, what));
+    }
 }
 
 static void init_owned(const struct type *t, struct node *in, const char *what)
@@ -4098,7 +4991,7 @@ static void init_owned(const struct type *t, struct node *in, const char *what)
     }
     long n = t->kind == TY_ARRAY ? t->arrlen : t->tag->nfields;
     long at = 0;
-    bool given[256] = { false };        /* a borrowing struct's fields given a value */
+    bool *given = t->kind == TY_ARRAY ? NULL : xalloc((size_t)n + 1);     /* a borrowing struct's fields given a value */
     for (int i = 0; i < in->nlist; i++, at++) {
         struct node *el = in->list[i];
         if (el->ndesig && (at = desig_at(t, el)) < 0) {
@@ -4109,7 +5002,7 @@ static void init_owned(const struct type *t, struct node *in, const char *what)
         }
         if (n >= 0 && at >= n)
             break;
-        if (at < 256)
+        if (given)
             given[at] = true;
         const struct type *et = t->kind == TY_ARRAY ? t->base : t->tag->fields[at].type;
         if (!type_owns(et) && !type_is_borrow(et) && !type_borrows(et) && !has_func_ptr(et))
@@ -4117,7 +5010,8 @@ static void init_owned(const struct type *t, struct node *in, const char *what)
         const char *to = t->kind == TY_ARRAY ? fmt("an element of %s", what) :
                          fmt("field '%s' of %s", t->tag->fields[at].name, what);
         if (el->kind == N_INIT) {
-            init_owned(et, el, to);
+            if (!in_braces(et, el))
+                init_owned(et, el, to);
             continue;
         }
         bool aggregate = et->kind == TY_STRUCT || et->kind == TY_ARRAY;
@@ -4130,7 +5024,7 @@ static void init_owned(const struct type *t, struct node *in, const char *what)
         convert((struct type *)et, el, CV_VALUE, to);
     }
     if (t->kind == TY_STRUCT && borrow_required(t) && in->pc)
-        for (int f = 0; f < t->tag->nfields && f < 256; f++) {
+        for (int f = 0; f < t->tag->nfields; f++) {
             const struct type *ft = t->tag->fields[f].type;
             if (!given[f] && ((type_is_borrow(ft) && !ft->optional && !ft->guard) || borrow_required(ft))) {
                 error_node(in, "%s is made without its borrow '%s'", what, t->tag->fields[f].name);
@@ -4141,16 +5035,60 @@ static void init_owned(const struct type *t, struct node *in, const char *what)
         }
 }
 
+/* The lengths of a declaration's arrays that are not constant (x: one, or
+ * several joined by the parser's commas), checked as any expression is, then
+ * made sure to be lengths: a negative one, or more than 1 MiB an array, would
+ * put it outside the stack. pc_bN is how many elements an array may still ask
+ * for, N from first on for the declaration's names in turn: a length is that of
+ * the last name before it. */
+enum { VLA_BYTES = 1 << 20 };
+static void array_lengths(struct node *x, const struct node *d, int first, bool *used)
+{
+    if (x->kind == N_COMMA && !x->op) {
+        x->type = t_void;
+        array_lengths(x->a, d, first, used);
+        array_lengths(x->b, d, first, used);
+        return;
+    }
+    full_expr(x, false, true, true);
+    if (x->in_unsafe)
+        return;
+    int k = ++ntemp, at = 0;
+    while (at + 1 < d->nlist && d->list[at + 1]->sym->tok < x->first)
+        at++;
+    int budget = first + at;
+    used[at] = true;
+    edit_pre(x->pf, fmt("({ pc_size pc_k%d = (", k));
+    edit_post(x->pl, fmt("); pc_k%d <= pc_b%d ? (void)0 : pc_fail(%s, \"the length of an array\", pc_k%d, pc_b%d); "
+                         "pc_b%d /= pc_k%d ? pc_k%d : 1; pc_k%d; })", k, budget, where(x->first), k, budget, budget, k, k, k));
+}
+
 static void local_decl(struct node *d)
 {
+    if (d->a) {
+        int budget = ntemp + 1;
+        ntemp += d->nlist;
+        bool *used = xalloc((size_t)d->nlist * sizeof *used);
+        array_lengths(d->a, d, budget, used);
+        for (int i = 0; i < d->nlist; i++) {
+            /* elements of a type with no name in C are taken to be 4 KiB */
+            const struct type *e = d->list[i]->type;
+            long n = 1;
+            for (; e->kind == TY_ARRAY; e = e->base)
+                n *= e->arrlen > 0 ? e->arrlen : 1;
+            bool named = e->tdname || !e->tag || e->tag->name;
+            if (used[i])
+                edit_pre(d->first, fmt("pc_size pc_b%d = %d / (sizeof(%s) * %ld); ", budget + i, VLA_BYTES,
+                                       named ? type_c(e, NULL) : "char[4096]", n));
+        }
+    }
     for (int i = 0; i < d->nlist; i++) {
         struct node *v = d->list[i];
         struct type *t = v->type;
         bool guard = t && t->guard && v->sym && !v->sym->is_static;
         if (v->sym && is_owned(t) && v->sym->kind == S_VAR && !v->sym->is_static) {
             edit_pre(d->first, fmt("__attribute__((cleanup(%s))) ", release_fn(t)));
-            if (nowned < 256)
-                owned_vars[nowned++] = v->sym;
+            sym_add(&owned_vars, &nowned, v->sym);
             /* without a value it holds nothing (NULL, zeros), so the release
              * at the end of its scope releases nothing; flow.c refuses a use
              * before the first value */
@@ -4172,12 +5110,12 @@ static void local_decl(struct node *d)
         /* goto and case do not jump past a local's declaration to where it
          * is used: it would hold what the stack held (local_uses) */
         if (v->sym && v->sym->kind == S_VAR && !v->sym->is_static && !is_owned(t) && !guard &&
-            !type_sync_held(t) && nplain < 256)
-            plain_vars[nplain++] = v->sym;
+            !type_sync_held(t))
+            sym_add(&plain_vars, &nplain, v->sym);
         /* a guard and what starts zeroed are not jumped into either: the
          * cleanup would let go of a lock never taken */
-        if (v->sym && !v->sym->is_static && !is_owned(t) && (guard || type_sync_held(t)) && nowned < 256)
-            owned_vars[nowned++] = v->sym;
+        if (v->sym && !v->sym->is_static && !is_owned(t) && (guard || type_sync_held(t)))
+            sym_add(&owned_vars, &nowned, v->sym);
         if (t && t->kind == TY_SLICE)
             slice_use(t, fn->first);
         if (guard && !v->a) {
@@ -4191,7 +5129,7 @@ static void local_decl(struct node *d)
                 error_at(&toks[v->sym->tok], "an array of %s is not supported yet", type_pc(t->base));
                 diag_label("its elements hold borrows");
                 diag_help("keep each in a variable of its own");
-            } else if (!v->a && borrow_required(t)) {
+            } else if (!v->a && borrow_required(t) && !v->sym->is_static) {
                 error_at(&toks[v->sym->tok], "'%s' is declared without its borrows", v->sym->name);
                 diag_label("%s holds borrows, which are never NULL", type_pc(t));
                 diag_help("give it its value here: %s %s = { .field = &x, ... };", type_pc(t), v->sym->name);
@@ -4201,12 +5139,12 @@ static void local_decl(struct node *d)
             continue;
         if (v->a->kind == N_INIT) {
             full_expr(v->a, false, false, true);
-            if (t && (t->kind == TY_SLICE || t->guard ||
-                      (is_owned(t) && t->kind != TY_STRUCT && t->kind != TY_MUTEX && t->kind != TY_ARRAY))) {
+            if (t && !in_braces(t, v->a) && t->optional) {
                 error_node(v->a, "%s is not made from { }", type_pc(t));
-                diag_help("only a struct, a union or an array is made from { }");
+                diag_help("write NULL");
             }
             init_sync(t, v->a, true);
+            init_floats(t, v->a, fmt("'%s'", v->sym->name));
             /* a struct or an array that owns something made from { }: what goes in is moved in */
             if (init_checked(t))
                 init_owned(t, v->a, fmt("'%s'", v->sym->name));
@@ -4218,7 +5156,25 @@ static void local_decl(struct node *d)
             guard_init = v->a;
         full_expr(v->a, false, true, true);
         guard_init = NULL;
+        struct type *vt = v->a->type;
+        if (t && t->kind == TY_UNKNOWN && t->spelling && !strcmp(t->spelling, "auto") && vt) {
+            /* what the front must know of it: a double, or an integer */
+            if (is_float(vt))
+                t = v->sym->type = type_unqual(vt);
+            else if (vt->kind == TY_INT || vt->kind == TY_ENUM || vt->kind == TY_BOOL || vt->integer) {
+                t = v->sym->type = type_copy(t);
+                t->integer = true;
+            }
+        }
         convert(t, v->a, CV_VALUE, fmt("'%s'", v->sym->name));
+        struct range r;
+        if (is_float(t) && float_range(v->a, &r)) {
+            /* double half = n * 0.5: what n is says what half is */
+            struct node x = { .kind = N_IDENT, .sym = v->sym, .type = t };
+            if (float_kind(t) == 1)
+                to_single(&r);
+            add_float(&x, &r, true, NULL);
+        }
         if (guard && v->a->kind == N_SYNC && v->a->name == K_lock && v->a->type && v->a->type->guard) {
             /* let go of the lock where the guard's scope ends */
             v->sym->guard_lock = v->a;
@@ -4249,16 +5205,8 @@ static void stmt1(struct node *s)
         break;
     case N_EXPR:
         full_expr(s->a, false, true, true);
-        if (s->a->type && is_owned(s->a->type) &&
-            (s->a->kind == N_CALL || s->a->kind == N_ALLOC || s->a->kind == N_ALLOC_SLICE ||
-             s->a->kind == N_SPAWN || s->a->kind == N_SHARE)) {
-            bool shared = s->a->type->kind == TY_PTR && s->a->type->own == OWN_SHARED;
-            error_at(&toks[s->first], "the %s this makes is never released", shared ? "owner" : "owned value");
-            diag_span(&toks[s->last]);
-            diag_label("made here and never stored");
-            diag_help("store it in %s variable; it is released when that variable's scope ends",
-                      shared ? "a shared" : "an owned");
-        }
+        if (s != stmtexpr_value)
+            unkept(s->a);
         break;
     case N_IF: {
         /* the condition is evaluated on every path: what it checks holds in
@@ -4287,6 +5235,7 @@ static void stmt1(struct node *s)
     case N_DO:
         kill_changed(s);
         stmt(s->b);
+        nknown = scope;         /* (a continue in the body comes here before the rest of it) */
         full_expr(s->a, true, true, false);
         nknown = scope;
         break;
@@ -4296,10 +5245,19 @@ static void stmt1(struct node *s)
         nknown = scope;
         break;
     case N_FOR: {
-        if (s->a && s->a->kind == N_DECL)
+        bool decl = s->a && s->a->kind == N_DECL, vla = decl && s->a->a && !s->a->in_unsafe;
+        for (int i = 0; decl && i < s->a->nlist; i++)
+            vla |= !s->a->in_unsafe && type_has_vla(s->a->list[i]->type);
+        if (decl)
             local_decl(s->a);
         else
-            full_expr(s->a, false, true, true);
+            full_expr(s->a, false, true, true), unkept(s->a);
+        if (vla) {
+            /* what makes and zeroes it are statements: { T v[n]; ... for (; cond; step) body } */
+            edit_replace(s->first, "{");
+            edit_replace(s->first + 1, "");
+            edit_post(s->a->last, " for (;");
+        }
         kill_changed(s);
         if (s->b)
             full_expr(s->b, true, true, true);
@@ -4307,6 +5265,7 @@ static void stmt1(struct node *s)
          * known there */
         known_off++;
         full_expr(s->c, false, false, false);
+        unkept(s->c);
         known_off--;
         cond_facts(s->b, true, s->b);
         struct proven p;
@@ -4316,6 +5275,8 @@ static void stmt1(struct node *s)
         stmt(s->d);
         if (pr)
             nproven--;
+        if (vla)
+            edit_post(s->last, " }");
         nknown = scope;
         break;
     }
@@ -4340,9 +5301,19 @@ static void stmt1(struct node *s)
         }
         break;
     case N_RETURN: {
+        struct type *rt = fn->type->kind == TY_FUNC ? fn->type->base : NULL;
+        if (fn->sym->noreturn && s->pc) {
+            error_at(&toks[s->first], "a return from a function that does not return");
+            diag_label("'%s' is declared so: its callers' code ends at the call", fn->sym->name);
+            diag_help("leave out _Noreturn, or end in a call that does not return");
+        }
+        if (!s->a && s->pc && rt && rt->kind != TY_VOID) {
+            error_at(&toks[s->first], "a return without a value");
+            diag_label("'%s' returns %s", fn->sym->name, type_pc(rt));
+            diag_help("the caller would read what a register held: return a value");
+        }
         if (!s->a)
             break;
-        struct type *rt = fn->type->kind == TY_FUNC ? fn->type->base : NULL;
         int start = full_start();
         bool pushed = nfulls < 32;
         if (pushed)
@@ -4399,6 +5370,7 @@ static void stmt1(struct node *s)
     }
     case N_ASM:
         need_unsafe(s, "asm", NULL, NULL);
+        kill_changed(s);
         break;
     default:
         break;
@@ -4504,6 +5476,7 @@ static void case_rule(struct node *s)
 void check_reset(void)
 {
     fn = change_ok = guard_init = NULL;
+    ended = NULL;
     ntemp = nproven = nowned = nplain = unevaluated = 0;
     nknown = known_off = nmade = cond_ctx = nfulls = 0;
 }
@@ -4512,6 +5485,8 @@ void check_unit(void)
 {
     t_int = type_new(TY_INT);
     t_int->spelling = "int";
+    t_long = type_new(TY_INT);
+    t_long->spelling = "long";
     t_size = type_new(TY_INT);
     t_size->spelling = "unsigned long";
     t_size->is_unsigned = true;
@@ -4532,8 +5507,8 @@ void check_unit(void)
             nknown = nmade = nfulls = cond_ctx = known_off = unevaluated = 0;
             for (int i = 0; i < n->nparams; i++) {
                 struct sym *p = n->params[i]->sym;
-                if (is_owned(p->type) && nowned < 256)
-                    owned_vars[nowned++] = p;
+                if (is_owned(p->type))
+                    sym_add(&owned_vars, &nowned, p);
                 if (p->type->kind == TY_SLICE)
                     slice_use(p->type, n->first);
             }
@@ -4554,8 +5529,14 @@ void check_unit(void)
                     expr(v->a);
                 if (v->a && v->a->kind == N_INIT)
                     init_sync(v->type, v->a, true);
+                if (v->a && v->type && v->a->kind == N_INIT)
+                    init_floats(v->type, v->a, fmt("'%s'", v->sym->name));
+                else if (v->a && v->type)
+                    float_int(v->type, v->a, fmt("'%s'", v->sym->name));
                 /* a global's function pointers checked as a local's (4.1):
                  * a const table of them is read, and called through, anywhere */
+                if (v->a && v->type && in_braces(v->type, v->a))
+                    continue;
                 if (v->a && v->a->kind == N_INIT && v->sym && has_func_ptr(v->type))
                     init_owned(v->type, v->a, fmt("'%s'", v->sym->name));
                 else if (v->a && v->sym && type_is_func_ptr(v->type))

@@ -1,0 +1,186 @@
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:16
+   |
+16 | int member(void) { return mk()->v; }
+   |                           ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:17
+   |
+17 | int star(void) { return (*mk()).v; }
+   |                           ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:18
+   |
+18 | int of_struct(void) { return whole().v; }
+   |                              ^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:19
+   |
+19 | int element(void) { return row(3)[0]; }
+   |                            ^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:20
+   |
+20 | int length(void) { return (int)len(row(3)); }
+   |                                    ^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:21
+   |
+21 | int compared(void) { return alloc(struct s) == NULL; }
+   |                             ^^^^^^^^^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:22
+   |
+22 | int condition(void) { return mk() ? 1 : 0; }
+   |                              ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:23
+   |
+23 | int second(void) { return (mk(), 1); }
+   |                            ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:24
+   |
+24 | void thrown(void) { (void)mk(); }
+   |                           ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:25
+   |
+25 | void either(int c) { c ? mk() : NULL; }
+   |                          ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:26
+   |
+26 | void loop(void) { for (int i = 0; i < 2; mk()) i++; }
+   |                                          ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:27
+   |
+27 | void literal(void) { (struct s){ 1 }; }
+   |                      ^^^^^^^^^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:28
+   |
+28 | void moved(owned struct s *a) { move(a); }
+   |                                 ^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owner this makes is never released
+  --> refuse/temporaries.pc:29
+   |
+29 | int counted(void) { return common()->v; }
+   |                            ^^^^^^^^ made here and never stored
+   |
+   = help: store it in a shared variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/temporaries.pc:30
+   |
+30 | void target(void) { mk()->next = NULL; }
+   |                     ^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: 'p' would borrow a value that ends with this expression
+  --> refuse/temporaries.pc:34
+   |
+34 |     borrow Slice<int> p = array().a;
+   |                           ^^^^^^^^^ 'array()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: parameter 's' would borrow a value that ends with this expression
+  --> refuse/temporaries.pc:39
+   |
+39 |     borrow Slice<int> p = part(subslice(array().a, 0, 2));
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^ 'array()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: 'p' would borrow a value that ends with this expression
+  --> refuse/temporaries.pc:44
+   |
+44 |     borrow Slice<int> p = c ? s : subslice(array().a, 0, 2);
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 'array()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: field 'p' of 'w' would borrow a value that ends with this expression
+  --> refuse/temporaries.pc:49
+   |
+49 |     struct view w = { .p = &array().a[1] };
+   |                            ^^^^^^^^^^^^^ 'array()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: ({ }) gives borrow mut int *
+  --> refuse/temporaries.pc:61
+   |
+61 |     borrow int *p = ({ int x = 1; &x; });
+   |                     ^^^^^^^^^^^^^^^^^^^^ what it is made of may end with the block
+   |
+   = help: declare the variable before it, and give it its value inside; or use a function
+
+error: ({ }) gives borrow mut Slice<int>
+  --> refuse/temporaries.pc:66
+   |
+66 |     borrow Slice<int> p = ({ int x[2] = { 1 }; subslice(x, 0, 1); });
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ what it is made of may end with the block
+   |
+   = help: declare the variable before it, and give it its value inside; or use a function
+
+error: ({ }) gives struct view
+  --> refuse/temporaries.pc:71
+   |
+71 |     struct view w = ({ int x = 1; (struct view){ .p = &x }; });
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ what it is made of may end with the block
+   |
+   = help: declare the variable before it, and give it its value inside; or use a function
+
+error: ({ }) gives owned struct s *
+  --> refuse/temporaries.pc:76
+   |
+76 |     owned struct s *a = ({ mk(); });
+   |                         ^^^^^^^^^^^ what it is made of may end with the block
+   |
+   = help: declare the variable before it, and give it its value inside; or use a function
+
+pecc: 23 errors, nothing written
+exit 1

@@ -1,0 +1,7 @@
+known_f(_mm512_loadu_ps(f), 3, f) e19d939440d53d4e
+known_d(_mm512_loadu_pd(d), 3, d) 2e8c428e0e47962e
+known_i(_mm512_loadu_si512(w), 3, w) 606b8b08896258b1
+known_y(_mm256_loadu_ps(f), 5, f) 2df13255f63d35c8
+fd58844b06bd2101
+9e10e8bb0a092cd1
+blended(t, 0) b032e135b7aba1a1

@@ -442,7 +442,6 @@ ST_FUNC int cstr_printf(CString *cstr, const char *fmt, ...)
     return len;
 }
 
-/* XXX: unicode ? */
 static void add_char(CString *cstr, int c)
 {
     if (c == '\'' || c == '\"' || c == '\\') {
@@ -451,6 +450,8 @@ static void add_char(CString *cstr, int c)
     }
     if (c >= 32 && c <= 126) {
         cstr_ccat(cstr, c);
+    } else if (c < 0 || c > 0377) {
+        cstr_printf(cstr, (c >> 16) ? "\\U%08x" : "\\u%04x", c);
     } else {
         cstr_ccat(cstr, '\\');
         if (c == '\n') {
@@ -576,7 +577,8 @@ ST_FUNC const char *get_tok_str(int v, CValue *cv)
                  : v == TOK_U16CHAR ? "u" : "U", -1);
     case TOK_CCHAR:
         cstr_ccat(&cstr_buf, '\'');
-        add_char(&cstr_buf, cv->i);
+        /* (a plain char above 0177 is negative) */
+        add_char(&cstr_buf, v == TOK_CCHAR && (int)cv->i >= -128 && (int)cv->i < 0 ? (int)cv->i & 0377 : (int)cv->i);
         cstr_ccat(&cstr_buf, '\'');
         cstr_ccat(&cstr_buf, '\0');
         break;
@@ -610,8 +612,6 @@ ST_FUNC const char *get_tok_str(int v, CValue *cv)
         return strcpy(p, "<double>");
     case TOK_CLDOUBLE:
         return strcpy(p, "<long double>");
-    case TOK_LINENUM:
-        return strcpy(p, "<linenumber>");
 
     /* above tokens have value, the ones below don't */
     case TOK_LT:
@@ -653,12 +653,9 @@ ST_FUNC const char *get_tok_str(int v, CValue *cv)
             *p = '\0';
         } else if (v < tok_ident) {
             return table_ident[v - TOK_IDENT]->str;
-        } else if (v >= SYM_FIRST_ANOM) {
-            /* special name for anonymous symbol */
-            sprintf(p, "L.%u", v - SYM_FIRST_ANOM);
         } else {
-            /* should never happen */
-            return NULL;
+            /* special name for anonymous symbol (none is between) */
+            sprintf(p, "L.%u", v - SYM_FIRST_ANOM);
         }
         break;
     }
@@ -2432,9 +2429,10 @@ ST_FUNC void preprocess(int is_bof)
             /* skip optional level number & advance to next line */
             skip_to_eol(c);
         }
-        if (file->fp && file->fp != stdin)
+        if (file->whole || (file->fp && file->fp != stdin))
             total_lines += file->line_num - n;
         file->line_num = n;
+        file->line_ref = 0;     /* pecc -E writes a marker: the line may be an earlier one, the file another */
         break;
 
     case TOK_ERROR:
@@ -3509,6 +3507,7 @@ maybe_newline:
 
         /* simple tokens */
     case '@': /* only used in assembler */
+    case '`': /* (no token of C, but a macro may make a string of it) */
     case '(':
     case ')':
     case '[':
@@ -3726,7 +3725,7 @@ static int *macro_arg_subst(Sym **nested_list, const int *macro_str, Sym *args)
                     s = get_tok_str(t, &cval);
                     while (*s) {
                         if (t == TOK_PPSTR && *s != '\'')
-                            add_char(&tokcstr, *s);
+                            add_char(&tokcstr, (unsigned char)*s);
                         else
                             cstr_ccat(&tokcstr, *s);
                         ++s;
@@ -3965,6 +3964,7 @@ static int macro_subst_tok(
     int t;
     int v = s->v;
 
+    stack_check();
     PP_PRINT(("#", v, s->d));
     if (s->d) {
         int *mstr = s->d;
@@ -4767,7 +4767,9 @@ static void define_print(PECCState *s1, int v)
         fprintf(fp,"(");
         if (a)
             for (;;) {
-                fprintf(fp,"%s", get_tok_str(a->v, NULL));
+                /* (type.t: the variable part, nameless or, GNU's, with one) */
+                fprintf(fp,"%s%s", a->type.t && (a->v & ~SYM_FIELD) == TOK___VA_ARGS__
+                        ? "" : get_tok_str(a->v, NULL), a->type.t ? "..." : "");
                 if (!(a = a->next))
                     break;
                 fprintf(fp,",");

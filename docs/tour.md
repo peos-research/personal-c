@@ -366,6 +366,10 @@ prevented in general, only the ones a single function shows.
 * **Arithmetic is defined.** Signed integers wrap. A shift count is taken
   modulo the width. Division by zero, and `INT_MIN / -1`, stop the
   program.
+* **A float becomes an integer only where it fits.** `(int)x` of a
+  `double` is refused unless the compiler can prove that it fits, as in
+  `if (x >= 0 && x < 256)`; nothing is checked when the program runs.
+  `saturate(int, x)` clamps instead (Rust's `x as i32`).
 * **Locals start zeroed.** Inside `unsafe { }` they are left as C leaves
   them, so a large buffer that is written before it is read costs
   nothing.

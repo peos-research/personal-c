@@ -1,0 +1,37 @@
+/* What C takes on trust, and nothing here makes sure of (PERSONALC.md 4.1):
+ * attributes that promise something or change what a function is, asm outside
+ * unsafe { }, a function that says it does not return, an owner given as a
+ * void *, which would free its own memory only. */
+#include <stddef.h>
+
+struct s { int v; owned Option<struct s *> next; };
+struct plain { int v; };
+safe owned struct s *mk(void);
+safe owned struct plain *simple(void);
+
+int next(borrow mut int *x) __attribute__((const));
+int look(borrow mut int *x) __attribute__((__pure__));
+int real(long x) { return (int)x; }
+int other(borrow int *p) __attribute__((alias("real")));
+int nowhere(void) __attribute__((weak));
+__attribute__((naked)) int bare(void) { }
+__attribute__((ms_abi)) int abroad(borrow int *p) { return *p; }
+void *fresh(void) __attribute__((malloc));
+int given(borrow Option<int *> p) __attribute__((nonnull));
+typedef union { int i; long l; } either __attribute__((transparent_union));
+int assumed(borrow Slice<int> s, int i) { [[gnu::assume(i == 0)]]; return s[i]; }
+int fine(void) __attribute__((cold, noinline, aligned(sizeof(const int))));   /* these promise nothing */
+int sized(void) { unsafe { int x __attribute__((mode(QI))) = 1; return x; } }
+
+__asm__("nop");
+int puts_it(long x) __asm__("puts");
+long stack(void) { register long x __asm__("rsp") = 0; return x; }
+long inside(void) { unsafe { register long x __asm__("rbx") = 0; return x; } }  /* fine */
+
+_Noreturn void ends(int x) { if (x) return; for (;;) x++; }
+[[noreturn]] void ends_too(int x) { while (x) x--; return; }
+void said_before(int x) __attribute__((noreturn));
+void said_before(int x) { if (x) return; for (;;) x++; }
+
+void rest(void) { owned void *v = mk(); }
+void none_left(void) { owned void *v = simple(); }      /* fine */

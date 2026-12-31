@@ -81,7 +81,6 @@ void edit_pre_pieces(int t, struct piece *p)
 }
 
 void edit_pre(int t, const char *text) { edit_pre_pieces(t, piece_text(text)); }
-void edit_pre_range(int t, int first, int last) { edit_pre_pieces(t, piece_range(first, last)); }
 
 void edit_post(int t, const char *text)
 {
@@ -152,7 +151,7 @@ const char *where(int t)
 /* --- slices used ------------------------------------------------------------------- */
 struct slice_type {
     const char *name, *elem;
-    const char *elem_drop;      /* the elements' drop function (an owned slice of structs with owned fields) */
+    const struct type *base;    /* the elements' type, where one may be written: a struct's owned fields go with it */
     int tok;
     bool declared;
     int seq;                    /* the order slice and Mutex types were first used: an inner one first */
@@ -163,31 +162,28 @@ static int nslices, nseq;
 void slice_use(const struct type *t, int tok)
 {
     const char *name = slice_name(t);
+    bool writes = t->own == OWN_OWNED || t->own == OWN_BORROW_MUT;     /* (these two share a name and helpers) */
+    /* at every use: at the first the elements' struct may not have its fields yet */
+    if (type_owners(t))
+        drop_use(t, tok);
+    else if (writes && type_drops(t->base))
+        drop_use(t->base, tok);
     for (int i = 0; i < nslices; i++)
         if (!strcmp(slices[i].name, name)) {
             if (tok < slices[i].tok && !slices[i].declared)
                 slices[i].tok = tok;
+            if (writes)
+                slices[i].base = t->base;
             return;
         }
     slices = realloc(slices, (size_t)(nslices + 1) * sizeof *slices);
     struct slice_type *s = &slices[nslices++];
     s->name = name;
     s->elem = slice_elem_c(t);
-    s->elem_drop = NULL;
+    s->base = writes ? t->base : NULL;
     s->tok = tok;
     s->declared = false;
     s->seq = nseq++;
-    if (type_drops(t->base) && (t->own == OWN_OWNED || t->own == OWN_BORROW_MUT)) {
-        s->elem_drop = drop_name(t->base);
-        drop_use(t->base, tok);
-    } else if (t->base->kind == TY_PTR && type_owns(t->base) &&
-               (t->own == OWN_OWNED || t->own == OWN_BORROW_MUT)) {
-        /* owned or shared pointers: each released (a borrow mut slice has
-         * the owned one's name and helpers) */
-        s->elem_drop = release_name(t->base);
-        if (type_drops(t->base->base))
-            drop_use(t->base->base, tok);
-    }
 }
 
 /* Mutex<T> types used: pc_mutex_T, its lock and unlock (PERSONALC.md 5.3) */
@@ -239,7 +235,8 @@ void spawn_use(const char *fn, bool arg, int tok)
 }
 
 /* structs with owned fields whose drop functions are used (and a Mutex
- * whose value owns something: its drop releases the value) */
+ * whose value owns something: its drop releases the value; and an owned slice
+ * of owners: its drop releases each, then the slice) */
 struct drop_type { const char *name, *c; const struct type *st; int tok; bool declared; };
 static struct drop_type *drops;
 static int ndrops;
@@ -257,16 +254,23 @@ void drop_use(const struct type *st, int tok)
     u->tdname = NULL;
     drops = realloc(drops, (size_t)(ndrops + 1) * sizeof *drops);
     drops[ndrops].name = name;
-    drops[ndrops].c = type_c(u, NULL);
+    drops[ndrops].c = st->kind == TY_SLICE ? slice_name(st) : type_c(u, NULL);
     drops[ndrops].st = st;
     drops[ndrops].tok = tok;
     drops[ndrops++].declared = false;
-    /* what its fields' releases need (a Mutex's value, an array's elements) */
-    bool one = st->kind == TY_MUTEX || st->kind == TY_ARRAY;
+}
+
+/* what the releases of st's fields need (a Mutex's value, an array's or a slice's
+ * elements): once all is parsed, for a field's struct may be known only then */
+static void drop_needs(const struct type *st, int tok)
+{
+    bool one = st->kind == TY_MUTEX || st->kind == TY_ARRAY || st->kind == TY_SLICE;
     struct tagdef *d = one ? NULL : st->tag;
     int n = one ? 1 : d ? d->nfields : 0;
     for (int i = 0; i < n; i++) {
         struct type *f = d ? d->fields[i].type : st->base;
+        if (f->kind == TY_PTR && f->own == OWN_SHARED)
+            sync_use();                 /* pc_share_release */
         if (f->kind == TY_SLICE && f->own == OWN_OWNED)
             slice_use(f, tok);
         else if (f->kind == TY_PTR && (f->own == OWN_OWNED || f->own == OWN_SHARED) && type_drops(f->base))
@@ -594,7 +598,11 @@ static void slice_typedef(struct slice_type *s, bool protos)
 
 static void slice_helpers(struct slice_type *s)
 {
-    const char *n = s->name, *e = s->elem;
+    const char *n = s->name, *e = s->elem, *drop = "";
+    for (int i = 0; i < ndrops && s->base && type_drops(s->base); i++)
+        if (!strcmp(drops[i].name, drop_name(s->base)))
+            drop = fmt("    for (pc_size i = 0; s->ptr && i < s->len; i++)\n"
+                       "        %s(&s->ptr[i]);\n", drops[i].name);
     raw(fmt("#ifndef %s_F\n#define %s_F\n"
             "static inline %s *%s_at(%s s, pc_size i, const char *file, unsigned at)\n"
             "{\n"
@@ -625,8 +633,7 @@ static void slice_helpers(struct slice_type *s)
             "}\n"
             "#endif\n",
             n, n, e, n, n, n, n, n, n, n, n, n, e, e, n, n,
-            s->elem_drop ? fmt("    for (pc_size i = 0; s->ptr && i < s->len; i++)\n"
-                               "        %s(&s->ptr[i]);\n", s->elem_drop) : ""));
+            drop));
 }
 
 /* a struct with owned fields: NAME(&value) releases its owned fields,
@@ -637,6 +644,10 @@ static void drop_protos(struct drop_type *d)
 {
     if (d->st->kind == TY_ARRAY) {
         raw(fmt("static inline void %s(void *p);\n", d->name));
+        return;
+    }
+    if (d->st->kind == TY_SLICE) {
+        raw(fmt("static inline void %s(%s *s);\n", d->name, d->c));
         return;
     }
     raw(fmt("static inline void %s(%s *s);\nstatic inline void %s_p(%s **p);\n",
@@ -662,10 +673,29 @@ static void array_drop_function(struct drop_type *d)
             d->name, d->name, d->name, type_c(type_ptr(a->base), "e"), a->arrlen, release_name(a->base)));
 }
 
+/* an owned slice of owners, a type's own name beside the C type's release: C's
+ * type is that of a slice of raw or borrowed ones too, which releases none */
+static void slice_drop_function(struct drop_type *d)
+{
+    raw(fmt("#ifndef %s_F\n#define %s_F\n"
+            "static inline void %s(%s *s)\n"
+            "{\n"
+            "    for (pc_size i = 0; s->ptr && i < s->len; i++)\n"
+            "        %s(&s->ptr[i]);\n"
+            "    %s_release(s);\n"
+            "}\n"
+            "#endif\n",
+            d->name, d->name, d->name, d->c, release_name(d->st->base), d->c));
+}
+
 static void drop_function(struct drop_type *d)
 {
     if (d->st->kind == TY_ARRAY) {
         array_drop_function(d);
+        return;
+    }
+    if (d->st->kind == TY_SLICE) {
+        slice_drop_function(d);
         return;
     }
     const char *body = "";
@@ -851,6 +881,8 @@ static void out_done(char **c, size_t *len)
 
 void emit_unit(char **c, size_t *len)
 {
+    for (int i = 0; i < ndrops; i++)        /* (more come as it goes) */
+        drop_needs(drops[i].st, drops[i].tok);
     raw("/* Personal C, translated by pecc */\n");
     raw(prelude_size);
     raw(prelude);
@@ -859,18 +891,7 @@ void emit_unit(char **c, size_t *len)
         raw(prelude_sync);
     }
     loc_file_names();
-    emit_items(true);
-    type_typedefs(0, 1 << 30, true);
-    for (int i = 0; i < ndrops; i++)
-        if (!drops[i].declared) {
-            drop_protos(&drops[i]);
-            drops[i].declared = true;
-        }
-    for (int i = 0; i < nspawns; i++)
-        if (!spawns[i].declared) {
-            spawn_proto(&spawns[i]);
-            spawns[i].declared = true;
-        }
+    emit_items(true);       /* (each type used is noted at a token of a unit: all are declared by now) */
     for (int i = 0; i < nslices; i++)
         slice_helpers(&slices[i]);
     for (int i = 0; i < nmutexes; i++)

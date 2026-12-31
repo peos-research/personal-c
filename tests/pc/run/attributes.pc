@@ -1,0 +1,29 @@
+/* C23's [[...]] before a declaration and a statement, and GNU's attributes
+ * where they may be: they say nothing the checks go by. */
+#include <stdio.ph>
+
+[[nodiscard]] static int twice(int x) { return 2 * x; }
+static int __attribute__((noinline)) count(int c)
+{
+    [[maybe_unused]] int unused = 1;
+    int n __attribute__((aligned(16))) = 0;
+    switch (c) {
+    case 1:
+        n += 1;
+        [[fallthrough]];
+    case 2:
+        n += 2;
+        __attribute__((fallthrough));
+    default:
+        n += 4;
+    }
+    [[likely]] if (c > 1)
+        n += twice(8);
+    return n;
+}
+
+int main(void)
+{
+    printf("%d %d %d\n", count(0), count(1), count(2));
+    return 0;
+}

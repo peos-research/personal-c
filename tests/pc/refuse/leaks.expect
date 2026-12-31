@@ -1,0 +1,218 @@
+error: a union's member that owns: owned Option<struct s *>
+  --> refuse/leaks.pc:12
+   |
+12 | union own { owned Option<struct s *> p; int i; };
+   |                                      ^ which member holds a value is not known, so nothing could release it
+   |
+   = help: use a struct with a tag, or keep a raw pointer in unsafe { }
+
+error: a union's member that owns: owned Option<struct s *>
+  --> refuse/leaks.pc:13
+   |
+13 | struct anonymous { int i; union { owned Option<struct s *> q; long l; }; };
+   |                                                            ^ which member holds a value is not known, so nothing could release it
+   |
+   = help: use a struct with a tag, or keep a raw pointer in unsafe { }
+
+error: a union's member that owns: struct
+  --> refuse/leaks.pc:14
+   |
+14 | union within { struct { owned Option<struct s *> p; } s; long l; };
+   |                                                       ^ which member holds a value is not known, so nothing could release it
+   |
+   = help: use a struct with a tag, or keep a raw pointer in unsafe { }
+
+error: the cleanup attribute outside unsafe { }
+   --> refuse/leaks.pc:110
+    |
+110 |     __attribute__((cleanup(perror))) int x = 1;
+    |                    ^^^^^^^ the function it calls is not checked
+    |
+    = help: an owned value is released where its scope ends; or call the function there
+
+error: the cleanup attribute outside unsafe { }
+   --> refuse/leaks.pc:111
+    |
+111 |     [[gnu::__cleanup__(perror)]] int y = 1;
+    |            ^^^^^^^^^^^ the function it calls is not checked
+    |
+    = help: an owned value is released where its scope ends; or call the function there
+
+error: the owned value this makes is never released
+  --> refuse/leaks.pc:26
+   |
+26 |     return printf("%p %p\n", mk(2), move(a)) + several(1, mk(3));
+   |                              ^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/leaks.pc:26
+   |
+26 |     return printf("%p %p\n", mk(2), move(a)) + several(1, mk(3));
+   |                                     ^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/leaks.pc:26
+   |
+26 |     return printf("%p %p\n", mk(2), move(a)) + several(1, mk(3));
+   |                                                           ^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/leaks.pc:30
+   |
+30 |     __auto_type b = mk(1);
+   |                     ^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: the owned value this makes is never released
+  --> refuse/leaks.pc:36
+   |
+36 |     typeof(a) b = move(a);
+   |                   ^^^^^^^ made here and never stored
+   |
+   = help: store it in an owned variable; it is released when that variable's scope ends
+
+error: 'w' would borrow a value that ends with this expression
+  --> refuse/leaks.pc:41
+   |
+41 |     struct view w = look(&made().a[1]);
+   |                     ^^^^^^^^^^^^^^^^^^ 'made()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: 'q' would borrow a value that ends with this expression
+  --> refuse/leaks.pc:46
+   |
+46 |     borrow int *q = look(&made().a[1]).p;
+   |                     ^^^^^^^^^^^^^^^^^^^^ 'made()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: parameter 's' would borrow a value that ends with this expression
+  --> refuse/leaks.pc:51
+   |
+51 |     return total(subslice(made().a, i, 2)) + printf("%s\n", made().name) + made().m[i++][0];
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^ 'made()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: the argument would borrow a value that ends with this expression
+  --> refuse/leaks.pc:51
+   |
+51 |     return total(subslice(made().a, i, 2)) + printf("%s\n", made().name) + made().m[i++][0];
+   |                                                             ^^^^^^^^^^^ 'made()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: its row would borrow a value that ends with this expression
+  --> refuse/leaks.pc:51
+   |
+51 |     return total(subslice(made().a, i, 2)) + printf("%s\n", made().name) + made().m[i++][0];
+   |                                                                            ^^^^^^^^ 'made()' is kept nowhere
+   |
+   = help: store it in a variable first, and borrow that
+
+error: 'a' is moved or released while 'w' borrows it
+  --> refuse/leaks.pc:58
+   |
+56 |     struct view w = { .p = &a->v };
+   |     ------ 'w' borrows 'a' here
+57 |     struct outer o = { .v = w };
+58 |     release(a);
+   |             ^ moved or released here
+59 |     return *o.v.p;
+   |             - 'o', which borrows from it, is used later here, so the borrow lasts until then
+   |
+   = help: change 'a' after the last use of 'w'
+
+error: 's' is lent as borrow mut while 'r' borrows it
+  --> refuse/leaks.pc:64
+   |
+63 |     borrow Slice<int> r = s;
+   |     ------ 'r' borrows 's' here
+64 |     struct edit e = { .out = s };
+   |                              ^ lent as borrow mut here
+65 |     e.out[0] = 1;
+66 |     return r[0];
+   |            - 'r' is used later here, so the borrow lasts until then
+   |
+   = help: change 's' after the last use of 'r'
+
+error: an array of borrow Slice<int> is not supported yet
+  --> refuse/leaks.pc:70
+   |
+70 |     Slice<int> t[1];
+   |                ^ its elements hold borrows
+   |
+   = help: keep each in a variable of its own
+
+error: a borrow in memory is not assigned
+  --> refuse/leaks.pc:73
+   |
+73 |         t[0] = x;
+   |         ^^^^ 't[0]' is borrow Slice<int>
+   |
+   = help: what it borrows may end before it: keep a borrow in a variable of its own
+
+error: an array of borrow int * is not supported yet
+  --> refuse/leaks.pc:80
+   |
+80 |     lent a[2] = { &x, &x };
+   |          ^ its elements hold borrows
+   |
+   = help: keep each in a variable of its own
+
+error: alloc() of borrow int *, which is a borrow
+  --> refuse/leaks.pc:86
+   |
+86 |     owned Option<lent *> a = alloc(lent);
+   |                              ^^^^^^^^^^^ an owned object may outlive what it borrows
+   |
+   = help: keep it in a local variable
+
+error: alloc_slice() of borrow int *, which is a borrow
+  --> refuse/leaks.pc:87
+   |
+87 |     owned Option<Slice<borrow int *>> t = alloc_slice(borrow int *, 2);
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ an owned slice may outlive what its elements borrow
+
+error: a borrow in memory is not assigned
+  --> refuse/leaks.pc:93
+   |
+93 |     s[0] = &x;
+   |     ^^^^ 's[0]' is borrow int *
+   |
+   = help: what it borrows may end before it: keep a borrow in a variable of its own
+
+error: a borrow in memory is not assigned
+  --> refuse/leaks.pc:94
+   |
+94 |     *p = &x;
+   |     ^^ '*p' is borrow int *
+   |
+   = help: what it borrows may end before it: keep a borrow in a variable of its own
+
+error: 'p' is used before it is assigned
+   --> refuse/leaks.pc:100
+    |
+100 |     return *p;
+    |             ^ used here before any value reaches it
+    |
+    = help: give it a value where it is declared, or on every way to this use
+
+error: a return without a value
+   --> refuse/leaks.pc:105
+    |
+105 |         return;
+    |         ^^^^^^ 'nothing' returns borrow int *
+    |
+    = help: the caller would read what a register held: return a value
+
+pecc: 26 errors, nothing written
+exit 1

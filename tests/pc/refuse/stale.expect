@@ -1,0 +1,149 @@
+error: 'n->next' may be NULL here
+  --> refuse/stale.pc:20
+   |
+20 |         return n->next->id;
+   |                ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: 'n->next->next' may be NULL here
+  --> refuse/stale.pc:28
+   |
+28 |         return n->next->next->id;
+   |                ^^^^^^^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next->next != NULL) { ... }
+
+error: this owned Option<struct node *> may be NULL
+  --> refuse/stale.pc:35
+   |
+35 |         cut(c ? n->next : (c++, n->next));
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ used without a NULL check
+   |
+   = help: store it in a variable and compare it with NULL before using it
+
+error: 'n->next->next' may be NULL here
+  --> refuse/stale.pc:36
+   |
+36 |         return n->next->next->id;
+   |                ^^^^^^^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next->next != NULL) { ... }
+
+error: 'n->next' may be NULL here
+  --> refuse/stale.pc:44
+   |
+44 |         return n->next->id;
+   |                ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: 'n->next' may be NULL here
+  --> refuse/stale.pc:52
+   |
+52 |         return n->next->id;
+   |                ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: 'n->next' may be NULL here
+  --> refuse/stale.pc:60
+   |
+60 |         return n->next->id;
+   |                ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (n->next != NULL) { ... }
+
+error: '(*n).next' may be NULL here
+  --> refuse/stale.pc:66
+   |
+66 |     return (*n).next->id;
+   |            ^^^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if ((*n).next != NULL) { ... }
+
+error: 'g->next' may be NULL here
+  --> refuse/stale.pc:73
+   |
+73 |         return g->next->id;
+   |                ^^^^^^^ used without a NULL check before it
+   |
+   = help: compare it with NULL first: if (g->next != NULL) { ... }
+
+error: 'a->next' is used and released in one expression, in no order
+  --> refuse/stale.pc:81
+   |
+81 |     return a->next->id + (release(a->next), 1);
+   |            ^ C may compute this after it
+   |                           ------- released here
+   |
+   = help: make it two statements: the one that uses 'a->next' first
+
+error: 'a->next' is used and released in one expression, in no order
+  --> refuse/stale.pc:87
+   |
+87 |     return pair(&a->next->id, (release(a->next), 1));
+   |                  ^ C may compute this after it
+   |                                ------- released here
+   |
+   = help: make it two statements: the one that uses 'a->next' first
+
+error: '(*n)' is used and assigned in one expression, in no order
+  --> refuse/stale.pc:93
+   |
+93 |     return n->next->id + (*n = (struct node){ 1 }, 1);
+   |            ^ C may compute this after it
+   |                           - assigned here
+   |
+   = help: make it two statements: the one that uses '(*n)' first
+
+error: 'a' is used and moved in one expression, in no order
+  --> refuse/stale.pc:98
+   |
+98 |     s[eat(move(a)) & 1] = a->id;
+   |           ---- moved here
+   |                           ^ C may compute this after it
+   |
+   = help: make it two statements: the one that uses 'a' first
+
+error: 'a' is used and moved in one expression, in no order
+   --> refuse/stale.pc:103
+    |
+103 |     compare_swap(l->k, a->id, eat(move(a)));
+    |                        ^ C may compute this after it
+    |                                   ---- moved here
+    |
+    = help: make it two statements: the one that uses 'a' first
+
+error: 'a' is used after it was moved
+   --> refuse/stale.pc:115
+    |
+113 |     eat(move(a));
+    |         ---- 'a' was moved here
+114 |     int r = _Generic(1, long: (a = mk(2), 1), int: 2);
+115 |     return r + a->id;
+    |                ^ used here after it was moved
+    |
+    = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: 'a' is used after it was moved
+   --> refuse/stale.pc:122
+    |
+120 |     eat(move(a));
+    |         ---- 'a' was moved here
+121 |     int r = (int)__builtin_constant_p((a = mk(2), 1));
+122 |     return r + a->id;
+    |                ^ used here after it was moved
+    |
+    = help: assign it again before using it, or lend it (a borrow) instead of moving it
+
+error: sizeof of an array of variable length, with side effects
+   --> refuse/stale.pc:128
+    |
+128 |     int r = (int)sizeof w[(release(a), 1)];
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ measuring its length evaluates it
+    |
+    = help: do the side effects first, in a statement of their own
+
+pecc: 17 errors, nothing written
+exit 1

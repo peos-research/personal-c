@@ -1,0 +1,25 @@
+/* A function that returns a borrow (or an owner) and reaches its end without a
+ * return: C would give whatever the register holds; the program stops there.
+ * One whose end is not reached needs none. */
+#include <stdio.ph>
+
+static borrow int *bigger(borrow int *a)
+{
+    if (*a > 2)
+        return a;
+}
+static owned Option<int *> none(int c)
+{
+    while (1)
+        if (c++ > 3)
+            return NULL;
+}
+
+int main(void)
+{
+    int big = 3, small = 1;
+    owned Option<int *> n = none(0);
+    printf("%d %d\n", *bigger(&big), n == NULL);
+    printf("%d\n", *bigger(&small));
+    return 0;
+}
