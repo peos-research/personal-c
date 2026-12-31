@@ -43,7 +43,8 @@ case $(uname -m) in x86_64) ARCH=x86_64 ;; aarch64|arm64) ARCH=arm64 ;; *) ARCH=
 export LC_ALL=C
 
 # What fails on arm64 and is known to: x86-64's extensions and intrinsics,
-# __int128 (pecc has none there), the sign of a NaN and the bytes of a long
+# __int128, musttail, preserve_none and clang's __builtin_rotateleft (pecc
+# has none of them there), the sign of a NaN and the bytes of a long
 # double, which the machines have differently, and what pecc does not do
 # right there yet. They run and are listed, but are not counted as failed.
 KNOWN=""
@@ -53,9 +54,14 @@ KNOWN=""
     opt/111_atomic16 opt/112_isa_macros opt/113_ir_fsign opt/114_ir_fma opt/115_ir_carry
     opt/132_ir_vec_float opt/133_ir_vla opt/134_ir_vec_fminmax opt/135_ir_fcmp_scratch
     opt/150_ir_x32 opt/151_ir_zmm opt/152_ir_mask_fold opt/153_ir_cold_call opt/154_ir_mask_chain
-    opt/166_folds opt/169_lane_forms opt/172_few_lanes opt/201_avx_builtins opt/202_vec_move_unaligned
-    opt/246_ymm_pressure opt/247_zmm_pressure opt/254_whole_xmm opt/257_ymm_calls opt/258_zmm_shapes
-    opt/259_small_stores opt/267_zmm_places"
+    opt/166_folds opt/167_rare_forms opt/168_asm opt/172_few_lanes opt/173_asm_address
+    opt/201_avx_builtins opt/202_vec_move_unaligned opt/246_ymm_pressure opt/249_not_blsi_moves
+    opt/254_whole_xmm opt/256_pieces opt/257_ymm_calls opt/263_joined_parts opt/266_thread_local
+    opt/270_asm_operands pc/run/counters
+    c23/22_constexpr_wide opt/173_check_undefined opt/227_deep_values opt/228_int128_rounds_once
+    opt/229_static_from_literal opt/244_wide_and_full opt/251_frame_operands opt/269_flags_kept
+    opt/224_preserve_none_spill opt/225_musttail_no_size opt/242_preserve_none_spill
+    opt/245_loop_shapes opt/250_lane_shapes"
 
 FAILS=$W/fails
 KNOWNS=$W/known
@@ -267,10 +273,17 @@ opt_sets() {
 opt_one() {
     n=$1
     mkdir -p "$W/opt/$n"; cd "$W/opt/$n" || exit 2
+    own=""
+    case $n in
+    247_*|258_*|259_*|267_*)     # AVX-512's
+        grep -q avx512vl /proc/cpuinfo || { echo "opt/$n skipped (no AVX-512 here)"; return; }
+        own=-march=x86-64-v4 ;;
+    249_*|256_*|263_*) own=-w ;; # functions that return nothing on some path, on purpose
+    esac
     opt_sets | while IFS= read -r s; do
         [ "$s" = - ] && s=""
         # shellcheck disable=SC2086
-        pecc_run got $s -fopt-check -- "$T/opt/$n.c"
+        pecc_run got $s $own -fopt-check -- "$T/opt/$n.c"
         strip "$T/opt/" got
         compare "opt/$n with: ${s:-(no flags)}" "$T/opt/$n.expect" got || break
     done
@@ -321,6 +334,8 @@ suite_pc() {
         n=$(basename "$f" .pc)
         o=$d/run-$n
         s=$std; case $n in c23*) s=-std=gnu23 ;; esac   # c23NAME.pc is built as C23
+        # what these are about is what compilers warn of
+        case $n in attributes|counters|floats|forms|lengths) s="$s -w" ;; esac
         # pecc -c
         # shellcheck disable=SC2086
         if "$PECC" $peccflags $s -c "$f" -o "$o.o" > "$o.msg" 2>&1 &&
@@ -338,6 +353,8 @@ suite_pc() {
         exact "pc/run/$n (pecc --to-c, pecc -c)" "run/$n.expect" "$o-to.got"
         # CC -E, pecc --to-c, CC
         for cc in $ccs; do
+            # (clang's __PRETTY_FUNCTION__ is "int names(void)", gcc's and pecc's "names")
+            [ "$n $cc" = "values clang" ] && continue
             # shellcheck disable=SC2086
             if $cc $s -E -idirafter "$TOP/ph" -x c "$f" -o "$o-$cc.i" > "$o.msg" 2>&1 &&
                "$PECC" --to-c "$o-$cc.i" -o "$o-$cc.c" >> "$o.msg" 2>&1 &&

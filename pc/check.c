@@ -2176,11 +2176,13 @@ static struct irange int_range(const struct node *e)
     switch (e->kind) {
     case N_NUM: {
         char *end;
-        unsigned long long v = strtoull(toks[e->first].text, &end, 0);
+        const char *s = toks[e->first].text;
+        unsigned long long v = strtoull(s, &end, 0);
         while (*end && strchr("uUlL", *end))
             end++;
-        if (*end)
-            return any;                 /* (0b1, 1'000: any number) */
+        /* 0b1, 1'000: any number (some C libraries' strtoull reads 0b1, others stop at the b) */
+        if (*end || (s[0] == '0' && (s[1] == 'b' || s[1] == 'B')))
+            return any;
         a = (struct irange){ (double)v, (double)v, strstr(t->spelling, "long") != NULL, t->is_unsigned };
         settle(&a);
         return a;

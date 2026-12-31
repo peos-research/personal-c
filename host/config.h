@@ -30,6 +30,10 @@
 #endif
 #endif
 
+/* how much of the stack nested source may take (stack_check): a program's is
+   8 MiB on Linux, and a level takes more of it on arm64 */
+#define STACK_ROOM (2 * 1024 * 1024)
+
 #define CONFIG_PECC_LIBDIR_EXE 1
 /* the predefined macros (include/peccdefs.h) compiled in, as peccdefs_.h */
 #define CONFIG_PECC_PREDEFS 1

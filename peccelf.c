@@ -1590,9 +1590,94 @@ static void pecc_add_linker_symbols(PECCState *s1)
     }
 }
 
+/* the N of .init_array.N; a name without a number comes after all of them */
+static unsigned long array_priority(const char *suffix)
+{
+    char *end;
+    unsigned long n = strtoul(suffix, &end, 10);
+    return end == suffix || *end ? 65536 : n;
+}
+
+/* constructor(N), destructor(N): the sections .init_array.N (or .fini_array.N)
+   put before what .init_array has, the lowest N first, as ld's
+   SORT_BY_INIT_PRIORITY does: what runs them knows .init_array alone */
+static void merge_priority_arrays(PECCState *s1, const char *name)
+{
+    size_t len = strlen(name), at = 0, n_rels = 0;
+    Section *to, *s, **from = NULL;
+    int i, j, nb = 0;
+    unsigned char *data;
+    ElfW_Rel *rels, *rel;
+    ElfW(Sym) *sym;
+
+    for (i = 1; i < s1->nb_sections; i++) {
+        s = s1->sections[i];
+        if (strncmp(s->name, name, len) || s->name[len] != '.'
+            || !(s->sh_flags & SHF_ALLOC) || !s->data_offset)
+            continue;
+        dynarray_add(&from, &nb, s);
+        for (j = nb - 1; j > 0 && array_priority(from[j - 1]->name + len + 1)
+                                  > array_priority(s->name + len + 1); j--)
+            from[j] = from[j - 1];
+        from[j] = s;
+    }
+    if (!nb)
+        return;
+    to = have_section(s1, name);
+    if (!to) {
+        to = new_section(s1, name, from[0]->sh_type, from[0]->sh_flags);
+        to->sh_addralign = PTR_SIZE;
+    }
+    dynarray_add(&from, &nb, to);
+    for (i = 0; i < nb; i++) {
+        at += from[i]->data_offset;
+        if (from[i]->reloc)
+            n_rels += from[i]->reloc->data_offset / sizeof(ElfW_Rel);
+    }
+    data = pecc_malloc(at);
+    rels = pecc_malloc((n_rels + 1) * sizeof(ElfW_Rel));
+    n_rels = 0;
+    /* from the last, 'to' itself: the others' symbols become its own after it */
+    for (i = nb; i-- > 0;) {
+        s = from[i];
+        at -= s->data_offset;
+        if (s->data_offset)
+            memcpy(data + at, s->data, s->data_offset);
+        if (s->reloc) {
+            for_each_elem(s->reloc, 0, rel, ElfW_Rel) {
+                rels[n_rels] = *rel;
+                rels[n_rels++].r_offset += at;
+            }
+            s->reloc->data_offset = 0;
+        }
+        for_each_elem(symtab_section, 1, sym, ElfW(Sym))
+            if (sym->st_shndx == s->sh_num) {
+                sym->st_value += at;
+                sym->st_shndx = to->sh_num;
+            }
+    }
+    for (i = 0; i < nb; i++) {
+        at += from[i]->data_offset;
+        from[i]->data_offset = 0;
+        if (from[i] != to)
+            from[i]->sh_flags = 0;      /* (empty: it is left out of the file) */
+    }
+    memcpy(section_ptr_add(to, at), data, at);
+    for (i = 0; i < (int)n_rels; i++)
+        put_elf_reloca(symtab_section, to, rels[i].r_offset,
+                       ELFW(R_TYPE)(rels[i].r_info), ELFW(R_SYM)(rels[i].r_info),
+                       rels[i].r_addend);
+    pecc_free(rels);
+    pecc_free(data);
+    pecc_free(from);
+}
+
 ST_FUNC void resolve_common_syms(PECCState *s1)
 {
     ElfW(Sym) *sym;
+
+    merge_priority_arrays(s1, ".init_array");
+    merge_priority_arrays(s1, ".fini_array");
 
     /* Allocate common symbols in BSS.  */
     for_each_elem(symtab_section, 1, sym, ElfW(Sym)) {

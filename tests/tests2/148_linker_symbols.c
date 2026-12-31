@@ -135,7 +135,7 @@ int dso_add() { return end + eight + nine; }
 
 #elif TEST-MAIN == 6
 int end = 7;
-int eight;
+extern int eight;   /* (one of its own, of zeros, would be the library's too) */
 int nine = 9;
 int dso_add();
 int main()

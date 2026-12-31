@@ -1175,7 +1175,11 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
             uint32_t hfa = arm64_hfa(&sym->type, 0);
             arm64_func_va_list_vr_offs = (a[i] / 2 - 16 +
                                           (hfa ? hfa : 1)) * 16;
-        }
+        } else if (arm64_hfa(&sym->type, 0)) {
+            /* a struct on the stack: no register of its kind is left */
+            arm64_func_va_list_vr_offs = 0;
+        } else if ((sym->type.t & VT_BTYPE) == VT_STRUCT)
+            arm64_func_va_list_gr_offs = 0;
 
         // HFAs of float and double need to be written differently:
         if (16 <= a[i] && a[i] < 32 && (sym->type.t & VT_BTYPE) == VT_STRUCT) {
@@ -1259,6 +1263,8 @@ ST_FUNC void gen_va_arg(CType *t)
             o(0x121c6fde); // and w30,w30,#-16
         }
         o(0x310003c0 | r1 | n << 10); // adds w(r1),w30,#(n)
+        /* (also when it is on the stack: no register is left for the next) */
+        o(0xb9001800 | r1 | r0 << 5); // str w(r1),[x(r0),#24] // __gr_offs
         /* b.le .+20, over the stack's code below (two more instructions
            to align it) */
         o(0x5400000d | (align == 16 && size <= 16 ? 7 : 5) << 5);
@@ -1271,8 +1277,7 @@ ST_FUNC void gen_va_arg(CType *t)
         o(0x9100001e | r1 << 5 | n << 10); // add x30,x(r1),#(n)
         o(0xf900001e | r0 << 5); // str x30,[x(r0)] // __stack
 
-        o(ARM64_B | 4); // b .+16
-        o(0xb9001800 | r1 | r0 << 5); // str w(r1),[x(r0),#24] // __gr_offs
+        o(ARM64_B | 3); // b .+12
         o(0xf9400400 | r1 | r0 << 5); // ldr x(r1),[x(r0),#8] // __gr_top
         o(0x8b3ec000 | r1 | r1 << 5); // add x(r1),x(r1),w30,sxtw
 
@@ -1284,6 +1289,7 @@ ST_FUNC void gen_va_arg(CType *t)
         uint32_t b1, b2;
         o(0xb9401c1e | r0 << 5); // ldr w30,[x(r0),#28] // __vr_offs
         o(0x310003c0 | r1 | rsz << 10); // adds w(r1),w30,#(rsz)
+        o(0xb9001c00 | r1 | r0 << 5); // str w(r1),[x(r0),#28] // __vr_offs
         b1 = ind; o(0x5400000d); // b.le lab1
         o(ARM64_LDR_X | ARM64_RN(r0) | r1); // ldr x(r1),[x(r0)] // __stack
         if (fsize == 16) {
@@ -1295,7 +1301,6 @@ ST_FUNC void gen_va_arg(CType *t)
         b2 = ind; o(ARM64_B); // b lab2
         // lab1:
         write32le(cur_text_section->data + b1, 0x5400000d | (ind - b1) << 3);
-        o(0xb9001c00 | r1 | r0 << 5); // str w(r1),[x(r0),#28] // __vr_offs
         o(0xf9400800 | r1 | r0 << 5); // ldr x(r1),[x(r0),#16] // __vr_top
         if (hfa == 1 || fsize == 16)
             o(0x8b3ec000 | r1 | r1 << 5); // add x(r1),x(r1),w30,sxtw

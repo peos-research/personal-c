@@ -722,8 +722,11 @@ static void ptype(const char *msg, CType *type, int v)
    program in the OS has a stack of 1 MiB and a shadow stack of 8192 return
    addresses (abi/image.h). A nested expression takes about 1600 bytes of
    the first and 5 of the second a level; STACK_ROOM keeps clear of the end
-   of both (tests/c23/18_errors.c, test_nested_...). */
+   of both (tests/c23/18_errors.c, test_nested_...). host/config.h has
+   another for a host with more. */
+#ifndef STACK_ROOM
 #define STACK_ROOM (800 * 1024)
+#endif
 ST_FUNC void stack_check(void)
 {
     PECCState *s1 = pecc_state;
